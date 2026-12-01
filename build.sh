@@ -2,17 +2,20 @@
 
 # Build script for astralia-shell
 # Use:
-# <empty>: release build
-# test: run unit tests
+# <empty>: build the release binary
 # setup: install build and runtime dependencies
-# install: build and install system-wide (DESTDIR=dir stages into dir without sudo)
+# test: run the unit tests
+# install: build and deploy system-wide (DESTDIR=dir stages into dir without sudo)
+# restart: stop the running shell, wait 1s, start it; extra arguments are passed to it
+# run: install and restart
 # uninstall: stop the running shell and remove everything install placed (honours DESTDIR)
-# run: kill the running shell, install and start it
+# ASTRALIA_SHELL_BUILD_JOBS=N: parallel compile jobs (default: all cores)
 
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
 BIN=astralia
+JOBS="${ASTRALIA_SHELL_BUILD_JOBS:-$(nproc)}"
 DESTDIR="${DESTDIR:-}"
 DATA=/usr/share/astralia-shell
 ASSETS=(
@@ -34,12 +37,14 @@ ASSETS=(
 )
 
 as_root() { if [[ -z "$DESTDIR" ]]; then sudo "$@"; else "$@"; fi; }
+
+cmd_default() { cargo build --release -j "$JOBS"; }
 cmd_setup() {
     sudo pacman -Syu --needed rust clang pkgconf cairo pango libxkbcommon mesa libglvnd wayland wayland-protocols pipewire wireplumber pam polkit bluez networkmanager upower brightnessctl fd
 }
-cmd_default() { cargo build --release; }
-cmd_test() { cargo test; }
-cmd_restart() { "$BIN" kill 2>/dev/null || true; "$BIN"; }
+
+cmd_test() { cargo test --release -j "$JOBS"; }
+
 cmd_install() {
     cmd_default
     as_root install -Dm755 "target/release/$BIN" "$DESTDIR/usr/bin/$BIN"
@@ -50,15 +55,19 @@ cmd_install() {
     sed "s|@icon@|$DATA/bamboo/bamboo.png|" assets/bamboo/astralia-shell-bamboo.desktop.in |
         as_root install -Dm644 /dev/stdin "$DESTDIR/usr/share/applications/astralia-shell-bamboo.desktop"
 }
+
+cmd_restart() { "$BIN" kill 2>/dev/null || true; sleep 1; "$BIN" "$@"; }
+cmd_run() { cmd_install; cmd_restart "$@"; }
+
 cmd_uninstall() {
     [[ -n "$DESTDIR" ]] || "$BIN" kill 2>/dev/null || true
     as_root rm -rf "$DESTDIR/usr/bin/$BIN" "$DESTDIR$DATA" "$DESTDIR/usr/share/applications/astralia-shell-bamboo.desktop"
 }
-cmd_run() { cmd_install; cmd_restart; }
+
 main() {
     local cmd="${1:-default}"
     case "$cmd" in
-    default | test | setup | install | uninstall | run) shift || true; "cmd_$cmd" "$@" ;;
+    default | setup | test | install | restart | run | uninstall) shift || true; "cmd_$cmd" "$@" ;;
     *) echo "unknown command: $cmd" >&2; exit 2 ;;
     esac
 }
