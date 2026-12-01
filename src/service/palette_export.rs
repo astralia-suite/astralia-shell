@@ -14,32 +14,32 @@ fn hex_of(c: Color) -> u32 {
     channel(c.r) << 16 | channel(c.g) << 8 | channel(c.b)
 }
 
-/// Moves the lightness away from the background until the colour reads on it.
-fn readable(c: Color, theme: &Theme) -> Color {
+/// astralia-term always paints black (at 0.7 opacity), whatever the theme.
+const TERM_BG: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
+
+/// Lightens the colour until it reads on the terminal's black background.
+fn readable(c: Color) -> Color {
     let mut lch = oklch_from_color(c);
-    let step = if oklch_from_color(theme.text).l > oklch_from_color(theme.accent_container).l { LIGHTNESS_STEP } else { -LIGHTNESS_STEP };
     let mut out = c;
     for _ in 0..MAX_STEPS {
-        if contrast_ratio(out, theme.accent_container) >= MIN_CONTRAST {
+        if contrast_ratio(out, TERM_BG) >= MIN_CONTRAST {
             break;
         }
-        lch.l = (lch.l + step).clamp(0.0, 1.0);
+        lch.l = (lch.l + LIGHTNESS_STEP).clamp(0.0, 1.0);
         out = color_from_oklch(lch, c.a);
     }
     out
 }
 
-fn bright(c: Color, theme: &Theme) -> Color {
-    lerp_color(c, theme.text, BRIGHT_MIX)
-}
-
 fn ansi_colors(theme: &Theme) -> [Color; 16] {
-    let critical = readable(theme.critical, theme);
-    let green = readable(theme.pop_a, theme);
-    let yellow = readable(theme.warn, theme);
-    let blue = readable(theme.pop_b, theme);
-    let magenta = readable(theme.accent, theme);
-    let cyan = readable(theme.accent_alt, theme);
+    let text = readable(theme.text);
+    let bright = |c| readable(lerp_color(c, text, BRIGHT_MIX));
+    let critical = readable(theme.critical);
+    let green = readable(theme.pop_a);
+    let yellow = readable(theme.warn);
+    let blue = readable(theme.pop_b);
+    let magenta = readable(theme.accent);
+    let cyan = readable(theme.accent_alt);
     [
         theme.ink,
         critical,
@@ -48,15 +48,15 @@ fn ansi_colors(theme: &Theme) -> [Color; 16] {
         blue,
         magenta,
         cyan,
-        readable(theme.text_muted, theme),
-        readable(theme.text_dim, theme),
-        bright(critical, theme),
-        bright(green, theme),
-        bright(yellow, theme),
-        bright(blue, theme),
-        bright(magenta, theme),
-        bright(cyan, theme),
-        theme.text,
+        readable(theme.text_muted),
+        readable(theme.text_dim),
+        bright(critical),
+        bright(green),
+        bright(yellow),
+        bright(blue),
+        bright(magenta),
+        bright(cyan),
+        text,
     ]
 }
 
@@ -79,7 +79,7 @@ pub fn palette_export_path() -> PathBuf {
 
 /// Terminal colours as `key=rrggbb` lines.
 pub fn palette_export_text(theme: &Theme) -> String {
-    let mut text = format!("fg={:06x}\nbg={:06x}\ncursor={:06x}\n", hex_of(theme.text), hex_of(theme.accent_container), hex_of(readable(theme.accent, theme)));
+    let mut text = format!("fg={:06x}\nbg={:06x}\ncursor={:06x}\n", hex_of(readable(theme.text)), hex_of(TERM_BG), hex_of(readable(theme.accent)));
     for (i, c) in ansi_colors(theme).iter().enumerate() {
         text += &format!("color{i}={:06x}\n", hex_of(*c));
     }
@@ -163,22 +163,19 @@ mod tests {
         let text = palette_export_text(&theme);
         assert_eq!(text.matches('\n').count(), 19, "the export lists fg, bg, cursor and sixteen ANSI colors");
         assert!(text.starts_with("fg="));
-        assert!(text.contains(&format!("bg={}\n", hex(theme.accent_container))));
+        assert!(text.contains("bg=000000\n"));
         assert!(text.contains(&format!("color0={}\n", hex(theme.ink))));
-        assert!(text.contains(&format!("color15={}\n", hex(theme.text))));
-        assert!(text.contains(&format!("fg={}\n", hex(theme.text))));
+        assert!(text.contains(&format!("color15={}\n", hex(readable(theme.text)))));
+        assert!(text.contains(&format!("fg={}\n", hex(readable(theme.text)))));
         for tone in [0.9, 0.5, 0.2] {
             let themed = theme_from_seed(&Extraction { tone, ..base_extraction() });
             let themed_text = palette_export_text(&themed);
-            for i in 1..=14 {
-                let key = format!("\ncolor{i}=");
+            for key in (1..=15).map(|i| format!("\ncolor{i}=")).chain(["fg=".to_string()]) {
                 let at = themed_text.find(&key).unwrap() + key.len();
                 let value = u32::from_str_radix(&themed_text[at..at + 6], 16).unwrap();
                 let c = Color { r: (value >> 16 & 0xff) as f32 / 255.0, g: (value >> 8 & 0xff) as f32 / 255.0, b: (value & 0xff) as f32 / 255.0, a: 1.0 };
-                assert!(contrast_ratio(c, themed.accent_container) >= 4.4, "every ANSI text color is readable on the background");
+                assert!(contrast_ratio(c, TERM_BG) >= 4.4, "{key} is readable on the terminal's black background (tone {tone})");
             }
-            assert!(!themed_text.contains(&format!("color15={}\n", hex(themed.accent_container))), "bright white is never the background color");
-            assert!(contrast_ratio(themed.text, themed.accent_container) >= 4.5 && themed_text.contains(&format!("fg={}\n", hex(themed.text))));
         }
 
         let dir = tempfile::tempdir().unwrap();
