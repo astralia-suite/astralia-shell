@@ -15,7 +15,7 @@ use crate::config::settings_config as cfg;
 use crate::render::geometry::Rect;
 use crate::render::recording_canvas::{OpKind, RecordingCanvas};
 use crate::service::settings::ConfigStore;
-use crate::service::wallpaper::{WallpaperSlot, wallpaper_column_count, wallpaper_column_override, wallpaper_fill_mode};
+use crate::service::wallpaper::{WallpaperSlot, wallpaper_column_count, wallpaper_column_override, wallpaper_fill_mode, wallpaper_rotation};
 
 struct Snap;
 
@@ -383,6 +383,12 @@ fn settings_wallpaper() {
     );
     env.click(Act::WallpaperFill, 1, 0);
     assert_eq!(wallpaper_fill_mode(&env.cfg(), "DP-1", 1, WallpaperSlot::Still), "fit", "fill mode applies");
+    env.click(Act::WallpaperRotate, -90, 0);
+    let column = env.model.picker(WallpaperSlot::Still).column;
+    assert!(
+        wallpaper_rotation(&env.cfg(), "DP-1", column, WallpaperSlot::Still) == 270 && wallpaper_rotation(&env.cfg(), "DP-1", column, WallpaperSlot::Lock) == 0,
+        "rotate turns only the selected desktop column"
+    );
     env.click(Act::DropdownToggle, 1, 0);
     assert_eq!(env.model.dropdown_open(), Some(1), "the drop-down opens");
     env.model.begin_frame();

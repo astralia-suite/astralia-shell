@@ -48,6 +48,7 @@ pub struct WallpaperColumn {
     pending: Rc<RefCell<Option<Decoded>>>,
     path: String,
     mode: FillMode,
+    rotation: i32,
     target_w: i32,
     target_h: i32,
 }
@@ -60,6 +61,29 @@ fn random_seed(salt: u64) -> u32 {
     (z ^ (z >> 33)) as u32
 }
 
+/// `p` turned clockwise by `quarters` quarter turns.
+fn rotate_pixels(p: Pixels, quarters: u32) -> Pixels {
+    let quarters = quarters % 4;
+    if quarters == 0 {
+        return p;
+    }
+    let (w, h) = (p.width as usize, p.height as usize);
+    let (out_w, out_h) = if quarters == 2 { (w, h) } else { (h, w) };
+    let mut data = vec![0; p.data.len()];
+    for y in 0..h {
+        for x in 0..w {
+            let (nx, ny) = match quarters {
+                1 => (h - 1 - y, x),
+                2 => (w - 1 - x, h - 1 - y),
+                _ => (y, w - 1 - x),
+            };
+            let (from, to) = ((y * w + x) * 4, (ny * out_w + nx) * 4);
+            data[to..to + 4].copy_from_slice(&p.data[from..from + 4]);
+        }
+    }
+    Pixels { width: out_w as i32, height: out_h as i32, data, premultiplied: p.premultiplied }
+}
+
 /// The `[scale_x, scale_y, offset_x, offset_y]` that maps column UVs into an image of `tw` by `th`.
 fn transition_uv(mode: FillMode, col_w: f32, col_h: f32, tw: i32, th: i32) -> [f32; 4] {
     let (tw, th) = (tw as f32, th as f32);
@@ -69,14 +93,19 @@ fn transition_uv(mode: FillMode, col_w: f32, col_h: f32, tw: i32, th: i32) -> [f
 }
 
 impl WallpaperColumn {
-    /// Shows `path` scaled for a `target_w` by `target_h` device-pixel column; a column already showing
-    /// an image spreads into the new one. Nothing happens when it already shows exactly this.
-    pub fn set_static(&mut self, path: &str, target_w: i32, target_h: i32, mode: FillMode, notify: Rc<dyn Fn()>) {
-        if self.path == path && self.mode == mode && self.target_w == target_w && self.target_h == target_h && self.tex.is_some() {
+    /// Shows `path` turned `rotation` degrees clockwise and scaled for a `target_w` by `target_h`
+    /// device-pixel column; a column already showing an image spreads into the new one. Nothing happens
+    /// when it already shows exactly this.
+    pub fn set_static(&mut self, path: &str, target_w: i32, target_h: i32, mode: FillMode, rotation: i32, notify: Rc<dyn Fn()>) {
+        let unchanged = self.path == path && self.mode == mode && self.rotation == rotation;
+        if unchanged && self.target_w == target_w && self.target_h == target_h && self.tex.is_some() {
             return;
         }
         let spread = self.tex.is_some();
-        (self.path, self.mode, self.target_w, self.target_h) = (path.to_string(), mode, target_w, target_h);
+        (self.path, self.mode, self.rotation, self.target_w, self.target_h) = (path.to_string(), mode, rotation, target_w, target_h);
+        let quarters = (rotation.rem_euclid(360) / 90) as u32;
+        // A sideways image is decoded to cover the column turned with it.
+        let (decode_w, decode_h) = if quarters % 2 == 1 { (target_h, target_w) } else { (target_w, target_h) };
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
         let (current, pending) = (self.generation.clone(), self.pending.clone());
@@ -85,7 +114,7 @@ impl WallpaperColumn {
         runtime::spawn(async move {
             let decode_path = path.clone();
             let decoded = blocking::unblock(move || {
-                let pixels = decode_cover_cached(&decode_path, target_w, target_h)?;
+                let pixels = rotate_pixels(decode_cover_cached(&decode_path, decode_w, decode_h)?, quarters);
                 let (spread, ember) = if spread {
                     let ember = ember_colour(&extract_seeds(&pixels.data, pixels.width, pixels.height, pixels.premultiplied));
                     (Some(make_spread_map(seed)), ember)
@@ -226,6 +255,22 @@ mod tests {
         assert_eq!(crop, [0.5, 1.0, 0.25, 0.0], "a wide image cropped to a square shows its middle half");
         let fit = transition_uv(FillMode::Fit, 100.0, 100.0, 200, 100);
         assert_eq!(fit, [1.0, 2.0, 0.0, -0.5], "a wide image fitted to a square is letterboxed");
+    }
+
+    #[test]
+    fn pixels_rotate() {
+        // A 2 by 1 image: pixel A (1) then pixel B (2).
+        let image = || Pixels { width: 2, height: 1, data: vec![1, 1, 1, 1, 2, 2, 2, 2], premultiplied: false };
+        let firsts = |p: &Pixels| p.data.chunks(4).map(|c| c[0]).collect::<Vec<_>>();
+        let cw = rotate_pixels(image(), 1);
+        assert!(cw.width == 1 && cw.height == 2 && firsts(&cw) == [1, 2], "clockwise puts A on top");
+        let half = rotate_pixels(image(), 2);
+        assert!(half.width == 2 && half.height == 1 && firsts(&half) == [2, 1], "a half turn mirrors the row");
+        let ccw = rotate_pixels(image(), 3);
+        assert!(ccw.width == 1 && ccw.height == 2 && firsts(&ccw) == [2, 1], "counter-clockwise puts B on top");
+        let square = Pixels { width: 2, height: 2, data: (1..=16).collect(), premultiplied: false };
+        let turned = (0..4).fold(Pixels { data: square.data.clone(), ..square }, |p, _| rotate_pixels(p, 1));
+        assert_eq!(turned.data, (1..=16).collect::<Vec<u8>>(), "four quarter turns are the identity");
     }
 
     #[test]

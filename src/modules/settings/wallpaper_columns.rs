@@ -1,5 +1,5 @@
 //! The wallpaper controls of a page: the column drop-down, the folder bar, the column stepper and
-//! fill mode, and the thumbnail grid.
+//! fill mode and rotation, and the thumbnail grid.
 
 use std::path::Path;
 
@@ -13,7 +13,7 @@ use crate::render::geometry::Rect;
 use crate::render::theme::palette;
 use crate::render::tokens::{WHITE, metrics};
 use crate::service::wallpaper::{
-    WallpaperSlot, wallpaper_column_count, wallpaper_column_override, wallpaper_column_path, wallpaper_fill_mode, wallpaper_slot_dir,
+    WallpaperSlot, wallpaper_column_count, wallpaper_column_override, wallpaper_column_path, wallpaper_fill_mode, wallpaper_rotation, wallpaper_slot_dir,
 };
 
 /// One monitor column a wallpaper can be set on.
@@ -138,6 +138,23 @@ pub fn wallpaper_columns_panel(pane: &mut Pane, slot: WallpaperSlot, x: f32, mut
         pane.centered(label, &TEXT_STYLE, r, p.text);
         pane.region(r, Act::WallpaperFill, i as i32, slot_flag);
         fx += widths[i] + 6.0;
+    }
+
+    // Rotation stepper, left of the fill pair: ↺ <degrees>° ↻.
+    let degrees = format!("{}\u{b0}", wallpaper_rotation(config, &region, column, slot));
+    let degrees_w = pane.canvas.measure("270\u{b0}", &TEXT_STYLE).w + 12.0;
+    let mut rx = x + w - pair - 12.0 - (cfg::STEPPER_BUTTON * 2.0 + degrees_w);
+    for (label, delta) in [("\u{21ba}", -90), ("", 0), ("\u{21bb}", 90)] {
+        if delta == 0 {
+            pane.centered(&degrees, &TEXT_STYLE, Rect { x: rx, y: control_y, w: degrees_w, h: cfg::FIELD_HEIGHT }, p.text);
+            rx += degrees_w;
+            continue;
+        }
+        let r = Rect { x: rx, y: control_y, w: cfg::STEPPER_BUTTON, h: cfg::FIELD_HEIGHT };
+        pane.selectable(r, false, p.surface);
+        pane.centered(label, &TEXT_STYLE, r, p.text);
+        pane.region(r, Act::WallpaperRotate, delta, slot_flag);
+        rx += cfg::STEPPER_BUTTON;
     }
     if !own.is_empty() {
         let label = "Remove";

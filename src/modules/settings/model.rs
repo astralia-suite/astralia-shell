@@ -22,7 +22,7 @@ use crate::service::runtime;
 use crate::service::settings::ConfigStore;
 use crate::service::wallpaper::{
     WallpaperSlot, wallpaper_column_count, wallpaper_list_files, wallpaper_profile_delete, wallpaper_profile_load, wallpaper_profile_save,
-    wallpaper_profiles, wallpaper_set_column, wallpaper_set_column_count, wallpaper_set_fill_mode, wallpaper_slot_dir,
+    wallpaper_profiles, wallpaper_set_column, wallpaper_rotate, wallpaper_set_column_count, wallpaper_set_fill_mode, wallpaper_slot_dir,
 };
 
 const OWNER_SEQUENCE: u64 = 30;
@@ -118,6 +118,7 @@ pub enum Act {
     WallpaperCount,
     WallpaperRemove,
     WallpaperFill,
+    WallpaperRotate,
     WallpaperRescan,
     ProfileLoad,
     ProfileSave,
@@ -860,6 +861,7 @@ impl Model {
             }
             Act::WallpaperRemove => self.edit(|config| wallpaper_set_column(config, &picker_region, picker_column, "", slot)),
             Act::WallpaperFill => self.edit(|config| wallpaper_set_fill_mode(config, &picker_region, picker_column, if region.a == 1 { "fit" } else { "crop" }, slot)),
+            Act::WallpaperRotate => self.edit(|config| wallpaper_rotate(config, &picker_region, picker_column, region.a, slot)),
             Act::WallpaperCount => self.edit(|config| {
                 let count = (wallpaper_column_count(config, &picker_region, slot) + region.a).clamp(1, cfg::MAX_COLUMNS);
                 wallpaper_set_column_count(config, &picker_region, count, slot);

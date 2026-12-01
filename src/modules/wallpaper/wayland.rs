@@ -20,7 +20,7 @@ use crate::config::settings::Config;
 use crate::modules::wallpaper::model::{DesktopMenuAction, DesktopMenuModel};
 use crate::modules::wallpaper::view;
 use crate::render::theme::palette;
-use crate::service::wallpaper::{WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_fill_mode};
+use crate::service::wallpaper::{WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_fill_mode, wallpaper_rotation};
 
 pub const LAYER_NAMESPACE: &str = "astralia-shell-wallpaper";
 
@@ -111,7 +111,8 @@ impl Wallpaper {
                 column.clear(renderer);
                 continue;
             }
-            column.set_static(&path, target_w, target_h, mode, self.notify.clone());
+            let rotation = wallpaper_rotation(cfg, monitor, i as i32, WallpaperSlot::Still);
+            column.set_static(&path, target_w, target_h, mode, rotation, self.notify.clone());
         }
     }
 
