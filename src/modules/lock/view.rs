@@ -160,8 +160,6 @@ fn draw_pill(pane: &mut Pane, x: f32, y: f32, w: f32) {
         let r = rect((dx + (cfg::DOT_SIZE - size) * 0.5).round(), (cy - size * 0.5).round(), size, size);
         if echo != NO_IMAGE {
             pane.canvas.draw_image(echo, r, WHITE);
-        } else {
-            pane.canvas.rounded(r, size * 0.5, p.text, 0.0, Color::default());
         }
     }
 }

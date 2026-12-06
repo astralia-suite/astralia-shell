@@ -617,6 +617,8 @@ fn draw_card(frame: &mut GlFrame, model: &mut Model, motion: &mut Motion, servic
     }
     let oh = h as f32;
     motion_fit(motion, card_width(oh), card_height(oh));
+    // The transition canvas is fresh and its one-time snapshot can't wait for the background decode.
+    frame.load_image(cfg::ECHO_ASSET, cfg::DOT_SIZE as i32);
     with_info(services, user, |info| view::paint(frame, model, motion, info, w as f32, oh));
 }
 

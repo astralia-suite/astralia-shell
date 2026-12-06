@@ -95,6 +95,16 @@ impl GlCanvas {
         GlFrame { canvas: self, renderer, groups: Vec::new(), erase: false }
     }
 
+    /// Decodes and uploads `name` now, for a frame that cannot wait for the background decode.
+    pub fn load_image(&mut self, renderer: &Renderer, name: &str, target_px: i32) {
+        if self.image_ids.contains_key(name) {
+            return;
+        }
+        let tex = decode_image(&asset_path(name), target_px).ok().and_then(|p| upload_pixels(renderer, p));
+        let id = tex.map_or(NO_IMAGE, |tex| self.store(tex));
+        self.image_ids.insert(name.to_string(), id);
+    }
+
     fn store(&mut self, tex: Texture) -> ImageId {
         match self.free_slots.pop() {
             Some(id) => {
@@ -122,6 +132,12 @@ impl GlCanvas {
             match decoded.job {
                 Job::Image(name) => {
                     self.images_pending.remove(&name);
+                    if self.image_ids.contains_key(&name) {
+                        if let Some(tex) = tex {
+                            renderer.delete_texture(tex);
+                        }
+                        continue;
+                    }
                     let id = match tex {
                         Some(tex) => self.store(tex),
                         None => {
@@ -323,6 +339,10 @@ impl GlFrame<'_> {
     }
 
     pub fn flush(self) {}
+
+    pub fn load_image(&mut self, name: &str, target_px: i32) {
+        self.canvas.load_image(self.renderer, name, target_px);
+    }
 
     /// The renderer under this frame, for shader passes drawn between canvas calls.
     pub fn renderer(&mut self) -> &mut Renderer {
