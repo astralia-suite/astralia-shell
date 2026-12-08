@@ -180,7 +180,7 @@ fn settings_tabs() {
     let mut minimal = Env::new();
     assert_eq!(
         tabs(&minimal),
-        [Tab::General, Tab::Ambient, Tab::Bar, Tab::Palette, Tab::Displays, Tab::Lock, Tab::Wallpaper],
+        [Tab::General, Tab::Ambient, Tab::Bar, Tab::Palette, Tab::Displays, Tab::Launcher, Tab::Lock, Tab::Wallpaper],
         "general leads, and the lock screen tab sits between displays and wallpaper"
     );
 

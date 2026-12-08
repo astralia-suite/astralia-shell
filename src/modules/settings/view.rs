@@ -349,6 +349,7 @@ fn tab_content(pane: &mut Pane, tab: Tab, x: f32, y: f32, w: f32, bottom: f32) {
         Tab::Lock => lock_tab(pane, x, y, w, bottom),
         Tab::Wallpaper => wallpaper_tab(pane, x, y, w, bottom),
         Tab::Palette => palette_tab(pane, x, y, w),
+        Tab::Launcher => {}
     }
     pane.finish();
 }
@@ -368,6 +369,7 @@ fn tab_summary(model: &Model, config: &Config, tab: Tab) -> String {
         Tab::Lock => (if config.lock_wallpaper_custom { "Custom" } else { "Auto" }).into(),
         Tab::Wallpaper => "Static".into(),
         Tab::Palette => (if config.palette_source == PaletteSource::RegionCapture { "Region capture" } else { "Default" }).into(),
+        Tab::Launcher => "Default".into(),
     }
 }
 

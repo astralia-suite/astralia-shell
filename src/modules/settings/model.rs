@@ -38,10 +38,11 @@ pub enum Tab {
     Lock,
     Wallpaper,
     Palette,
+    Launcher,
 }
 
 impl Tab {
-    const ALL: [Tab; 7] = [Tab::Ambient, Tab::Bar, Tab::Displays, Tab::General, Tab::Lock, Tab::Wallpaper, Tab::Palette];
+    const ALL: [Tab; 8] = [Tab::Ambient, Tab::Bar, Tab::Displays, Tab::General, Tab::Lock, Tab::Wallpaper, Tab::Palette, Tab::Launcher];
 
     pub fn from_index(i: i32) -> Option<Tab> {
         usize::try_from(i).ok().and_then(|i| Tab::ALL.get(i).copied())
@@ -166,12 +167,13 @@ pub struct WallpaperPicker {
     pub grid_height: f32,
 }
 
-const TABS: [TabInfo; 7] = [
+const TABS: [TabInfo; 8] = [
     TabInfo { tab: Tab::General, label: "General", icon: icons::ADJUSTMENTS },
     TabInfo { tab: Tab::Ambient, label: "Ambient", icon: icons::WAVE_SINE },
     TabInfo { tab: Tab::Bar, label: "Bar", icon: icons::LAYOUT_NAVBAR },
     TabInfo { tab: Tab::Palette, label: "Color Palette", icon: icons::PALETTE_ICON },
     TabInfo { tab: Tab::Displays, label: "Displays", icon: icons::DEVICE_DESKTOP },
+    TabInfo { tab: Tab::Launcher, label: "Launcher", icon: icons::APPS },
     TabInfo { tab: Tab::Lock, label: "Lock Screen", icon: icons::LOCK },
     TabInfo { tab: Tab::Wallpaper, label: "Wallpaper", icon: icons::WALLPAPER },
 ];
