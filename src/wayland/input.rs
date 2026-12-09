@@ -2,7 +2,7 @@
 
 use smithay_client_toolkit::reexports::protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1};
 use smithay_client_toolkit::seat::keyboard::{Keysym, Modifiers};
-use smithay_client_toolkit::seat::pointer::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT};
+use smithay_client_toolkit::seat::pointer::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, PointerEvent, PointerEventKind};
 use wayland_client::Proxy;
 use wayland_client::backend::ObjectId;
 use wayland_client::protocol::wl_surface::WlSurface;
@@ -63,6 +63,8 @@ pub struct Pointer {
     pub button_serial: u32,
     pub shape_device: Option<WpCursorShapeDeviceV1>,
     hand: Option<bool>,
+    /// Set while touch events are routed, so a finger never reshapes the mouse cursor.
+    pub touching: bool,
 }
 
 impl Pointer {
@@ -89,12 +91,69 @@ impl Pointer {
 
     /// The pointing hand over clickable things, the default arrow elsewhere; an unchanged shape is not re-sent.
     pub fn set_cursor(&mut self, hand: bool) {
-        if self.hand == Some(hand) {
+        if self.touching || self.hand == Some(hand) {
             return;
         }
         let Some(device) = &self.shape_device else { return };
         device.set_shape(self.enter_serial, if hand { Shape::Pointer } else { Shape::Default });
         self.hand = Some(hand);
+    }
+}
+
+pub enum TouchPhase {
+    Down { surface: WlSurface, serial: u32 },
+    Motion,
+    Up { serial: u32 },
+    Cancel,
+}
+
+/// The one finger that drives the UI; others are ignored until it lifts.
+#[derive(Default)]
+pub struct Touch {
+    id: Option<i32>,
+    surface: Option<WlSurface>,
+    pos: (f64, f64),
+}
+
+impl Touch {
+    /// The pointer events a touch stands for: down is a left press, up a release then a leave
+    /// (clearing hover), cancel the same with no serial. `pos` is ignored for up and cancel.
+    // ponytail: single finger, no swipe-to-scroll or long-press; map a vertical drag to `Axis` when lists need it.
+    pub fn events(&mut self, phase: TouchPhase, id: i32, pos: (f64, f64), time: u32) -> Vec<PointerEvent> {
+        use PointerEventKind::*;
+        if let TouchPhase::Down { surface, .. } = &phase {
+            if self.id.is_some() {
+                return Vec::new();
+            }
+            (self.id, self.surface) = (Some(id), Some(surface.clone()));
+        } else if !matches!(phase, TouchPhase::Cancel) && self.id != Some(id) {
+            return Vec::new();
+        }
+        let Some(surface) = self.surface.clone() else { return Vec::new() };
+        let kinds = match phase {
+            TouchPhase::Down { serial, .. } => {
+                self.pos = pos;
+                vec![Enter { serial }, Motion { time }, Press { time, button: BTN_LEFT, serial }]
+            }
+            TouchPhase::Motion => {
+                self.pos = pos;
+                vec![Motion { time }]
+            }
+            TouchPhase::Up { serial } => vec![Release { time, button: BTN_LEFT, serial }, Leave { serial }],
+            TouchPhase::Cancel => vec![Release { time, button: BTN_LEFT, serial: 0 }, Leave { serial: 0 }],
+        };
+        let position = self.pos;
+        if matches!(kinds.last(), Some(Leave { .. })) {
+            *self = Touch::default();
+        }
+        kinds.into_iter().map(|kind| PointerEvent { surface: surface.clone(), position, kind }).collect()
+    }
+
+    /// Ends the touch when its surface is one of `gone`.
+    pub fn forget(&mut self, gone: &[ObjectId]) {
+        if self.surface.as_ref().is_some_and(|s| gone.contains(&s.id())) {
+            *self = Touch::default();
+        }
     }
 }
 
@@ -163,6 +222,45 @@ mod tests {
         assert!(pointer.focused.is_none(), "the focused surface going clears the focus");
         bar.destroy();
         other.destroy();
+    }
+
+    #[test]
+    fn touch_translation() {
+        use wayland_client::protocol::wl_compositor::WlCompositor;
+        let Ok(conn) = wayland_client::Connection::connect_to_env() else {
+            println!("skipped: no wayland display");
+            return;
+        };
+        let (globals, queue) = wayland_client::globals::registry_queue_init::<Bare>(&conn).unwrap();
+        let qh = queue.handle();
+        let compositor: WlCompositor = globals.bind(&qh, 1..=4, ()).unwrap();
+        let surface = compositor.create_surface(&qh, ());
+        let kinds = |events: &[PointerEvent]| events.iter().map(|e| std::mem::discriminant(&e.kind)).collect::<Vec<_>>();
+        let d = |k: PointerEventKind| std::mem::discriminant(&k);
+        let (enter, motion, press) = (d(PointerEventKind::Enter { serial: 0 }), d(PointerEventKind::Motion { time: 0 }), d(PointerEventKind::Press { time: 0, button: 0, serial: 0 }));
+        let (release, leave) = (d(PointerEventKind::Release { time: 0, button: 0, serial: 0 }), d(PointerEventKind::Leave { serial: 0 }));
+
+        let mut touch = Touch::default();
+        let down = touch.events(TouchPhase::Down { surface: surface.clone(), serial: 5 }, 1, (10.0, 20.0), 0);
+        assert_eq!(kinds(&down), [enter, motion, press]);
+        assert!(matches!(down[2].kind, PointerEventKind::Press { button: BTN_LEFT, serial: 5, .. }) && down[2].position == (10.0, 20.0));
+        assert!(touch.events(TouchPhase::Down { surface: surface.clone(), serial: 6 }, 2, (0.0, 0.0), 0).is_empty(), "a second finger is ignored");
+        assert!(touch.events(TouchPhase::Motion, 2, (0.0, 0.0), 0).is_empty(), "and so is its motion");
+        let moved = touch.events(TouchPhase::Motion, 1, (30.0, 40.0), 0);
+        assert!(kinds(&moved) == [motion] && moved[0].position == (30.0, 40.0));
+        let up = touch.events(TouchPhase::Up { serial: 7 }, 1, (0.0, 0.0), 0);
+        assert_eq!(kinds(&up), [release, leave]);
+        assert!(up.iter().all(|e| e.position == (30.0, 40.0)), "up lands where the finger last was");
+        assert!(touch.events(TouchPhase::Up { serial: 8 }, 1, (0.0, 0.0), 0).is_empty(), "the slot is free after up");
+
+        touch.events(TouchPhase::Down { surface: surface.clone(), serial: 9 }, 3, (1.0, 1.0), 0);
+        assert_eq!(kinds(&touch.events(TouchPhase::Cancel, 0, (0.0, 0.0), 0)), [release, leave]);
+        assert!(touch.events(TouchPhase::Cancel, 0, (0.0, 0.0), 0).is_empty(), "cancel with no touch is nothing");
+
+        touch.events(TouchPhase::Down { surface: surface.clone(), serial: 10 }, 4, (1.0, 1.0), 0);
+        touch.forget(&[surface.id()]);
+        assert!(touch.events(TouchPhase::Motion, 4, (2.0, 2.0), 0).is_empty(), "a destroyed surface ends the touch");
+        surface.destroy();
     }
 
     #[test]

@@ -80,7 +80,9 @@ use crate::service::audio::AudioKind;
 use crate::modules::notification::model::{Model as NotificationModel, Press};
 use crate::modules::notification::wayland::Notifications;
 use crate::base::input::Button;
-use input::{Pointer, button_from_code, translate_key};
+use input::{Pointer, Touch, TouchPhase, button_from_code, translate_key};
+use smithay_client_toolkit::seat::touch::TouchHandler;
+use wayland_client::protocol::wl_touch::WlTouch;
 use render::egl::Egl;
 use render::renderer::Renderer;
 
@@ -96,6 +98,8 @@ pub struct State {
     pub cursor_shape: Option<CursorShapeManager>,
     pub pointer: Pointer,
     pub wl_pointer: Option<WlPointer>,
+    pub touch: Touch,
+    pub wl_touch: Option<WlTouch>,
     pub keyboard: Option<WlKeyboard>,
     pub modifiers: Modifiers,
     pub handle: LoopHandle<'static, State>,
@@ -304,6 +308,8 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
         cursor_shape: CursorShapeManager::bind(&globals, &qh).ok(),
         pointer: Pointer::default(),
         wl_pointer: None,
+        touch: Touch::default(),
+        wl_touch: None,
         keyboard: None,
         modifiers: Modifiers::default(),
         handle: handle.clone(),
@@ -1214,6 +1220,7 @@ impl State {
     /// Drops pointer and keyboard focus on surfaces about to be destroyed, so late events find nothing.
     pub(crate) fn forget_surfaces(&mut self, gone: &[wayland_client::backend::ObjectId]) {
         self.pointer.forget(gone);
+        self.touch.forget(gone);
         if self.keyboard_focus.as_ref().is_some_and(|s| gone.contains(&s.id())) {
             self.keyboard_focus = None;
         }
@@ -1249,6 +1256,10 @@ impl SeatHandler for State {
                 }
                 Err(e) => ::log::error!("input: no pointer: {e}"),
             },
+            Capability::Touch if self.wl_touch.is_none() => match self.seat.get_touch(qh, &seat) {
+                Ok(touch) => self.wl_touch = Some(touch),
+                Err(e) => ::log::error!("input: no touch: {e}"),
+            },
             Capability::Keyboard if self.keyboard.is_none() => {
                 let repeat = Box::new(|state: &mut State, _: &WlKeyboard, event: SctkKeyEvent| state.key_event(event.keysym, event.utf8.as_deref()));
                 match self.seat.get_keyboard_with_repeat(qh, &seat, None, self.handle.clone(), repeat) {
@@ -1276,6 +1287,12 @@ impl SeatHandler for State {
                     keyboard.release();
                 }
             }
+            Capability::Touch => {
+                if let Some(touch) = self.wl_touch.take() {
+                    touch.release();
+                }
+                self.touch = Touch::default();
+            }
             _ => {}
         }
     }
@@ -1300,38 +1317,78 @@ impl PointerHandler for State {
                 PointerEventKind::Press { serial, .. } | PointerEventKind::Release { serial, .. } => self.pointer.button_serial = serial,
                 PointerEventKind::Axis { .. } => {}
             }
-            if self.lock.owns_surface(&event.surface) {
-                if let PointerEventKind::Press { button: BTN_LEFT, .. } = event.kind {
-                    self.lock_handle_click(&event.surface, x, y);
-                }
-                continue;
+            self.route_pointer(event, monitor);
+        }
+    }
+}
+
+impl State {
+    /// Hands one pointer event, real or made from a touch, to the surface it is on.
+    fn route_pointer(&mut self, event: &PointerEvent, monitor: Option<usize>) {
+        let (x, y) = event.position;
+        if self.lock.owns_surface(&event.surface) {
+            if let PointerEventKind::Press { button: BTN_LEFT, .. } = event.kind {
+                self.lock_handle_click(&event.surface, x, y);
             }
-            if let Some(id) = self.overlays.owner_of(&event.surface) {
-                self.overlay_pointer(id, event);
-                continue;
-            }
-            let Some(i) = monitor else { continue };
-            self.pointer_output = Some(self.monitors[i].output.clone());
-            if self.monitors[i].wallpaper.as_ref().is_some_and(|w| w.owns(&event.surface)) {
-                self.wallpaper_pointer(i, event);
-                continue;
-            }
-            if self.monitors[i].notifications.as_ref().is_some_and(|n| n.owns(&event.surface)) {
-                self.notification_pointer(i, event);
-                continue;
-            }
-            if !self.monitors[i].bar.as_ref().is_some_and(|b| b.window.owns(&event.surface)) {
-                if let Some(hand) = self.panel_pointer(i, event) {
-                    self.pointer.set_cursor(hand);
-                }
-                continue;
-            }
-            let Some(hand) = self.bar_pointer(i, event) else { continue };
-            if let Some(hand) = hand {
+            return;
+        }
+        if let Some(id) = self.overlays.owner_of(&event.surface) {
+            self.overlay_pointer(id, event);
+            return;
+        }
+        let Some(i) = monitor else { return };
+        self.pointer_output = Some(self.monitors[i].output.clone());
+        if self.monitors[i].wallpaper.as_ref().is_some_and(|w| w.owns(&event.surface)) {
+            self.wallpaper_pointer(i, event);
+            return;
+        }
+        if self.monitors[i].notifications.as_ref().is_some_and(|n| n.owns(&event.surface)) {
+            self.notification_pointer(i, event);
+            return;
+        }
+        if !self.monitors[i].bar.as_ref().is_some_and(|b| b.window.owns(&event.surface)) {
+            if let Some(hand) = self.panel_pointer(i, event) {
                 self.pointer.set_cursor(hand);
             }
-            self.request_frame(i);
+            return;
         }
+        let Some(hand) = self.bar_pointer(i, event) else { return };
+        if let Some(hand) = hand {
+            self.pointer.set_cursor(hand);
+        }
+        self.request_frame(i);
+    }
+
+    fn touch(&mut self, phase: TouchPhase, id: i32, pos: (f64, f64), time: u32) {
+        let events = self.touch.events(phase, id, pos, time);
+        self.pointer.touching = true;
+        for event in &events {
+            let monitor = self.monitor_for_surface(&event.surface);
+            self.route_pointer(event, monitor);
+        }
+        self.pointer.touching = false;
+    }
+}
+
+impl TouchHandler for State {
+    fn down(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, serial: u32, time: u32, surface: WlSurface, id: i32, position: (f64, f64)) {
+        self.touch(TouchPhase::Down { surface, serial }, id, position, time);
+    }
+
+    fn up(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, serial: u32, time: u32, id: i32) {
+        self.touch(TouchPhase::Up { serial }, id, (0.0, 0.0), time);
+    }
+
+    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, time: u32, id: i32, position: (f64, f64)) {
+        self.touch(TouchPhase::Motion, id, position, time);
+    }
+
+    fn shape(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, _: i32, _: f64, _: f64) {}
+
+    fn orientation(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, _: i32, _: f64) {}
+
+    fn cancel(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch) {
+        self.touch(TouchPhase::Cancel, 0, (0.0, 0.0), 0);
     }
 }
 
@@ -1652,6 +1709,7 @@ delegate_registry!(State);
 delegate_seat!(State);
 delegate_pointer!(State);
 delegate_keyboard!(State);
+smithay_client_toolkit::delegate_touch!(State);
 // Only the globals `XdgShell::bind` binds: the shell answers pings; there are no toplevels to decorate.
 smithay_client_toolkit::delegate_xdg_shell!(State);
 delegate_xdg_popup!(State);
