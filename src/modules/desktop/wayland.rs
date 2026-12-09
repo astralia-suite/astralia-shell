@@ -12,7 +12,7 @@ use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Proxy, QueueHandle};
 
-use super::edit::{Badge, Drag, Edit, ShelfItem, badges, fits, free_spot, paint_over, paint_under, placement_area, shelf, slide, snap};
+use super::edit::{Badge, Drag, Edit, ShelfItem, badges, clamp_into, fits, free_spot, paint_over, paint_under, placement_area, shelf, snap};
 use super::model::{bounds, group, to_local};
 use super::view::Regions;
 use super::{Face, widget_at};
@@ -258,16 +258,17 @@ impl Desktop {
         }
     }
 
-    /// Gives every newly added widget whose size is now known the first free spot clear of the
-    /// shelf; one with no room is dropped. True when anything moved.
+    /// Gives every newly added widget whose size is now known the first free spot, clear of the
+    /// shelf when there is room, else anywhere; one with no room at all is dropped. True when
+    /// anything moved.
     fn place_new(&mut self) -> bool {
-        let area = placement_area(self.output());
+        let (output, area) = (self.output(), placement_area(self.output()));
         let mut moved = false;
         while let Some(i) = self.widgets.iter().position(|w| w.placing && w.size.0 > 0.0) {
             self.widgets[i].placing = false;
             let boxes = self.cards();
             let b = boxes[i];
-            match free_spot(&boxes, b.w, b.h, area) {
+            match free_spot(&boxes, b.w, b.h, area).or_else(|| free_spot(&boxes, b.w, b.h, output)) {
                 Some((x, y)) => {
                     let spec = WidgetSpec { x, y, ..self.widgets[i].spec.clone() };
                     self.set_spec(i, spec);
@@ -378,13 +379,17 @@ impl Desktop {
     }
 
     pub fn release(&mut self) {
-        if let Some(edit) = &mut self.edit {
-            // A finished move or resize is saved once, not on every step.
-            if edit.drag.take().is_some() {
-                self.dirty = true;
-                (self.notify)();
-            }
+        let Some(edit) = &mut self.edit else { return };
+        // A finished move or resize is saved once, not on every step.
+        let Some(drag) = edit.drag.take() else { return };
+        let blocked = std::mem::take(&mut edit.blocked);
+        // Dropped on another widget: back to where the drag began.
+        if let (Drag::Move { from: (x, y), .. }, true, Some(i)) = (drag, blocked, edit.selected) {
+            let spec = WidgetSpec { x, y, ..self.widgets[i].spec.clone() };
+            self.set_spec(i, spec);
         }
+        self.dirty = true;
+        (self.notify)();
     }
 
     pub fn wants_hand(&self) -> bool {
@@ -412,24 +417,18 @@ impl Desktop {
     /// Whatever in edit mode is under `(x, y)` reacts to a press.
     fn edit_target(&self, x: f64, y: f64) -> bool {
         let boxes = self.cards();
-        let on_badge = self.edit.as_ref().and_then(|e| e.selected).and_then(|i| boxes.get(i)).is_some_and(|b| badges(*b).iter().any(|(r, _)| r.contains(x, y)));
+        let output = self.output();
+        let on_badge = self.edit.as_ref().and_then(|e| e.selected).and_then(|i| boxes.get(i)).is_some_and(|b| badges(*b, output).iter().any(|(r, _)| r.contains(x, y)));
         on_badge || shelf(self.output()).1.iter().any(|(r, _)| r.contains(x, y)) || widget_at(&boxes, x, y).is_some()
     }
 
     fn edit_press(&mut self, x: f64, y: f64) {
         let output = self.output();
         let boxes = self.cards();
-        if let Some(&(_, item)) = shelf(output).1.iter().find(|(r, _)| r.contains(x, y)) {
-            match item {
-                ShelfItem::Done => self.exit = true,
-                ShelfItem::Add(kind) => self.add(kind),
-            }
-            (self.notify)();
-            return;
-        }
+        // Badges first: they are drawn over the shelf.
         let selected = self.edit.as_ref().and_then(|e| e.selected).filter(|&i| boxes.get(i).is_some_and(|b| b.w > 0.0));
         if let Some(i) = selected
-            && let Some(&(_, badge)) = badges(boxes[i]).iter().find(|(r, _)| r.contains(x, y))
+            && let Some(&(_, badge)) = badges(boxes[i], output).iter().find(|(r, _)| r.contains(x, y))
         {
             match badge {
                 Badge::Remove => self.remove(i),
@@ -452,15 +451,26 @@ impl Desktop {
             (self.notify)();
             return;
         }
+        if let Some(&(_, item)) = shelf(output).1.iter().find(|(r, _)| r.contains(x, y)) {
+            match item {
+                ShelfItem::Done => self.exit = true,
+                ShelfItem::Add(kind) => self.add(kind),
+            }
+            (self.notify)();
+            return;
+        }
         let hit = widget_at(&boxes, x, y);
         if let Some(edit) = &mut self.edit {
             edit.selected = hit;
-            edit.drag = hit.map(|i| Drag::Move { dx: x as f32 - boxes[i].x, dy: y as f32 - boxes[i].y });
+            edit.blocked = false;
+            edit.drag = hit.map(|i| Drag::Move { dx: x as f32 - boxes[i].x, dy: y as f32 - boxes[i].y, from: (boxes[i].x, boxes[i].y) });
         }
         (self.notify)();
     }
 
-    /// Pointer motion in edit mode: moves or resizes the dragged widget, never into overlap.
+    /// Pointer motion in edit mode. A moved widget follows the pointer anywhere on the output, even
+    /// over other widgets (then marked blocked); a resize may always shrink, but grows only while it
+    /// fits. The shelf hides during both, so the space under it is usable.
     fn edit_motion(&mut self, at: Option<(f64, f64)>, shift: bool) {
         let hand = at.is_some_and(|(x, y)| self.edit_target(x, y));
         let Some(edit) = &mut self.edit else { return };
@@ -478,21 +488,28 @@ impl Desktop {
         let b = boxes[i];
         let w = &self.widgets[i];
         let next = match drag {
-            Drag::Move { dx, dy } => {
+            Drag::Move { dx, dy, .. } => {
                 let (tx, ty) = (x as f32 - dx, y as f32 - dy);
                 // Shift holds snapping off.
                 let (tx, ty) = if shift { (tx, ty) } else { snap(tx, ty, (b.w, b.h), &boxes, Some(i), output, grid) };
-                slide(b, (tx, ty), &boxes, Some(i), output).map(|(x, y)| WidgetSpec { x, y, ..w.spec.clone() })
+                let (tx, ty) = clamp_into(tx, ty, (b.w, b.h), output);
+                Some(WidgetSpec { x: tx, y: ty, ..w.spec.clone() })
             }
             Drag::Resize { scale, from } => {
                 let ratio = ((x as f32 - from.x) / from.w).max((y as f32 - from.y) / from.h);
                 let scale = ((scale * ratio / 0.05).round() * 0.05).clamp(SCALE_MIN, SCALE_MAX);
                 let spec = WidgetSpec { scale, ..w.spec.clone() };
-                fits(&boxes, Some(i), bounds(&spec, w.size), output).then_some(spec)
+                (scale < w.spec.scale || fits(&boxes, Some(i), bounds(&spec, w.size), output)).then_some(spec)
             }
         };
         if let Some(spec) = next.filter(|s| *s != w.spec) {
             self.set_spec(i, spec);
+        }
+        if let Drag::Move { .. } = drag {
+            let blocked = !fits(&self.cards(), Some(i), self.widgets[i].bounds(), output);
+            if let Some(edit) = &mut self.edit {
+                edit.blocked = blocked;
+            }
         }
         (self.notify)();
     }

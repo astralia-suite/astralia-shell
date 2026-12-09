@@ -32,10 +32,11 @@ pub fn fits(boxes: &[Rect], skip: Option<usize>, c: Rect, output: Rect) -> bool 
     inside && boxes.iter().enumerate().all(|(i, b)| Some(i) == skip || b.w <= 0.0 || !overlaps(c, *b))
 }
 
-/// The top-left a moving box ends at: the full move when it fits, else each axis alone, so it slides
-/// along whatever blocks it, or stays put when boxed in; `None` only when no position fits at all.
-pub fn slide(from: Rect, to: (f32, f32), boxes: &[Rect], skip: Option<usize>, output: Rect) -> Option<(f32, f32)> {
-    [to, (to.0, from.y), (from.x, to.1)].into_iter().find(|&(x, y)| fits(boxes, skip, Rect { x, y, ..from }, output))
+/// `(x, y)` moved just enough that a `size` box there lies inside `area`; a box bigger than the
+/// area is pinned to its top-left.
+pub fn clamp_into(x: f32, y: f32, size: (f32, f32), area: Rect) -> (f32, f32) {
+    let axis = |v: f32, len: f32, start: f32, span: f32| v.min(start + span - len).max(start);
+    (axis(x, size.0, area.x, area.w), axis(y, size.1, area.y, area.h))
 }
 
 /// Snaps a moving box's top-left `(x, y)`: each axis takes the nearest guide within `SNAP` among the
@@ -122,16 +123,20 @@ pub enum Badge {
 }
 
 /// The selected widget's badges, centred on its corners: remove top-right, turn top-left, resize
-/// bottom-right.
-pub fn badges(b: Rect) -> [(Rect, Badge); 3] {
-    let at = |x: f32, y: f32| Rect { x: x - BADGE / 2.0, y: y - BADGE / 2.0, w: BADGE, h: BADGE };
+/// bottom-right; each kept inside `output` so a widget at an edge can still be grabbed.
+pub fn badges(b: Rect, output: Rect) -> [(Rect, Badge); 3] {
+    let at = |x: f32, y: f32| {
+        let (x, y) = clamp_into(x - BADGE / 2.0, y - BADGE / 2.0, (BADGE, BADGE), output);
+        Rect { x, y, w: BADGE, h: BADGE }
+    };
     [(at(b.x + b.w, b.y), Badge::Remove), (at(b.x, b.y), Badge::Turn), (at(b.x + b.w, b.y + b.h), Badge::Resize)]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Drag {
-    /// Moving the selected widget; the pointer's offset from its box's top-left.
-    Move { dx: f32, dy: f32 },
+    /// Moving the selected widget; the pointer's offset from its box's top-left, and where the box
+    /// was when the drag began, to go back to when it is dropped on another widget.
+    Move { dx: f32, dy: f32, from: (f32, f32) },
     /// Resizing it from its top-left; its scale and box when the drag began.
     Resize { scale: f32, from: Rect },
 }
@@ -145,6 +150,8 @@ pub struct Edit {
     pub grid: bool,
     /// The pointer, for hover highlights on the shelf and badges.
     pub pointer: Option<(f64, f64)>,
+    /// The dragged widget overlaps another one: drawn red, and dropped back where it started.
+    pub blocked: bool,
 }
 
 impl Edit {
@@ -231,19 +238,13 @@ fn kind_icon(kind: WidgetKind) -> &'static str {
 /// Over the widgets: the selection's outline, tape and badges, then the shelf.
 pub fn paint_over(canvas: &mut dyn Canvas, edit: &Edit, boxes: &[Rect], output: Rect) {
     let p = palette();
-    if let Some(b) = edit.selected.and_then(|i| boxes.get(i)).filter(|b| b.w > 0.0) {
-        let ring = Rect { x: b.x - 4.0, y: b.y - 4.0, w: b.w + 8.0, h: b.h + 8.0 };
-        canvas.rounded(ring, metrics::RADIUS_CARD, Color::default(), metrics::BORDER_THICK, p.accent);
-        tape(canvas, b.x + 18.0, b.y + b.h - 10.0, 35.0, with_alpha(p.pop_b, 0.85), with_alpha(p.paper, 0.45));
-        tape(canvas, b.x + b.w / 2.0, b.y - 2.0, -6.0, with_alpha(p.pop_a, 0.85), with_alpha(p.paper, 0.45));
-        for (r, kind) in badges(*b) {
-            badge(canvas, r, kind, hovered(edit, r));
-        }
-    }
-    let (strip, cards) = shelf(output);
+    // The shelf steps aside while something is dragged, so the space under it can be used.
+    let (strip, cards) = if edit.drag.is_some() { (Rect::default(), Vec::new()) } else { shelf(output) };
     let style = StickerStyle { outline: p.border_outer, border_width: metrics::BORDER_THICK, shadow: metrics::SHADOW_OFFSET, ..StickerStyle::default() };
-    let inset = Rect { x: strip.x + 6.0, y: strip.y + 6.0, w: strip.w - 12.0, h: strip.h - 12.0 };
-    sticker(canvas, inset, metrics::RADIUS_CARD, p.paper, &style);
+    if strip.w > 0.0 {
+        let inset = Rect { x: strip.x + 6.0, y: strip.y + 6.0, w: strip.w - 12.0, h: strip.h - 12.0 };
+        sticker(canvas, inset, metrics::RADIUS_CARD, p.paper, &style);
+    }
     for (r, item) in cards {
         let hot = hovered(edit, r);
         let (icon, label) = match item {
@@ -258,6 +259,19 @@ pub fn paint_over(canvas: &mut dyn Canvas, edit: &Edit, boxes: &[Rect], output: 
             let style = StickerStyle { outline: p.border_outer, border_width: metrics::BORDER_THIN, shadow: 0.0, ..StickerStyle::default() };
             sticker(canvas, plus, 13.0, p.pop_b, &style);
             centered(canvas, "+", &LABEL, plus, p.text);
+        }
+    }
+    // Over the shelf, so a widget's badges stay reachable next to it.
+    if let Some(b) = edit.selected.and_then(|i| boxes.get(i)).filter(|b| b.w > 0.0) {
+        let ring = Rect { x: b.x - 4.0, y: b.y - 4.0, w: b.w + 8.0, h: b.h + 8.0 };
+        let color = if edit.blocked { p.critical } else { p.accent };
+        canvas.rounded(ring, metrics::RADIUS_CARD, Color::default(), metrics::BORDER_THICK, color);
+        tape(canvas, b.x + 18.0, b.y + b.h - 10.0, 35.0, with_alpha(p.pop_b, 0.85), with_alpha(p.paper, 0.45));
+        tape(canvas, b.x + b.w / 2.0, b.y - 2.0, -6.0, with_alpha(p.pop_a, 0.85), with_alpha(p.paper, 0.45));
+        if edit.drag.is_none() {
+            for (r, kind) in badges(*b, output) {
+                badge(canvas, r, kind, hovered(edit, r));
+            }
         }
     }
 }
@@ -281,13 +295,9 @@ mod tests {
         assert!(!fits(&boxes, None, r(350.0, 250.0, 60.0, 60.0), OUT), "it must stay inside the output");
         assert!(fits(&boxes, None, r(0.0, 150.0, 400.0, 150.0), OUT), "a closed widget's empty box blocks nothing");
 
-        // Moving right into the second box: the move slides down instead of stopping dead.
-        let moving = r(100.0, 120.0, 50.0, 50.0);
-        assert_eq!(slide(moving, (160.0, 130.0), &boxes, None, OUT), Some((160.0, 130.0)), "a free move is taken whole");
-        assert_eq!(slide(moving, (160.0, 60.0), &boxes, None, OUT), Some((160.0, 120.0)), "blocked vertically, it still moves across");
-        let boxed = r(100.0, 0.0, 100.0, 100.0);
-        assert_eq!(slide(boxed, (150.0, 0.0), &boxes, None, OUT), Some((100.0, 0.0)), "boxed in, it stays where it is");
-        assert_eq!(slide(r(0.0, 0.0, 450.0, 50.0), (10.0, 0.0), &[], None, OUT), None, "a box that cannot fit anywhere has nowhere to go");
+        assert_eq!(clamp_into(390.0, -5.0, (50.0, 50.0), OUT), (350.0, 0.0), "pulled back inside");
+        assert_eq!(clamp_into(10.0, 20.0, (50.0, 50.0), OUT), (10.0, 20.0), "inside already: unchanged");
+        assert_eq!(clamp_into(30.0, 30.0, (500.0, 50.0), OUT), (0.0, 30.0), "wider than the area: pinned to its left");
     }
 
     #[test]
@@ -317,6 +327,8 @@ mod tests {
         assert_eq!(placement_area(r(0.0, 0.0, 682.0, 2560.0)).w, strip.x, "new widgets stay clear of it");
         let (row, _) = shelf(r(0.0, 0.0, 1920.0, 1080.0));
         assert!(row.y > 900.0 && row.w == 1920.0, "a row along the bottom of a landscape one");
-        assert_eq!(badges(r(10.0, 20.0, 100.0, 50.0))[0].1, Badge::Remove);
+        let at_edge = badges(r(300.0, 250.0, 100.0, 50.0), OUT);
+        assert_eq!(at_edge[0].1, Badge::Remove);
+        assert!(at_edge.iter().all(|(b, _)| b.x + b.w <= OUT.w && b.y + b.h <= OUT.h), "badges at the corner stay on screen");
     }
 }
