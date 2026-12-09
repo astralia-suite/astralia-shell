@@ -132,6 +132,43 @@ pub struct WallpaperProfile {
 
 pub type Profiles = BTreeMap<String, WallpaperProfile>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WidgetKind {
+    Clock,
+    Calendar,
+    Media,
+    Sysmon,
+    Sticker,
+}
+
+impl WidgetKind {
+    pub const ALL: [WidgetKind; 5] = [WidgetKind::Clock, WidgetKind::Calendar, WidgetKind::Media, WidgetKind::Sysmon, WidgetKind::Sticker];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            WidgetKind::Clock => "clock",
+            WidgetKind::Calendar => "calendar",
+            WidgetKind::Media => "media",
+            WidgetKind::Sysmon => "sysmon",
+            WidgetKind::Sticker => "sticker",
+        }
+    }
+}
+
+/// One desktop widget: its top-left in logical px on its output. `w`, `h` and `path` are the
+/// sticker's; the other kinds size themselves.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WidgetSpec {
+    pub kind: WidgetKind,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub path: String,
+}
+
+pub const STICKER_SIZE: f32 = 200.0;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub wallpaper_path: String,
@@ -164,6 +201,8 @@ pub struct Config {
     pub default_wallpaper: bool,
     pub default_lock: bool,
     pub monitor_overrides: BTreeMap<String, MonitorOverride>,
+    /// Desktop widgets per output name; an output not listed has none.
+    pub desktop_widgets: BTreeMap<String, Vec<WidgetSpec>>,
 
     pub animations_disabled: bool,
 
@@ -204,6 +243,7 @@ impl Config {
             default_wallpaper: true,
             default_lock: true,
             monitor_overrides: BTreeMap::new(),
+            desktop_widgets: BTreeMap::new(),
             animations_disabled: false,
             logout_logo_path: String::new(),
             sync_compositor_borders: true,
@@ -418,6 +458,27 @@ pub fn parse_config_in(source: &str, home: &str) -> Config {
             lock: flag_or_legacy(value, "lock", "penance", d.lock),
         };
         cfg.monitor_overrides.insert(name.clone(), mo);
+    }
+
+    for (name, list) in object_in(object_in(Some(root), "desktop"), "widgets").into_iter().flatten() {
+        let Some(list) = list.as_array() else { continue };
+        let specs = list.iter().filter_map(Value::as_object).filter_map(|w| {
+            let w = Some(w);
+            let kind = text(w, "kind", "");
+            let Some(kind) = WidgetKind::ALL.into_iter().find(|k| k.name() == kind) else {
+                ::log::warn!("config: unknown desktop widget '{kind}' on {name}");
+                return None;
+            };
+            Some(WidgetSpec {
+                kind,
+                x: real(w, "x", 0.0),
+                y: real(w, "y", 0.0),
+                w: real(w, "w", STICKER_SIZE).max(1.0),
+                h: real(w, "h", STICKER_SIZE).max(1.0),
+                path: expand(text(w, "path", ""), home),
+            })
+        });
+        cfg.desktop_widgets.insert(name.clone(), specs.collect());
     }
 
     let general = object_in(Some(root), "general");
@@ -639,14 +700,36 @@ pub fn serialize_config_in(cfg: &Config, home: &str) -> String {
         ("logoutLogoPath", path(&cfg.logout_logo_path)),
         ("syncCompositorBorders", Bool(cfg.sync_compositor_borders)),
     ]);
-    let root = object(vec![
+    let widgets = Json::Object(
+        cfg.desktop_widgets
+            .iter()
+            .map(|(name, specs)| {
+                let specs = specs.iter().map(|s| {
+                    let mut items = vec![("kind", Str(s.kind.name().into())), ("x", float(s.x)), ("y", float(s.y))];
+                    if s.kind == WidgetKind::Sticker {
+                        items.extend([("w", float(s.w)), ("h", float(s.h)), ("path", path(&s.path))]);
+                    }
+                    object(items)
+                });
+                (name.clone(), Json::Array(specs.collect()))
+            })
+            .collect(),
+    );
+    let mut root = vec![
         ("ambient", object(vec![("rain", rain), ("visualizer", visualizer)])),
         ("bar", bar),
+    ];
+    // Written only when present, so a config without widgets keeps its old shape.
+    if !cfg.desktop_widgets.is_empty() {
+        root.push(("desktop", object(vec![("widgets", widgets)])));
+    }
+    root.extend([
         ("displays", Json::Object(displays)),
         ("general", general),
         ("palette", palette),
         ("wallpaper", wallpaper),
     ]);
+    let root = object(root);
     let mut out = String::new();
     write_value(&mut out, &root, 0);
     out.push('\n');
@@ -873,6 +956,27 @@ mod tests {
         assert_eq!(lock_enabled_for(&cfg, "HDMI-1"), cfg.default_lock, "default lock");
         cfg.monitor_overrides.get_mut("DP-1").unwrap().lock = false;
         assert!(!lock_enabled_for(&cfg, "DP-1"), "lock override");
+    }
+
+    #[test]
+    fn desktop_widgets() {
+        assert!(!serialize(&parse("{}")).contains("desktop"), "no widgets, no desktop section");
+        let cfg = parse(
+            r#"{"desktop": {"widgets": {"DP-1": [
+                {"kind": "clock", "x": 24, "y": 40},
+                {"kind": "nope", "x": 1, "y": 1},
+                {"kind": "sticker", "x": 300, "y": 10, "w": 120, "path": "~/Pictures/s.png"}
+            ], "HDMI-A-1": []}}}"#,
+        );
+        let dp = &cfg.desktop_widgets["DP-1"];
+        assert_eq!(dp.len(), 2, "an unknown kind is dropped");
+        assert_eq!((dp[0].kind, dp[0].x, dp[0].y), (WidgetKind::Clock, 24.0, 40.0));
+        assert_eq!((dp[1].kind, dp[1].w, dp[1].h), (WidgetKind::Sticker, 120.0, STICKER_SIZE), "a missing size defaults");
+        assert_eq!(dp[1].path, "/home/tester/Pictures/s.png");
+        assert!(cfg.desktop_widgets["HDMI-A-1"].is_empty());
+        let text = serialize(&cfg);
+        assert!(text.contains("\"~/Pictures/s.png\""), "the path is written with ~");
+        assert_eq!(parse(&text), cfg, "widgets round-trip");
     }
 
     #[test]

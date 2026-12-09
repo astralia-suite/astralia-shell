@@ -79,6 +79,7 @@ use crate::modules::osd::wayland::{Osd, OsdShow};
 use crate::service::audio::AudioKind;
 use crate::modules::notification::model::{Model as NotificationModel, Press};
 use crate::modules::notification::wayland::Notifications;
+use crate::modules::desktop::wayland::Desktop;
 use crate::base::input::Button;
 use input::{Pointer, Touch, TouchPhase, button_from_code, translate_key};
 use smithay_client_toolkit::seat::touch::TouchHandler;
@@ -170,6 +171,9 @@ impl Drop for State {
         for monitor in self.monitors.drain(..) {
             if let Some(n) = monitor.notifications {
                 n.destroy(&self.egl, &self.renderer);
+            }
+            if let Some(d) = monitor.desktop {
+                d.destroy(&self.egl, &self.renderer);
             }
             if let Some(osd) = monitor.osd {
                 osd.destroy(&self.egl, &self.renderer);
@@ -407,6 +411,7 @@ impl State {
                 || m.wallpaper.as_ref().is_some_and(|w| w.owns(surface))
                 || m.osd.as_ref().is_some_and(|o| o.owns(surface))
                 || m.notifications.as_ref().is_some_and(|n| n.owns(surface))
+                || m.desktop.as_ref().is_some_and(|d| d.owns(surface))
         })
     }
 
@@ -567,6 +572,56 @@ impl State {
         }
     }
 
+    /// Creates or drops the desktop widget surface by the config, and hands it the widget list.
+    fn sync_desktop_surface(&mut self, i: usize, cfg: &Config) {
+        let name = self.monitors[i].name.clone();
+        let Some(specs) = cfg.desktop_widgets.get(&name) else {
+            if let Some(desktop) = self.monitors[i].desktop.take() {
+                self.forget_surfaces(&[desktop.surface_id()]);
+                desktop.destroy(&self.egl, &self.renderer);
+            }
+            return;
+        };
+        if let Some(desktop) = &mut self.monitors[i].desktop {
+            desktop.set_specs(specs);
+            return;
+        }
+        let Some((_, _, sources)) = self.bar_sources(&name) else { return };
+        let redraw = self.redraw.clone();
+        let monitor = &self.monitors[i];
+        let mut desktop = Desktop::new(&self.compositor, &self.layer_shell, &self.qh, &monitor.output, specs, sources, Rc::new(move || redraw.desktop()));
+        desktop.window.set_scale(monitor.scale);
+        self.monitors[i].desktop = Some(desktop);
+    }
+
+    fn draw_desktop(&mut self, index: usize) {
+        let Some(desktop) = &mut self.monitors[index].desktop else { return };
+        if desktop.draw(&self.egl, &mut self.renderer, &self.compositor) {
+            desktop.window.request_frame(&self.qh);
+        }
+    }
+
+    fn request_desktop_frame(&mut self, index: usize) {
+        if self.monitors[index].desktop.as_mut().is_some_and(|d| d.window.request_frame(&self.qh)) {
+            self.draw_desktop(index);
+        }
+    }
+
+    /// Pointer events on the desktop widgets; their panels ask for repaints themselves.
+    fn desktop_pointer(&mut self, i: usize, event: &PointerEvent) {
+        let Some(desktop) = &mut self.monitors[i].desktop else { return };
+        let (x, y) = event.position;
+        match event.kind {
+            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => desktop.pointer(Some((x, y))),
+            PointerEventKind::Leave { .. } => desktop.pointer(None),
+            PointerEventKind::Press { button, .. } => desktop.press(x, y, button_from_code(button)),
+            PointerEventKind::Release { .. } => desktop.release(),
+            PointerEventKind::Axis { vertical, .. } if vertical.absolute != 0.0 => desktop.wheel(x, y, vertical.absolute),
+            PointerEventKind::Axis { .. } => {}
+        }
+        self.pointer.set_cursor(desktop.wants_hand());
+    }
+
     fn draw_osd(&mut self, index: usize) {
         let Some(osd) = &mut self.monitors[index].osd else { return };
         if osd.draw(&self.egl, &mut self.renderer) {
@@ -667,6 +722,11 @@ impl State {
             }
             if reasons.config {
                 self.sync_notification_surface(i, &cfg);
+                self.sync_desktop_surface(i, &cfg);
+            }
+            // `all` covers a theme change, which recolours every card.
+            if reasons.desktop || reasons.all || reasons.config {
+                self.request_desktop_frame(i);
             }
             if reasons.notifications {
                 self.request_notification_frame(i);
@@ -1346,6 +1406,10 @@ impl State {
             self.notification_pointer(i, event);
             return;
         }
+        if self.monitors[i].desktop.as_ref().is_some_and(|d| d.owns(&event.surface)) {
+            self.desktop_pointer(i, event);
+            return;
+        }
         if !self.monitors[i].bar.as_ref().is_some_and(|b| b.window.owns(&event.surface)) {
             if let Some(hand) = self.panel_pointer(i, event) {
                 self.pointer.set_cursor(hand);
@@ -1445,6 +1509,11 @@ impl CompositorHandler for State {
             self.request_notification_frame(i);
             return;
         }
+        if let Some(d) = self.monitors[i].desktop.as_mut().filter(|d| d.owns(surface)) {
+            d.window.set_scale(new_factor);
+            self.request_desktop_frame(i);
+            return;
+        }
         if let Some(osd) = self.monitors[i].osd.as_mut().filter(|o| o.owns(surface)) {
             osd.window.set_scale(new_factor);
             self.request_osd_frame_only(i);
@@ -1502,6 +1571,12 @@ impl CompositorHandler for State {
             }
             return;
         }
+        if let Some(d) = self.monitors[i].desktop.as_mut().filter(|d| d.owns(surface)) {
+            if d.window.frame_done(qh) {
+                self.draw_desktop(i);
+            }
+            return;
+        }
         if let Some(osd) = self.monitors[i].osd.as_mut().filter(|o| o.owns(surface)) {
             if osd.window.frame_done(qh) {
                 self.draw_osd(i);
@@ -1543,10 +1618,11 @@ impl OutputHandler for State {
         let mut osd = Osd::new(&self.compositor, &self.layer_shell, qh, &output);
         osd.window.set_scale(scale);
         self.output_names.borrow_mut().push(name.clone());
-        self.monitors.push(Monitor { output, name, scale, bar: None, wallpaper: Some(wallpaper), osd: Some(osd), notifications: None });
+        self.monitors.push(Monitor { output, name, scale, bar: None, wallpaper: Some(wallpaper), osd: Some(osd), notifications: None, desktop: None });
         let index = self.monitors.len() - 1;
         self.sync_bar_surface(index, &cfg);
         self.sync_notification_surface(index, &cfg);
+        self.sync_desktop_surface(index, &cfg);
         let output = self.monitors[index].output.clone();
         let name = self.monitors[index].name.clone();
         self.lock_hotplug_add(&output, &name);
@@ -1583,6 +1659,10 @@ impl OutputHandler for State {
         if let Some(n) = monitor.notifications {
             self.forget_surfaces(&[n.surface_id()]);
             n.destroy(&self.egl, &self.renderer);
+        }
+        if let Some(d) = monitor.desktop {
+            self.forget_surfaces(&[d.surface_id()]);
+            d.destroy(&self.egl, &self.renderer);
         }
         if let Some(osd) = monitor.osd {
             self.forget_surfaces(&[osd.surface_id()]);
@@ -1646,6 +1726,11 @@ impl LayerShellHandler for State {
         if let Some(n) = self.monitors[i].notifications.as_mut().filter(|n| n.owns(layer.wl_surface())) {
             n.configure(&self.egl, width);
             self.request_notification_frame(i);
+            return;
+        }
+        if let Some(d) = self.monitors[i].desktop.as_mut().filter(|d| d.owns(layer.wl_surface())) {
+            d.configure(&self.egl, width, height);
+            self.request_desktop_frame(i);
             return;
         }
         if let Some(osd) = self.monitors[i].osd.as_mut().filter(|o| o.owns(layer.wl_surface())) {

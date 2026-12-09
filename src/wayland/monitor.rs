@@ -9,6 +9,7 @@ use calloop::ping::{Ping, make_ping};
 use wayland_client::protocol::wl_output::WlOutput;
 
 use crate::modules::bar::wayland::bar::Bar;
+use crate::modules::desktop::wayland::Desktop;
 use crate::modules::notification::wayland::Notifications;
 use crate::modules::osd::wayland::{Osd, OsdShow};
 use crate::modules::wallpaper::wayland::Wallpaper;
@@ -36,6 +37,8 @@ pub struct Reasons {
     pub settings: bool,
     /// A polkit request arrived, changed or ended.
     pub polkit: bool,
+    /// A desktop widget changed what it shows.
+    pub desktop: bool,
 }
 
 /// A cloneable request for a repaint; any number of requests before the loop wakes run its handler once.
@@ -111,6 +114,10 @@ impl Redraw {
     pub fn wallpaper(&self) {
         self.request(|r| r.wallpaper = true);
     }
+
+    pub fn desktop(&self) {
+        self.request(|r| r.desktop = true);
+    }
 }
 
 /// Which surface repaints for a wallpaper change.
@@ -144,6 +151,8 @@ pub struct Monitor {
     pub osd: Option<Osd>,
     /// Only on outputs where notifications are enabled.
     pub notifications: Option<Notifications>,
+    /// Only on outputs with a widget list in the config.
+    pub desktop: Option<Desktop>,
 }
 
 #[cfg(test)]

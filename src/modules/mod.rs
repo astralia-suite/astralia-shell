@@ -1,5 +1,6 @@
 pub mod bar;
 pub mod wallpaper;
+pub mod desktop;
 pub mod osd;
 pub mod notification;
 pub mod logout;
