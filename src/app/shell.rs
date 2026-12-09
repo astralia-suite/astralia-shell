@@ -12,10 +12,11 @@ pub enum ShellVerb {
     Bamboo,
     Visualizer,
     Lock,
+    DesktopEdit,
 }
 
 impl ShellVerb {
-    pub const ALL: [ShellVerb; 10] = [
+    pub const ALL: [ShellVerb; 11] = [
         ShellVerb::Launcher,
         ShellVerb::LauncherGlobal,
         ShellVerb::Logout,
@@ -26,6 +27,7 @@ impl ShellVerb {
         ShellVerb::Bamboo,
         ShellVerb::Visualizer,
         ShellVerb::Lock,
+        ShellVerb::DesktopEdit,
     ];
 
     pub fn name(self) -> &'static str {
@@ -40,6 +42,7 @@ impl ShellVerb {
             ShellVerb::Bamboo => "bamboo",
             ShellVerb::Visualizer => "visualizer",
             ShellVerb::Lock => "lock",
+            ShellVerb::DesktopEdit => "desktop-edit",
         }
     }
 
@@ -55,6 +58,7 @@ impl ShellVerb {
             ShellVerb::Bamboo => "toggle the bamboo overlay",
             ShellVerb::Visualizer => "toggle the audio visualizer overlay",
             ShellVerb::Lock => "lock the session",
+            ShellVerb::DesktopEdit => "toggle desktop widget edit mode",
         }
     }
 }
@@ -185,9 +189,10 @@ mod tests {
 
     #[test]
     fn verb_names_unique() {
-        assert_eq!(ShellVerb::ALL.len(), 10);
+        assert_eq!(ShellVerb::ALL.len(), 11);
         let names: HashSet<_> = ShellVerb::ALL.iter().map(|v| v.name()).collect();
-        assert_eq!(names.len(), 10);
+        assert_eq!(names.len(), 11);
+        assert_eq!(ShellVerb::DesktopEdit.name(), "desktop-edit");
         assert_eq!(ShellVerb::LauncherGlobal.name(), "launcher global");
     }
 

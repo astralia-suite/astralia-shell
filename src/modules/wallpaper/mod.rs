@@ -25,8 +25,11 @@ mod tests {
 
         let entries = DesktopMenuModel::entries();
         assert!(
-            entries.len() == 2 && entries[0].action == DesktopMenuAction::Settings && entries[1].action == DesktopMenuAction::Wallpaper,
-            "the menu offers settings and wallpaper"
+            entries.len() == 3
+                && entries[0].action == DesktopMenuAction::Settings
+                && entries[1].action == DesktopMenuAction::Wallpaper
+                && entries[2].action == DesktopMenuAction::EditWidgets,
+            "the menu offers settings, wallpaper and widget editing"
         );
         let (first, second) = (menu.row(0), menu.row(1));
         assert!(
@@ -43,8 +46,8 @@ mod tests {
 
         let mut canvas = RecordingCanvas::default();
         paint(&mut canvas, &menu, menu.rect().x, menu.rect().y);
-        let labels = canvas.ops.iter().filter(|op| op.kind == OpKind::Text && (op.text == "Settings" || op.text == "Wallpaper")).count();
-        assert_eq!(labels, 2, "both entries are drawn");
+        let labels = canvas.ops.iter().filter(|op| op.kind == OpKind::Text && (op.text == "Settings" || op.text == "Wallpaper" || op.text == "Edit widgets")).count();
+        assert_eq!(labels, 3, "every entry is drawn");
 
         assert!(!menu.toggle(10.0, 10.0, 800.0, 600.0, 0) && !menu.is_open(), "toggling an open menu closes it");
         assert!(menu.toggle(10.0, 10.0, 800.0, 600.0, 0) && menu.is_open(), "toggling a closed menu opens it");
@@ -66,7 +69,7 @@ mod tests {
         let texts: Vec<&str> = canvas.ops.iter().filter(|op| op.kind == OpKind::Text).map(|op| op.text.as_str()).collect();
         assert_eq!(
             texts,
-            [crate::render::icons::SETTINGS, "Settings", crate::render::icons::PALETTE_ICON, "Wallpaper"],
+            [crate::render::icons::SETTINGS, "Settings", crate::render::icons::PALETTE_ICON, "Wallpaper", crate::render::icons::EDIT, "Edit widgets"],
             "each row draws its icon, then its label, in entry order"
         );
         let first_text = canvas.ops.iter().position(|op| op.kind == OpKind::Text).unwrap();

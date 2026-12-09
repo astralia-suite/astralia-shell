@@ -9,6 +9,7 @@ use crate::render::tokens::metrics;
 pub enum DesktopMenuAction {
     Settings,
     Wallpaper,
+    EditWidgets,
 }
 
 pub struct DesktopMenuEntry {
@@ -17,9 +18,10 @@ pub struct DesktopMenuEntry {
     pub icon: &'static str,
 }
 
-const ENTRIES: [DesktopMenuEntry; 2] = [
+const ENTRIES: [DesktopMenuEntry; 3] = [
     DesktopMenuEntry { action: DesktopMenuAction::Settings, label: "Settings", icon: icons::SETTINGS },
     DesktopMenuEntry { action: DesktopMenuAction::Wallpaper, label: "Wallpaper", icon: icons::PALETTE_ICON },
+    DesktopMenuEntry { action: DesktopMenuAction::EditWidgets, label: "Edit widgets", icon: icons::EDIT },
 ];
 
 #[derive(Default)]

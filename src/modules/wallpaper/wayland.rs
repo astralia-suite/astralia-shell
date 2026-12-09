@@ -31,6 +31,7 @@ const SPREAD_FRAG: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/ass
 pub enum MenuPick {
     Settings,
     Wallpaper { column: usize },
+    EditWidgets,
 }
 
 pub struct Wallpaper {
@@ -194,6 +195,7 @@ impl Wallpaper {
         let pick = entry.map(|i| match DesktopMenuModel::entries()[i].action {
             DesktopMenuAction::Settings => MenuPick::Settings,
             DesktopMenuAction::Wallpaper => MenuPick::Wallpaper { column },
+            DesktopMenuAction::EditWidgets => MenuPick::EditWidgets,
         });
         (true, pick)
     }

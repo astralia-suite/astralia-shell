@@ -101,6 +101,8 @@ pub struct State {
     pub wl_pointer: Option<WlPointer>,
     pub touch: Touch,
     pub wl_touch: Option<WlTouch>,
+    /// Widget edit mode, on every output at once.
+    pub desktop_editing: bool,
     pub keyboard: Option<WlKeyboard>,
     pub modifiers: Modifiers,
     pub handle: LoopHandle<'static, State>,
@@ -289,6 +291,8 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
     shell.bind(ShellVerb::Rain, |state: &mut State| state.window_request(WindowId::Rain, Request::Toggle));
     shell.track("bamboo", |state: &State| state.windows.is_open(WindowId::Bamboo));
     shell.bind(ShellVerb::Bamboo, |state: &mut State| state.window_request(WindowId::Bamboo, Request::Toggle));
+    shell.track("desktop-edit", |state: &State| state.desktop_editing);
+    shell.bind(ShellVerb::DesktopEdit, |state: &mut State| state.set_desktop_editing(!state.desktop_editing));
     shell.track("visualizer", |state: &State| state.windows.is_open(WindowId::Visualizer));
     shell.bind(ShellVerb::Visualizer, |state: &mut State| state.window_request(WindowId::Visualizer, Request::Toggle));
     shell.after_verb(|state: &mut State, verb| {
@@ -314,6 +318,7 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
         wl_pointer: None,
         touch: Touch::default(),
         wl_touch: None,
+        desktop_editing: false,
         keyboard: None,
         modifiers: Modifiers::default(),
         handle: handle.clone(),
@@ -478,6 +483,7 @@ impl State {
             Some(MenuPick::Settings) => {
                 crate::app::shell::Shell::run(self, crate::app::shell::ShellVerb::Settings);
             }
+            Some(MenuPick::EditWidgets) => self.set_desktop_editing(true),
             Some(MenuPick::Wallpaper { column }) => {
                 self.close_overlays_except(Some(OverlayId::WallpaperSelect));
                 self.open_wallpaper_select(i, column as i32);
@@ -572,18 +578,21 @@ impl State {
         }
     }
 
-    /// Creates or drops the desktop widget surface by the config, and hands it the widget list.
+    /// Creates or drops the desktop widget surface by the config, and hands it the widget list. In
+    /// edit mode every output has one, so a first widget can be added from the shelf.
     fn sync_desktop_surface(&mut self, i: usize, cfg: &Config) {
         let name = self.monitors[i].name.clone();
-        let Some(specs) = cfg.desktop_widgets.get(&name) else {
+        let specs = cfg.desktop_widgets.get(&name).filter(|l| !l.is_empty()).map_or(&[][..], Vec::as_slice);
+        if specs.is_empty() && !self.desktop_editing {
             if let Some(desktop) = self.monitors[i].desktop.take() {
                 self.forget_surfaces(&[desktop.surface_id()]);
                 desktop.destroy(&self.egl, &self.renderer);
             }
             return;
-        };
+        }
         if let Some(desktop) = &mut self.monitors[i].desktop {
             desktop.set_specs(specs);
+            desktop.set_editing(self.desktop_editing);
             return;
         }
         let Some((_, _, sources)) = self.bar_sources(&name) else { return };
@@ -591,7 +600,39 @@ impl State {
         let monitor = &self.monitors[i];
         let mut desktop = Desktop::new(&self.compositor, &self.layer_shell, &self.qh, &monitor.output, specs, sources, Rc::new(move || redraw.desktop()));
         desktop.window.set_scale(monitor.scale);
+        desktop.set_editing(self.desktop_editing);
         self.monitors[i].desktop = Some(desktop);
+    }
+
+    /// Turns widget edit mode on or off on every output.
+    fn set_desktop_editing(&mut self, on: bool) {
+        self.desktop_editing = on;
+        let cfg = self.config();
+        for i in 0..self.monitors.len() {
+            self.sync_desktop_surface(i, &cfg);
+            self.request_desktop_frame(i);
+        }
+    }
+
+    /// After edit-mode input or a frame on monitor `i`: saves a changed widget list and ends edit
+    /// mode when it was asked to.
+    fn desktop_settle(&mut self, i: usize) {
+        let name = self.monitors[i].name.clone();
+        let Some(desktop) = &mut self.monitors[i].desktop else { return };
+        let (dirty, exit) = (desktop.take_dirty(), desktop.take_exit());
+        if dirty && let Some(services) = &self.core.services {
+            let specs = desktop.specs().to_vec();
+            services.settings.update(move |cfg| {
+                if specs.is_empty() {
+                    cfg.desktop_widgets.remove(&name);
+                } else {
+                    cfg.desktop_widgets.insert(name, specs);
+                }
+            });
+        }
+        if exit {
+            self.set_desktop_editing(false);
+        }
     }
 
     fn draw_desktop(&mut self, index: usize) {
@@ -599,6 +640,8 @@ impl State {
         if desktop.draw(&self.egl, &mut self.renderer, &self.compositor) {
             desktop.window.request_frame(&self.qh);
         }
+        // A widget added from the shelf is placed, and so saved, after the frame that measured it.
+        self.desktop_settle(index);
     }
 
     fn request_desktop_frame(&mut self, index: usize) {
@@ -609,17 +652,19 @@ impl State {
 
     /// Pointer events on the desktop widgets; their panels ask for repaints themselves.
     fn desktop_pointer(&mut self, i: usize, event: &PointerEvent) {
+        let shift = self.modifiers.shift;
         let Some(desktop) = &mut self.monitors[i].desktop else { return };
         let (x, y) = event.position;
         match event.kind {
-            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => desktop.pointer(Some((x, y))),
-            PointerEventKind::Leave { .. } => desktop.pointer(None),
+            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => desktop.pointer(Some((x, y)), shift),
+            PointerEventKind::Leave { .. } => desktop.pointer(None, shift),
             PointerEventKind::Press { button, .. } => desktop.press(x, y, button_from_code(button)),
             PointerEventKind::Release { .. } => desktop.release(),
             PointerEventKind::Axis { vertical, .. } if vertical.absolute != 0.0 => desktop.wheel(x, y, vertical.absolute),
             PointerEventKind::Axis { .. } => {}
         }
         self.pointer.set_cursor(desktop.wants_hand());
+        self.desktop_settle(i);
     }
 
     fn draw_osd(&mut self, index: usize) {
@@ -778,6 +823,14 @@ impl State {
 
     /// A translated key press or repeat: to the overlay holding the keyboard, else to the first open panel.
     fn key(&mut self, event: KeyEvent) {
+        let focus = self.keyboard_focus.clone();
+        let editing = |m: &Monitor| m.desktop.as_ref().is_some_and(|d| d.editing() && focus.as_ref().is_some_and(|f| d.owns(f)));
+        if let Some(i) = self.monitors.iter().position(editing) {
+            if self.monitors[i].desktop.as_mut().is_some_and(|d| d.key(&event)) {
+                self.desktop_settle(i);
+            }
+            return;
+        }
         let open: Vec<bool> = self.monitors.iter().map(|m| m.bar.as_ref().is_some_and(|b| b.panels.is_open())).collect();
         match route_key(self.lock.is_active(), self.keyboard_focus.as_ref(), |s| self.windows.owner_of(s), |s| self.overlays.owner_of(s), &open) {
             KeyRoute::Lock => self.lock_handle_key(&event),

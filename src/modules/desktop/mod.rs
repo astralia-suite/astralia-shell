@@ -1,5 +1,6 @@
 //! Desktop widgets: bar panels kept open at fixed spots on an output, under its windows.
 
+pub mod edit;
 pub mod model;
 pub mod wayland;
 
