@@ -1,4 +1,4 @@
-//! The settings overlay surface: the card, its edits written to `config.json`, and the field the input method types into.
+//! The settings overlay surface: the card, its edits written to the config files, and the field the input method types into.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -235,7 +235,7 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::settings::{BarStyle, parse_config};
+    use crate::config::settings::{BarStyle, ConfigFiles, parse_files};
     use crate::service::runtime;
     use crate::service::settings::SettingsService;
     use calloop::EventLoop;
@@ -243,8 +243,9 @@ mod tests {
     #[test]
     fn settings_hooks_write_through() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.json");
-        std::fs::write(&path, "{}").unwrap();
+        let path = dir.path().join("astralia");
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("settings.json"), "{}").unwrap();
         let event_loop: EventLoop<'static, ()> = EventLoop::try_new().unwrap();
         runtime::attach(&event_loop.handle()).unwrap();
         let service = SettingsService::start_with(path.to_str().unwrap().to_string());
@@ -253,7 +254,7 @@ mod tests {
         let store: Rc<dyn ConfigStore> = service.clone();
         store.update(&mut |c| c.bar_style = BarStyle::Okinami);
         assert_eq!(model.config().bar_style, BarStyle::Okinami, "the model sees the edit at once");
-        let on_disk = parse_config(&std::fs::read_to_string(&path).unwrap());
+        let on_disk = parse_files(&ConfigFiles::read(path.to_str().unwrap()));
         assert_eq!(on_disk.bar_style, BarStyle::Okinami, "the edit is written to the file");
         outputs.borrow_mut().push("HDMI-A-1".into());
         model.sync();

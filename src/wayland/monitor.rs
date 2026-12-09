@@ -19,7 +19,7 @@ use crate::modules::wallpaper::wayland::Wallpaper;
 pub struct Reasons {
     /// Something every bar shows.
     pub all: bool,
-    /// `config.json`: geometry and style are re-applied first.
+    /// The config files: geometry and style are re-applied first.
     pub config: bool,
     /// Something an open panel shows.
     pub panels: bool,

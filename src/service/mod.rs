@@ -71,13 +71,13 @@ pub struct Services {
 
 impl Services {
     pub fn start<D: 'static>(handle: &LoopHandle<'static, D>) -> io::Result<Services> {
-        Services::start_with(handle, None)
+        Services::start_with(handle, None, crate::config::settings::config_dir())
     }
 
-    /// `bus_address` replaces both bus addresses when given.
-    pub fn start_with<D: 'static>(handle: &LoopHandle<'static, D>, bus_address: Option<&str>) -> io::Result<Services> {
+    /// `bus_address` replaces both bus addresses when given; the config is read from `config_dir`.
+    pub fn start_with<D: 'static>(handle: &LoopHandle<'static, D>, bus_address: Option<&str>, config_dir: String) -> io::Result<Services> {
         runtime::attach(handle)?;
-        let settings = SettingsService::start();
+        let settings = SettingsService::start_with(config_dir);
         animation::set_instant(settings.config().animations_disabled);
         let weak = Rc::downgrade(&settings);
         settings.changed.connect(move |_| {
@@ -173,7 +173,9 @@ mod tests {
     #[test]
     fn services_start_without_buses() {
         let event_loop: EventLoop<'static, ()> = EventLoop::try_new().unwrap();
-        let services = Services::start_with(&event_loop.handle(), Some("unix:path=/nonexistent")).unwrap();
+        // A scratch config directory: the real one must never be read or migrated by a test.
+        let dir = tempfile::tempdir().unwrap();
+        let services = Services::start_with(&event_loop.handle(), Some("unix:path=/nonexistent"), dir.path().to_str().unwrap().to_string()).unwrap();
         assert!(services.system_bus.is_none() && services.session_bus.is_none());
         assert!(["Hyprland", "ShojiWM", "none"].contains(&services.compositor.name()));
     }

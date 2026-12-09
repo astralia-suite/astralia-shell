@@ -266,9 +266,80 @@ pub fn default_wallpaper_path() -> String {
     concat!(env!("CARGO_MANIFEST_DIR"), "/assets/wallpaper/default.jpg").to_string()
 }
 
-/// The shell's `config.json`.
-pub fn config_path() -> String {
-    user_config_path("astralia/config.json")
+/// The directory the shell's config files live in.
+pub fn config_dir() -> String {
+    user_config_path("astralia")
+}
+
+/// The single file the config lived in before the split; migrated once by the settings service.
+pub const LEGACY_FILE: &str = "config.json";
+
+/// The config as its three files' texts; `None` is a missing file.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ConfigFiles {
+    /// `settings.json`: bar, displays, general, palette, ambient.
+    pub settings: Option<String>,
+    /// `wallpapers.json`: the wallpaper section's object.
+    pub wallpapers: Option<String>,
+    /// `widgets.json`: output name to widget list.
+    pub widgets: Option<String>,
+}
+
+impl ConfigFiles {
+    pub const NAMES: [&str; 3] = ["settings.json", "wallpapers.json", "widgets.json"];
+
+    fn slots(&self) -> [&Option<String>; 3] {
+        [&self.settings, &self.wallpapers, &self.widgets]
+    }
+
+    pub fn read(dir: &str) -> ConfigFiles {
+        let read = |name: &str| crate::config::file::read_text_file(&format!("{dir}/{name}"));
+        let [settings, wallpapers, widgets] = ConfigFiles::NAMES.map(read);
+        ConfigFiles { settings, wallpapers, widgets }
+    }
+
+    pub fn any(&self) -> bool {
+        self.slots().iter().any(|t| t.is_some())
+    }
+
+    /// Writes every text that differs from `on_disk`; false when a write failed.
+    pub fn write_changed(&self, dir: &str, on_disk: &ConfigFiles) -> bool {
+        let mut ok = true;
+        for ((name, text), old) in ConfigFiles::NAMES.iter().zip(self.slots()).zip(on_disk.slots()) {
+            if let Some(text) = text.as_ref().filter(|t| Some(*t) != old.as_ref()) {
+                ok &= crate::config::file::write_text_file(&format!("{dir}/{name}"), text);
+            }
+        }
+        ok
+    }
+}
+
+/// A file's top-level object; a missing file is `None`, a broken one is logged and `None`.
+fn file_object(text: Option<&String>, name: &str) -> Option<Object> {
+    match serde_json::from_str::<Value>(text?) {
+        Ok(Value::Object(object)) => Some(object),
+        _ => {
+            ::log::warn!("settings: {name} is not a JSON object, ignored");
+            None
+        }
+    }
+}
+
+pub fn parse_files(files: &ConfigFiles) -> Config {
+    parse_files_in(files, &home())
+}
+
+/// The three files merged into the one-file layout (`wallpaper`, `desktop.widgets`) and parsed.
+pub fn parse_files_in(files: &ConfigFiles, home: &str) -> Config {
+    let [settings, wallpapers, widgets] = ConfigFiles::NAMES;
+    let mut root = file_object(files.settings.as_ref(), settings).unwrap_or_default();
+    if let Some(wallpaper) = file_object(files.wallpapers.as_ref(), wallpapers) {
+        root.insert("wallpaper".into(), Value::Object(wallpaper));
+    }
+    if let Some(widgets) = file_object(files.widgets.as_ref(), widgets) {
+        root.insert("desktop".into(), serde_json::json!({ "widgets": widgets }));
+    }
+    parse_root(&root, home)
 }
 
 fn active_override<'a>(cfg: &'a Config, monitor: &str) -> Option<&'a MonitorOverride> {
@@ -400,9 +471,14 @@ pub fn parse_config(text: &str) -> Config {
 
 /// `parse_config` with `~` and the default directories resolved against `home`.
 pub fn parse_config_in(source: &str, home: &str) -> Config {
+    match serde_json::from_str::<Value>(source) {
+        Ok(Value::Object(root)) => parse_root(&root, home),
+        _ => Config::with_home(home),
+    }
+}
+
+fn parse_root(root: &Object, home: &str) -> Config {
     let mut cfg = Config::with_home(home);
-    let Ok(Value::Object(root)) = serde_json::from_str::<Value>(source) else { return cfg };
-    let root = &root;
 
     let bar = section(root, "bar", "qixing");
     cfg.autohide = flag(bar, "autohideEnabled", cfg.autohide);
@@ -581,12 +657,45 @@ fn write_value(out: &mut String, value: &Json, depth: usize) {
     }
 }
 
-pub fn serialize_config(cfg: &Config) -> String {
-    serialize_config_in(cfg, &home())
+/// The config in the old one-file layout (`config.json`), paths under `home` written as `~`; kept for tests.
+#[cfg(test)]
+pub fn serialize_config_in(cfg: &Config, home: &str) -> String {
+    let mut items = root_items(cfg, home);
+    let widgets = take(&mut items, "widgets");
+    // Written only when present, so a config without widgets keeps its old shape.
+    if !cfg.desktop_widgets.is_empty() {
+        let at = items.iter().position(|(k, _)| *k == "displays").unwrap_or(items.len());
+        items.insert(at, ("desktop", object(vec![("widgets", widgets)])));
+    }
+    text_of(&object(items))
 }
 
-/// `serialize_config` with paths under `home` written as `~`.
-pub fn serialize_config_in(cfg: &Config, home: &str) -> String {
+pub fn serialize_files(cfg: &Config) -> ConfigFiles {
+    serialize_files_in(cfg, &home())
+}
+
+/// The config as its three files: the wallpaper section and the widget lists go to their own.
+pub fn serialize_files_in(cfg: &Config, home: &str) -> ConfigFiles {
+    let mut items = root_items(cfg, home);
+    let widgets = take(&mut items, "widgets");
+    let wallpaper = take(&mut items, "wallpaper");
+    ConfigFiles { settings: Some(text_of(&object(items))), wallpapers: Some(text_of(&wallpaper)), widgets: Some(text_of(&widgets)) }
+}
+
+fn take(items: &mut Vec<(&'static str, Json)>, key: &str) -> Json {
+    let i = items.iter().position(|(k, _)| *k == key).expect("every root key is built");
+    items.remove(i).1
+}
+
+fn text_of(json: &Json) -> String {
+    let mut out = String::new();
+    write_value(&mut out, json, 0);
+    out.push('\n');
+    out
+}
+
+/// The top-level sections in file order, with the widget lists as a bare `widgets` entry.
+fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
     use Json::{Bool, Number, Str};
     let path = |p: &str| Str(collapse_home(p, home));
     let columns = |c: &Columns, collapse: bool| {
@@ -715,25 +824,15 @@ pub fn serialize_config_in(cfg: &Config, home: &str) -> String {
             })
             .collect(),
     );
-    let mut root = vec![
+    vec![
         ("ambient", object(vec![("rain", rain), ("visualizer", visualizer)])),
         ("bar", bar),
-    ];
-    // Written only when present, so a config without widgets keeps its old shape.
-    if !cfg.desktop_widgets.is_empty() {
-        root.push(("desktop", object(vec![("widgets", widgets)])));
-    }
-    root.extend([
+        ("widgets", widgets),
         ("displays", Json::Object(displays)),
         ("general", general),
         ("palette", palette),
         ("wallpaper", wallpaper),
-    ]);
-    let root = object(root);
-    let mut out = String::new();
-    write_value(&mut out, &root, 0);
-    out.push('\n');
-    out
+    ]
 }
 
 #[cfg(test)]
@@ -977,6 +1076,30 @@ mod tests {
         let text = serialize(&cfg);
         assert!(text.contains("\"~/Pictures/s.png\""), "the path is written with ~");
         assert_eq!(parse(&text), cfg, "widgets round-trip");
+    }
+
+    #[test]
+    fn config_split_files() {
+        let mut cfg = parse(sample_config());
+        cfg.desktop_widgets.insert("DP-1".into(), vec![WidgetSpec { kind: WidgetKind::Clock, x: 1.0, y: 2.0, w: STICKER_SIZE, h: STICKER_SIZE, path: String::new() }]);
+        let files = serialize_files_in(&cfg, HOME);
+        assert_eq!(parse_files_in(&files, HOME), cfg, "the three files round-trip");
+        let (settings, wallpapers, widgets) = (files.settings.clone().unwrap(), files.wallpapers.clone().unwrap(), files.widgets.clone().unwrap());
+        assert!(settings.contains("\"bar\"") && !settings.contains("\"wallpaper\"") && !settings.contains("\"desktop\""), "settings.json has neither split section");
+        assert!(wallpapers.trim_start().starts_with('{') && wallpapers.contains("\"lockDir\": \"~/Locks\""), "wallpapers.json is the bare section, paths with ~");
+        assert!(widgets.contains("\"DP-1\"") && !widgets.contains("\"widgets\""), "widgets.json is the bare map");
+
+        let mut moved = cfg.clone();
+        moved.desktop_widgets.get_mut("DP-1").unwrap()[0].x = 50.0;
+        let next = serialize_files_in(&moved, HOME);
+        assert!(next.settings == files.settings && next.wallpapers == files.wallpapers && next.widgets != files.widgets, "a widget edit changes widgets.json only");
+
+        let only_settings = ConfigFiles { settings: files.settings.clone(), ..ConfigFiles::default() };
+        let partial = parse_files_in(&only_settings, HOME);
+        assert!(partial.desktop_widgets.is_empty() && partial.wallpaper_dir == Config::with_home(HOME).wallpaper_dir && partial.autohide, "missing files are empty");
+        let broken = ConfigFiles { widgets: Some("[1]".into()), ..only_settings };
+        assert_eq!(parse_files_in(&broken, HOME), partial, "a broken file is ignored");
+        assert_eq!(parse_files_in(&ConfigFiles::default(), HOME), Config::with_home(HOME), "no files, the defaults");
     }
 
     #[test]
