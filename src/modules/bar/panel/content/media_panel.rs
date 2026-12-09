@@ -14,24 +14,62 @@ use crate::render::marquee::{MarqueeTextState, draw_marquee_text};
 use crate::render::sticker::{StickerStyle, sticker};
 use crate::render::theme::palette;
 use crate::render::tokens::{Color, WHITE, metrics};
-use crate::service::media::{MediaPlayback, MediaService, media_format_position, media_is_local_art};
+use crate::service::media::{
+    MediaPlayback, MediaService, media_format_position, media_is_local_art,
+};
 
 const PREVIOUS: i32 = 1;
 const PLAY_PAUSE: i32 = 2;
 const NEXT: i32 = 3;
-const TEXT_STYLE: TextStyle = TextStyle { family: FontFamily::Text, px: cfg::TEXT_PX, bold: false, max_width: 0, wrap: false };
-const ICON_STYLE: TextStyle = TextStyle { family: FontFamily::Icon, px: cfg::ICON_PX, bold: false, max_width: 0, wrap: false };
+const TEXT_STYLE: TextStyle = TextStyle {
+    family: FontFamily::Text,
+    px: cfg::TEXT_PX,
+    bold: false,
+    max_width: 0,
+    wrap: false,
+};
+const ICON_STYLE: TextStyle = TextStyle {
+    family: FontFamily::Icon,
+    px: cfg::ICON_PX,
+    bold: false,
+    max_width: 0,
+    wrap: false,
+};
 
 fn flat_outline() -> StickerStyle {
-    StickerStyle { outline: palette().border_outer, border_width: metrics::BORDER_THIN, shadow: 0.0, ..StickerStyle::default() }
+    StickerStyle {
+        outline: palette().border_outer,
+        border_width: metrics::BORDER_THIN,
+        shadow: 0.0,
+        ..StickerStyle::default()
+    }
 }
 
-fn button(canvas: &mut dyn Canvas, paint: &mut PanelPaint, x: f32, y: f32, size: f32, glyph: &str, action: i32) {
+fn button(
+    canvas: &mut dyn Canvas,
+    paint: &mut PanelPaint,
+    x: f32,
+    y: f32,
+    size: f32,
+    glyph: &str,
+    action: i32,
+) {
     let p = palette();
-    let r = Rect { x, y, w: size, h: size };
+    let r = Rect {
+        x,
+        y,
+        w: size,
+        h: size,
+    };
     sticker(canvas, r, size / 2.0, p.accent_container, &flat_outline());
     let extent = canvas.measure(glyph, &ICON_STYLE);
-    canvas.text(glyph, &ICON_STYLE, x + (size - extent.w) / 2.0, y + (size - extent.h) / 2.0, p.text);
+    canvas.text(
+        glyph,
+        &ICON_STYLE,
+        x + (size - extent.w) / 2.0,
+        y + (size - extent.h) / 2.0,
+        p.text,
+    );
     paint.region(r, action);
 }
 
@@ -47,7 +85,12 @@ impl MediaPanel {
         let base = ContentBase::default();
         let notify = base.notifier();
         media.changed.connect(move |_| notify());
-        MediaPanel { base, media, title_marquee: MarqueeTextState::default(), artist_marquee: MarqueeTextState::default() }
+        MediaPanel {
+            base,
+            media,
+            title_marquee: MarqueeTextState::default(),
+            artist_marquee: MarqueeTextState::default(),
+        }
     }
 }
 
@@ -77,22 +120,56 @@ impl PanelContent for MediaPanel {
         self.media.poll_position();
     }
     fn content_height(&mut self, _canvas: &mut dyn Canvas) -> f32 {
-        cfg::MEDIA_THUMB + cfg::MEDIA_PROGRESS_TOP + cfg::MEDIA_PROGRESS_ROW + cfg::MEDIA_CONTROLS_TOP + cfg::MEDIA_CONTROLS_ROW
+        cfg::MEDIA_THUMB
+            + cfg::MEDIA_PROGRESS_TOP
+            + cfg::MEDIA_PROGRESS_ROW
+            + cfg::MEDIA_CONTROLS_TOP
+            + cfg::MEDIA_CONTROLS_ROW
     }
     fn paint(&mut self, canvas: &mut dyn Canvas, view: Rect, _scroll: f32, paint: &mut PanelPaint) {
         let p = palette();
         let status = self.media.status().clone();
         let thumb = cfg::MEDIA_THUMB;
-        let art = Rect { x: view.x, y: view.y, w: thumb, h: thumb };
-        sticker(canvas, art, metrics::RADIUS_WIDGET, p.surface, &flat_outline());
-        let local = status.track.art_url.strip_prefix("file://").filter(|_| status.has_player && media_is_local_art(&status.track.art_url));
+        let art = Rect {
+            x: view.x,
+            y: view.y,
+            w: thumb,
+            h: thumb,
+        };
+        sticker(
+            canvas,
+            art,
+            metrics::RADIUS_WIDGET,
+            p.surface,
+            &flat_outline(),
+        );
+        let local = status
+            .track
+            .art_url
+            .strip_prefix("file://")
+            .filter(|_| status.has_player && media_is_local_art(&status.track.art_url));
         let image = local.map_or(NO_IMAGE, |path| canvas.thumbnail(path, thumb as i32));
         if image != NO_IMAGE {
             let size = canvas.image_size(image);
             if size.w > 0.0 && size.h > 0.0 {
                 let scale = (thumb / size.w).max(thumb / size.h);
-                canvas.begin_group(art, GroupOptions { clip: true, ..GroupOptions::default() });
-                canvas.draw_image(image, Rect { x: (thumb - size.w * scale) / 2.0, y: (thumb - size.h * scale) / 2.0, w: size.w * scale, h: size.h * scale }, WHITE);
+                canvas.begin_group(
+                    art,
+                    GroupOptions {
+                        clip: true,
+                        ..GroupOptions::default()
+                    },
+                );
+                canvas.draw_image(
+                    image,
+                    Rect {
+                        x: (thumb - size.w * scale) / 2.0,
+                        y: (thumb - size.h * scale) / 2.0,
+                        w: size.w * scale,
+                        h: size.h * scale,
+                    },
+                    WHITE,
+                );
                 canvas.end_group();
             }
         } else {
@@ -106,29 +183,100 @@ impl PanelContent for MediaPanel {
             (true, true) => "Unknown",
             (true, false) => status.track.title.as_str(),
         };
-        let artist = if status.has_player { status.track.artist.as_str() } else { "" };
+        let artist = if status.has_player {
+            status.track.artist.as_str()
+        } else {
+            ""
+        };
         let middle = view.y + thumb / 2.0;
         let title_size = canvas.measure(title, &TEXT_STYLE);
         let am = &mut self.base.animations;
-        draw_marquee_text(canvas, am, &mut self.title_marquee, title, TEXT_STYLE, text_x, middle - title_size.h - cfg::MEDIA_TITLE_SPACING / 2.0, text_w, p.text);
-        draw_marquee_text(canvas, am, &mut self.artist_marquee, artist, TEXT_STYLE, text_x, middle + cfg::MEDIA_TITLE_SPACING / 2.0, text_w, p.text_dim);
+        draw_marquee_text(
+            canvas,
+            am,
+            &mut self.title_marquee,
+            title,
+            TEXT_STYLE,
+            text_x,
+            middle - title_size.h - cfg::MEDIA_TITLE_SPACING / 2.0,
+            text_w,
+            p.text,
+        );
+        draw_marquee_text(
+            canvas,
+            am,
+            &mut self.artist_marquee,
+            artist,
+            TEXT_STYLE,
+            text_x,
+            middle + cfg::MEDIA_TITLE_SPACING / 2.0,
+            text_w,
+            p.text_dim,
+        );
 
         let progress_y = view.y + thumb + cfg::MEDIA_PROGRESS_TOP;
         // Browsers report no length (and a zero position) until the page tells them; show nothing then.
         if status.has_player && status.track.length_us > 0 {
-            let label = format!("{} / {}", media_format_position(status.track.position_us), media_format_position(status.track.length_us));
-            widgets::centered_text(canvas, &label, &TEXT_STYLE, Rect { x: view.x, y: progress_y, w: view.w, h: cfg::MEDIA_PROGRESS_ROW }, p.text_dim);
+            let label = format!(
+                "{} / {}",
+                media_format_position(status.track.position_us),
+                media_format_position(status.track.length_us)
+            );
+            widgets::centered_text(
+                canvas,
+                &label,
+                &TEXT_STYLE,
+                Rect {
+                    x: view.x,
+                    y: progress_y,
+                    w: view.w,
+                    h: cfg::MEDIA_PROGRESS_ROW,
+                },
+                p.text_dim,
+            );
         }
 
         let controls_y = progress_y + cfg::MEDIA_PROGRESS_ROW + cfg::MEDIA_CONTROLS_TOP;
-        let (side, play, spacing) = (cfg::MEDIA_SIDE_BUTTON, cfg::MEDIA_PLAY_BUTTON, cfg::MEDIA_CONTROLS_SPACING);
+        let (side, play, spacing) = (
+            cfg::MEDIA_SIDE_BUTTON,
+            cfg::MEDIA_PLAY_BUTTON,
+            cfg::MEDIA_CONTROLS_SPACING,
+        );
         let mut x = view.x + (view.w - 2.0 * side - play - 2.0 * spacing) / 2.0;
-        button(canvas, paint, x, controls_y + (cfg::MEDIA_CONTROLS_ROW - side) / 2.0, side, icons::PLAYER_PREV, PREVIOUS);
+        button(
+            canvas,
+            paint,
+            x,
+            controls_y + (cfg::MEDIA_CONTROLS_ROW - side) / 2.0,
+            side,
+            icons::PLAYER_PREV,
+            PREVIOUS,
+        );
         x += side + spacing;
-        let glyph = if status.playback == MediaPlayback::Playing { icons::PLAYER_PAUSE } else { icons::PLAYER_PLAY };
-        button(canvas, paint, x, controls_y + (cfg::MEDIA_CONTROLS_ROW - play) / 2.0, play, glyph, PLAY_PAUSE);
+        let glyph = if status.playback == MediaPlayback::Playing {
+            icons::PLAYER_PAUSE
+        } else {
+            icons::PLAYER_PLAY
+        };
+        button(
+            canvas,
+            paint,
+            x,
+            controls_y + (cfg::MEDIA_CONTROLS_ROW - play) / 2.0,
+            play,
+            glyph,
+            PLAY_PAUSE,
+        );
         x += play + spacing;
-        button(canvas, paint, x, controls_y + (cfg::MEDIA_CONTROLS_ROW - side) / 2.0, side, icons::PLAYER_NEXT, NEXT);
+        button(
+            canvas,
+            paint,
+            x,
+            controls_y + (cfg::MEDIA_CONTROLS_ROW - side) / 2.0,
+            side,
+            icons::PLAYER_NEXT,
+            NEXT,
+        );
     }
     fn activate(&mut self, region: &PanelRegion, _x: f64, _y: f64) -> bool {
         match region.id {

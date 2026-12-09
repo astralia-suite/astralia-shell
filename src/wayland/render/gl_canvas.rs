@@ -9,11 +9,13 @@ use super::image::upload_pixels;
 use super::renderer::{Affine2D, Renderer, Texture};
 use super::text::{advance_px, rasterize_text};
 use super::texture_cache::TextureCache;
-use crate::render::canvas::{Canvas, FontFamily, GroupOptions, ImageId, NO_IMAGE, TextSize, TextStyle};
+use crate::render::canvas::{
+    Canvas, FontFamily, GroupOptions, ImageId, NO_IMAGE, TextSize, TextStyle,
+};
 use crate::render::decode::{Pixels, asset_path, decode_image};
-use crate::service::media_decode::decode_cover_cached;
 use crate::render::geometry::{Point, Rect};
 use crate::render::tokens::{self, Color};
+use crate::service::media_decode::decode_cover_cached;
 use crate::service::runtime;
 
 const THUMB_CACHE: usize = 160;
@@ -60,7 +62,6 @@ pub struct GlCanvas {
     snapshot: Option<Texture>,
 }
 
-
 impl GlCanvas {
     pub fn new() -> GlCanvas {
         GlCanvas {
@@ -92,7 +93,12 @@ impl GlCanvas {
         }
         self.receive(renderer);
         renderer.set_opacity(1.0);
-        GlFrame { canvas: self, renderer, groups: Vec::new(), erase: false }
+        GlFrame {
+            canvas: self,
+            renderer,
+            groups: Vec::new(),
+            erase: false,
+        }
     }
 
     /// Decodes and uploads `name` now, for a frame that cannot wait for the background decode.
@@ -100,7 +106,9 @@ impl GlCanvas {
         if self.image_ids.contains_key(name) {
             return;
         }
-        let tex = decode_image(&asset_path(name), target_px).ok().and_then(|p| upload_pixels(renderer, p));
+        let tex = decode_image(&asset_path(name), target_px)
+            .ok()
+            .and_then(|p| upload_pixels(renderer, p));
         let id = tex.map_or(NO_IMAGE, |tex| self.store(tex));
         self.image_ids.insert(name.to_string(), id);
     }
@@ -180,7 +188,9 @@ impl GlCanvas {
 
     fn evict_thumbnails(&mut self, renderer: &Renderer) {
         while self.thumb_order.len() > THUMB_CACHE {
-            let Some(key) = self.thumb_order.pop_back() else { break };
+            let Some(key) = self.thumb_order.pop_back() else {
+                break;
+            };
             if let Some(thumb) = self.thumbs.remove(&key)
                 && thumb.id != NO_IMAGE
             {
@@ -197,7 +207,11 @@ impl GlCanvas {
             let Some(inbox) = inbox.upgrade() else { return };
             let notify = {
                 let mut inbox = inbox.borrow_mut();
-                inbox.done.push(Decoded { job, generation, pixels });
+                inbox.done.push(Decoded {
+                    job,
+                    generation,
+                    pixels,
+                });
                 inbox.notify.clone()
             };
             if let Some(notify) = notify {
@@ -212,16 +226,31 @@ impl GlCanvas {
         }
         if self.images_pending.insert(name.to_string()) {
             let path = asset_path(name);
-            self.spawn_decode(Job::Image(name.to_string()), move || decode_image(&path, target_px).ok());
+            self.spawn_decode(Job::Image(name.to_string()), move || {
+                decode_image(&path, target_px).ok()
+            });
         }
         NO_IMAGE
     }
 
     fn start_thumbnail(&mut self, key: &str, px: i32) {
-        self.thumbs.entry(key.to_string()).or_insert(Thumb { id: NO_IMAGE, px: 0, pending: false }).pending = true;
+        self.thumbs
+            .entry(key.to_string())
+            .or_insert(Thumb {
+                id: NO_IMAGE,
+                px: 0,
+                pending: false,
+            })
+            .pending = true;
         self.in_flight += 1;
         let path = key.to_string();
-        self.spawn_decode(Job::Thumb { key: key.to_string(), px }, move || decode_cover_cached(&path, px, px).ok());
+        self.spawn_decode(
+            Job::Thumb {
+                key: key.to_string(),
+                px,
+            },
+            move || decode_cover_cached(&path, px, px).ok(),
+        );
     }
 
     fn thumbnail(&mut self, key: &str, px: i32) -> ImageId {
@@ -253,7 +282,12 @@ impl GlCanvas {
         if self.thumbs.is_empty() && self.in_flight == 0 {
             return;
         }
-        let ids: Vec<ImageId> = self.thumbs.values().map(|t| t.id).filter(|&id| id != NO_IMAGE).collect();
+        let ids: Vec<ImageId> = self
+            .thumbs
+            .values()
+            .map(|t| t.id)
+            .filter(|&id| id != NO_IMAGE)
+            .collect();
         for id in ids {
             self.free(renderer, id);
         }
@@ -304,12 +338,20 @@ fn glyph_key(text: &str, style: &TextStyle) -> String {
         FontFamily::Text if style.bold => "b",
         FontFamily::Text => "n",
     };
-    format!("cv:{kind}{}:{}{}{text}", style.px, style.max_width, if style.wrap { "w:" } else { ":" })
+    format!(
+        "cv:{kind}{}:{}{}{text}",
+        style.px,
+        style.max_width,
+        if style.wrap { "w:" } else { ":" }
+    )
 }
 
 fn logical_size(tex: &Texture) -> TextSize {
     let s = tex.scale.max(1) as f32;
-    TextSize { w: tex.width as f32 / s, h: tex.height as f32 / s }
+    TextSize {
+        w: tex.width as f32 / s,
+        h: tex.height as f32 / s,
+    }
 }
 
 /// With erase on, the shape first clears what is under it, then paints.
@@ -322,7 +364,14 @@ fn shape(renderer: &Renderer, erase: bool, draw: impl Fn(&Renderer, bool)) {
     draw(renderer, false);
 }
 
-fn draw_texture(renderer: &Renderer, erase: bool, tex: &Texture, r: Rect, tint: [f32; 4], radius: f32) {
+fn draw_texture(
+    renderer: &Renderer,
+    erase: bool,
+    tex: &Texture,
+    r: Rect,
+    tint: [f32; 4],
+    radius: f32,
+) {
     shape(renderer, erase, |rd, erasing| {
         let tint = if erasing { WHITE } else { tint };
         if radius > 0.0 {
@@ -357,7 +406,18 @@ impl GlFrame<'_> {
     /// Draws a texture owned elsewhere (a window capture) into `r`.
     pub fn texture(&mut self, tex: &Texture, r: Rect, radius: f32) {
         let (ox, oy) = self.origin();
-        draw_texture(self.renderer, self.erase, tex, Rect { x: ox + r.x, y: oy + r.y, ..r }, WHITE, radius);
+        draw_texture(
+            self.renderer,
+            self.erase,
+            tex,
+            Rect {
+                x: ox + r.x,
+                y: oy + r.y,
+                ..r
+            },
+            WHITE,
+            radius,
+        );
     }
 }
 
@@ -373,20 +433,40 @@ impl Drop for GlFrame<'_> {
 impl Canvas for GlFrame<'_> {
     fn rect(&mut self, r: Rect, fill: Color) {
         let (ox, oy) = self.origin();
-        shape(self.renderer, self.erase, |rd, erasing| rd.draw_rect(ox + r.x, oy + r.y, r.w, r.h, if erasing { WHITE } else { fill.rgba() }));
+        shape(self.renderer, self.erase, |rd, erasing| {
+            rd.draw_rect(
+                ox + r.x,
+                oy + r.y,
+                r.w,
+                r.h,
+                if erasing { WHITE } else { fill.rgba() },
+            )
+        });
     }
 
     fn rounded(&mut self, r: Rect, radius: f32, fill: Color, border_width: f32, border: Color) {
         let (ox, oy) = self.origin();
         shape(self.renderer, self.erase, |rd, erasing| {
-            let (f, b) = if erasing { (WHITE, WHITE) } else { (fill.rgba(), border.rgba()) };
+            let (f, b) = if erasing {
+                (WHITE, WHITE)
+            } else {
+                (fill.rgba(), border.rgba())
+            };
             rd.draw_rounded_rect(ox + r.x, oy + r.y, r.w, r.h, radius, border_width, f, b);
         });
     }
 
     fn fillet(&mut self, r: Rect, circle_on_right: bool, color: Color) {
         let (ox, oy) = self.origin();
-        shape(self.renderer, self.erase, |rd, erasing| rd.draw_fillet(ox + r.x, oy + r.y, r.w, circle_on_right, if erasing { WHITE } else { color.rgba() }));
+        shape(self.renderer, self.erase, |rd, erasing| {
+            rd.draw_fillet(
+                ox + r.x,
+                oy + r.y,
+                r.w,
+                circle_on_right,
+                if erasing { WHITE } else { color.rgba() },
+            )
+        });
     }
 
     fn set_erase(&mut self, on: bool) {
@@ -395,7 +475,9 @@ impl Canvas for GlFrame<'_> {
 
     fn polygon(&mut self, points: &[Point], color: Color) {
         let xy = self.offset_xy(points);
-        shape(self.renderer, self.erase, |rd, erasing| rd.draw_polygon(&xy, if erasing { WHITE } else { color.rgba() }));
+        shape(self.renderer, self.erase, |rd, erasing| {
+            rd.draw_polygon(&xy, if erasing { WHITE } else { color.rgba() })
+        });
     }
 
     fn cut_polygon(&mut self, points: &[Point]) {
@@ -417,8 +499,13 @@ impl Canvas for GlFrame<'_> {
         let s = tex.scale.max(1) as f32;
         let (width, height) = (tex.width as f32 / s, tex.height as f32 / s);
         let (ox, oy) = self.origin();
-        let xy_uv: Vec<f32> = from.iter().zip(to).flat_map(|(src, dst)| [ox + dst.x, oy + dst.y, src.x / width, 1.0 - src.y / height]).collect();
-        self.renderer.draw_textured_polygon(&xy_uv, tex, [1.0, 1.0, 1.0, alpha]);
+        let xy_uv: Vec<f32> = from
+            .iter()
+            .zip(to)
+            .flat_map(|(src, dst)| [ox + dst.x, oy + dst.y, src.x / width, 1.0 - src.y / height])
+            .collect();
+        self.renderer
+            .draw_textured_polygon(&xy_uv, tex, [1.0, 1.0, 1.0, alpha]);
     }
 
     fn measure(&mut self, text: &str, style: &TextStyle) -> TextSize {
@@ -426,7 +513,13 @@ impl Canvas for GlFrame<'_> {
             return TextSize::default();
         }
         let scale = self.canvas.scale;
-        self.canvas.cache.get(self.renderer, &glyph_key(text, style), || rasterize_text(text, style, scale)).map(logical_size).unwrap_or_default()
+        self.canvas
+            .cache
+            .get(self.renderer, &glyph_key(text, style), || {
+                rasterize_text(text, style, scale)
+            })
+            .map(logical_size)
+            .unwrap_or_default()
     }
 
     fn advance(&mut self, style: &TextStyle) -> f32 {
@@ -439,9 +532,27 @@ impl Canvas for GlFrame<'_> {
         }
         let (ox, oy) = self.origin();
         let scale = self.canvas.scale;
-        if let Some(tex) = self.canvas.cache.get(self.renderer, &glyph_key(text, style), || rasterize_text(text, style, scale)) {
+        if let Some(tex) = self
+            .canvas
+            .cache
+            .get(self.renderer, &glyph_key(text, style), || {
+                rasterize_text(text, style, scale)
+            })
+        {
             let size = logical_size(tex);
-            draw_texture(self.renderer, self.erase, tex, Rect { x: ox + x, y: oy + y, w: size.w, h: size.h }, color.rgba(), 0.0);
+            draw_texture(
+                self.renderer,
+                self.erase,
+                tex,
+                Rect {
+                    x: ox + x,
+                    y: oy + y,
+                    w: size.w,
+                    h: size.h,
+                },
+                color.rgba(),
+                0.0,
+            );
         }
     }
 
@@ -454,13 +565,33 @@ impl Canvas for GlFrame<'_> {
     }
 
     fn image_size(&mut self, id: ImageId) -> TextSize {
-        usize::try_from(id).ok().and_then(|i| self.canvas.images.get(i)).and_then(Option::as_ref).map(logical_size).unwrap_or_default()
+        usize::try_from(id)
+            .ok()
+            .and_then(|i| self.canvas.images.get(i))
+            .and_then(Option::as_ref)
+            .map(logical_size)
+            .unwrap_or_default()
     }
 
     fn draw_image(&mut self, id: ImageId, r: Rect, tint: Color) {
         let (ox, oy) = self.origin();
-        if let Some(tex) = usize::try_from(id).ok().and_then(|i| self.canvas.images.get(i)).and_then(Option::as_ref) {
-            draw_texture(self.renderer, self.erase, tex, Rect { x: ox + r.x, y: oy + r.y, ..r }, tint.rgba(), 0.0);
+        if let Some(tex) = usize::try_from(id)
+            .ok()
+            .and_then(|i| self.canvas.images.get(i))
+            .and_then(Option::as_ref)
+        {
+            draw_texture(
+                self.renderer,
+                self.erase,
+                tex,
+                Rect {
+                    x: ox + r.x,
+                    y: oy + r.y,
+                    ..r
+                },
+                tint.rgba(),
+                0.0,
+            );
         }
     }
 
@@ -480,11 +611,18 @@ impl Canvas for GlFrame<'_> {
         if clip {
             self.renderer.set_clip(x, y, r.w, r.h);
         }
-        self.groups.push(Group { x, y, clip, transformed });
+        self.groups.push(Group {
+            x,
+            y,
+            clip,
+            transformed,
+        });
     }
 
     fn end_group(&mut self) {
-        let Some(group) = self.groups.pop() else { return };
+        let Some(group) = self.groups.pop() else {
+            return;
+        };
         if group.clip {
             self.renderer.clear_clip();
         }
@@ -500,25 +638,81 @@ impl Canvas for GlFrame<'_> {
     fn ring(&mut self, r: Rect, stroke: f32, value: f32, color: Color, track: Color) {
         let (ox, oy) = self.origin();
         let scale = self.canvas.scale;
-        if let Some(tex) = cached_ring(&mut self.canvas.cache, self.renderer, scale, r.w, stroke, value, color, track) {
+        if let Some(tex) = cached_ring(
+            &mut self.canvas.cache,
+            self.renderer,
+            scale,
+            r.w,
+            stroke,
+            value,
+            color,
+            track,
+        ) {
             let size = logical_size(tex);
-            draw_texture(self.renderer, self.erase, tex, Rect { x: ox + r.x.round(), y: oy + r.y.round(), w: size.w, h: size.h }, tokens::WHITE.rgba(), 0.0);
+            draw_texture(
+                self.renderer,
+                self.erase,
+                tex,
+                Rect {
+                    x: ox + r.x.round(),
+                    y: oy + r.y.round(),
+                    w: size.w,
+                    h: size.h,
+                },
+                tokens::WHITE.rgba(),
+                0.0,
+            );
         }
     }
 
     fn draw_image_rounded(&mut self, id: ImageId, r: Rect, radius: f32) {
         let (ox, oy) = self.origin();
-        if let Some(tex) = usize::try_from(id).ok().and_then(|i| self.canvas.images.get(i)).and_then(Option::as_ref) {
-            draw_texture(self.renderer, self.erase, tex, Rect { x: ox + r.x, y: oy + r.y, ..r }, tokens::WHITE.rgba(), radius);
+        if let Some(tex) = usize::try_from(id)
+            .ok()
+            .and_then(|i| self.canvas.images.get(i))
+            .and_then(Option::as_ref)
+        {
+            draw_texture(
+                self.renderer,
+                self.erase,
+                tex,
+                Rect {
+                    x: ox + r.x,
+                    y: oy + r.y,
+                    ..r
+                },
+                tokens::WHITE.rgba(),
+                radius,
+            );
         }
     }
 
     fn gauge(&mut self, r: Rect, stroke: f32, value: f32, color: Color) {
         let (ox, oy) = self.origin();
         let scale = self.canvas.scale;
-        if let Some(tex) = cached_arc_gauge(&mut self.canvas.cache, self.renderer, scale, r.w, stroke, value, color) {
+        if let Some(tex) = cached_arc_gauge(
+            &mut self.canvas.cache,
+            self.renderer,
+            scale,
+            r.w,
+            stroke,
+            value,
+            color,
+        ) {
             let size = logical_size(tex);
-            draw_texture(self.renderer, self.erase, tex, Rect { x: ox + r.x.round(), y: oy + r.y.round(), w: size.w, h: size.h }, tokens::WHITE.rgba(), 0.0);
+            draw_texture(
+                self.renderer,
+                self.erase,
+                tex,
+                Rect {
+                    x: ox + r.x.round(),
+                    y: oy + r.y.round(),
+                    w: size.w,
+                    h: size.h,
+                },
+                tokens::WHITE.rgba(),
+                0.0,
+            );
         }
     }
 }
@@ -526,26 +720,41 @@ impl Canvas for GlFrame<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wayland::render::renderer::{offscreen, read_pixel};
     use crate::render::canvas::{GroupOptions, TextStyle};
+    use crate::wayland::render::renderer::{offscreen, read_pixel};
     use calloop::EventLoop;
     use std::cell::Cell;
     use std::time::Duration;
 
     const W: i32 = 64;
     const H: i32 = 32;
-    const RED: Color = Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
+    const RED: Color = Color {
+        r: 1.0,
+        g: 0.0,
+        b: 0.0,
+        a: 1.0,
+    };
 
     #[test]
     fn snapshot_polygon_draws() {
-        let Some((_egl, mut renderer)) = offscreen(W, H) else { return };
+        let Some((_egl, mut renderer)) = offscreen(W, H) else {
+            return;
+        };
         let mut canvas = GlCanvas::new();
         let p = |x: f32, y: f32| crate::render::geometry::Point { x, y };
         renderer.begin_frame(W, H, 1);
         renderer.clear();
         {
             let mut cv = canvas.begin(&mut renderer, 1);
-            cv.rect(Rect { x: 0.0, y: 0.0, w: W as f32, h: H as f32 }, RED);
+            cv.rect(
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: W as f32,
+                    h: H as f32,
+                },
+                RED,
+            );
             cv.snapshot();
         }
         renderer.clear();
@@ -555,34 +764,68 @@ mod tests {
             let right = [p(32.0, 0.0), p(64.0, 0.0), p(64.0, 32.0), p(32.0, 32.0)];
             cv.snapshot_polygon(&left, &right, 1.0);
         }
-        assert_eq!(read_pixel(&renderer, H, 48, 16), [255, 0, 0, 255], "the right half shows the snapshot");
-        assert_eq!(read_pixel(&renderer, H, 16, 16)[3], 0, "the left half stays clear");
+        assert_eq!(
+            read_pixel(&renderer, H, 48, 16),
+            [255, 0, 0, 255],
+            "the right half shows the snapshot"
+        );
+        assert_eq!(
+            read_pixel(&renderer, H, 16, 16)[3],
+            0,
+            "the left half stays clear"
+        );
 
         {
             let mut cv = canvas.begin(&mut renderer, 1);
             cv.polygon(&[p(0.0, 0.0), p(16.0, 0.0), p(16.0, 16.0)], RED);
         }
-        assert_eq!(read_pixel(&renderer, H, 12, 2), [255, 0, 0, 255], "a polygon fills its triangle");
-        assert_eq!(read_pixel(&renderer, H, 2, 12)[3], 0, "and nothing outside it");
+        assert_eq!(
+            read_pixel(&renderer, H, 12, 2),
+            [255, 0, 0, 255],
+            "a polygon fills its triangle"
+        );
+        assert_eq!(
+            read_pixel(&renderer, H, 2, 12)[3],
+            0,
+            "and nothing outside it"
+        );
         {
             let mut cv = canvas.begin(&mut renderer, 1);
             cv.cut_polygon(&[p(40.0, 0.0), p(64.0, 0.0), p(64.0, 32.0), p(40.0, 32.0)]);
         }
-        assert_eq!(read_pixel(&renderer, H, 50, 16)[3], 0, "a cut clears what it covers");
-        assert_eq!(read_pixel(&renderer, H, 36, 16), [255, 0, 0, 255], "and nothing else");
+        assert_eq!(
+            read_pixel(&renderer, H, 50, 16)[3],
+            0,
+            "a cut clears what it covers"
+        );
+        assert_eq!(
+            read_pixel(&renderer, H, 36, 16),
+            [255, 0, 0, 255],
+            "and nothing else"
+        );
 
         canvas.release_snapshot(&renderer);
         {
             let mut cv = canvas.begin(&mut renderer, 1);
-            cv.snapshot_polygon(&[p(0.0, 0.0), p(8.0, 0.0), p(8.0, 8.0)], &[p(32.0, 0.0), p(40.0, 0.0), p(40.0, 8.0)], 1.0);
+            cv.snapshot_polygon(
+                &[p(0.0, 0.0), p(8.0, 0.0), p(8.0, 8.0)],
+                &[p(32.0, 0.0), p(40.0, 0.0), p(40.0, 8.0)],
+                1.0,
+            );
         }
-        assert_eq!(read_pixel(&renderer, H, 38, 2)[3], 0, "without a snapshot the target is cut");
+        assert_eq!(
+            read_pixel(&renderer, H, 38, 2)[3],
+            0,
+            "without a snapshot the target is cut"
+        );
         canvas.destroy(&renderer);
     }
 
     #[test]
     fn gl_canvas_draws() {
-        let Some((_egl, mut renderer)) = offscreen(W, H) else { return };
+        let Some((_egl, mut renderer)) = offscreen(W, H) else {
+            return;
+        };
         let mut event_loop: EventLoop<'static, ()> = EventLoop::try_new().unwrap();
         crate::service::runtime::attach(&event_loop.handle()).unwrap();
         let ready = Rc::new(Cell::new(0));
@@ -596,43 +839,95 @@ mod tests {
 
         renderer.begin_frame(W, H, 1);
         renderer.clear();
-        let style = TextStyle { px: 13, ..Default::default() };
+        let style = TextStyle {
+            px: 13,
+            ..Default::default()
+        };
         let size;
         {
             let mut cv = canvas.begin(&mut renderer, 1);
-            cv.begin_group(Rect { x: 0.0, y: 0.0, w: 16.0, h: 16.0 }, GroupOptions { clip: true, ..Default::default() });
-            cv.rect(Rect { x: 0.0, y: 0.0, w: 32.0, h: 32.0 }, RED);
+            cv.begin_group(
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 16.0,
+                    h: 16.0,
+                },
+                GroupOptions {
+                    clip: true,
+                    ..Default::default()
+                },
+            );
+            cv.rect(
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 32.0,
+                    h: 32.0,
+                },
+                RED,
+            );
             cv.end_group();
             size = cv.measure("Hi", &style);
             assert!(size.w > 0.0 && size.h > 0.0);
             cv.text("Hi", &style, 20.0, 0.0, tokens::WHITE);
-            assert_eq!(cv.image(svg, 24), NO_IMAGE, "decoding runs off the loop thread");
+            assert_eq!(
+                cv.image(svg, 24),
+                NO_IMAGE,
+                "decoding runs off the loop thread"
+            );
             assert_eq!(cv.image("stiletto.svg", 24), NO_IMAGE);
             cv.flush();
         }
         assert_eq!(read_pixel(&renderer, H, 8, 8), [255, 0, 0, 255]);
-        assert_eq!(read_pixel(&renderer, H, 12, 24)[3], 0, "the clipped group hides what lies outside it");
-        let inked = (20..20 + size.w as i32).any(|x| (0..size.h as i32).any(|y| read_pixel(&renderer, H, x, y)[3] > 0));
+        assert_eq!(
+            read_pixel(&renderer, H, 12, 24)[3],
+            0,
+            "the clipped group hides what lies outside it"
+        );
+        let inked = (20..20 + size.w as i32)
+            .any(|x| (0..size.h as i32).any(|y| read_pixel(&renderer, H, x, y)[3] > 0));
         assert!(inked, "text draws where measure says");
-        assert!((0..H).all(|y| read_pixel(&renderer, H, 20 + size.w as i32 + 2, y)[3] == 0), "and nowhere right of it");
+        assert!(
+            (0..H).all(|y| read_pixel(&renderer, H, 20 + size.w as i32 + 2, y)[3] == 0),
+            "and nowhere right of it"
+        );
 
         for _ in 0..100 {
             if ready.get() >= 2 {
                 break;
             }
-            event_loop.dispatch(Duration::from_millis(20), &mut ()).unwrap();
+            event_loop
+                .dispatch(Duration::from_millis(20), &mut ())
+                .unwrap();
         }
-        assert_eq!(ready.get(), 2, "the host is asked to repaint once per decoded image");
+        assert_eq!(
+            ready.get(),
+            2,
+            "the host is asked to repaint once per decoded image"
+        );
         renderer.begin_frame(W, H, 1);
         let mut cv = canvas.begin(&mut renderer, 1);
         let id = cv.image(svg, 24);
         assert_ne!(id, NO_IMAGE);
         assert_eq!(cv.image_size(id), TextSize { w: 24.0, h: 24.0 });
         let asset = cv.image("stiletto.svg", 24);
-        assert_ne!(asset, NO_IMAGE, "a relative name resolves in the asset directory");
+        assert_ne!(
+            asset, NO_IMAGE,
+            "a relative name resolves in the asset directory"
+        );
         let fit = cv.image_size(asset);
         assert!(fit.w.max(fit.h) == 24.0, "fitted inside the box: {fit:?}");
-        cv.draw_image(id, Rect { x: 40.0, y: 8.0, w: 24.0, h: 24.0 }, tokens::WHITE);
+        cv.draw_image(
+            id,
+            Rect {
+                x: 40.0,
+                y: 8.0,
+                w: 24.0,
+                h: 24.0,
+            },
+            tokens::WHITE,
+        );
         cv.flush();
         assert_eq!(read_pixel(&renderer, H, 52, 20), [255, 0, 0, 255]);
         assert_eq!(read_pixel(&renderer, H, 38, 20)[3], 0);

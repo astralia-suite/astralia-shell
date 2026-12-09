@@ -12,7 +12,10 @@ use crate::config::wallpaper_select_config as cfg;
 use crate::render::geometry::Rect;
 use crate::service::runtime;
 use crate::service::settings::ConfigStore;
-use crate::service::wallpaper::{WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_list_files, wallpaper_set_column};
+use crate::service::wallpaper::{
+    WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_list_files,
+    wallpaper_set_column,
+};
 
 const OWNER_APPEAR: u64 = 1;
 const OWNER_STEP: u64 = 2;
@@ -33,7 +36,9 @@ fn lexically_normal(path: &str) -> PathBuf {
     for part in Path::new(path).components() {
         match part {
             Component::CurDir => {}
-            Component::ParentDir if matches!(out.components().next_back(), Some(Component::Normal(_))) => {
+            Component::ParentDir
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) =>
+            {
                 out.pop();
             }
             other => out.push(other),
@@ -147,7 +152,15 @@ impl Model {
         self.closing = false;
         self.faded_out.set(false);
         self.seen.clear();
-        self.animations.animate(0.0, 1.0, cfg::APPEAR_MS, Easing::EaseOutCubic, writer(&self.appear), None, OWNER_APPEAR);
+        self.animations.animate(
+            0.0,
+            1.0,
+            cfg::APPEAR_MS,
+            Easing::EaseOutCubic,
+            writer(&self.appear),
+            None,
+            OWNER_APPEAR,
+        );
         self.scan();
     }
 
@@ -249,14 +262,17 @@ impl Model {
         let directory = self.directory.clone();
         let inbox = Rc::downgrade(&self.inbox);
         runtime::spawn(async move {
-            let found = blocking::unblock(move || wallpaper_list_files(&directory, cfg::MAX_IMAGES)).await;
+            let found =
+                blocking::unblock(move || wallpaper_list_files(&directory, cfg::MAX_IMAGES)).await;
             deliver(&inbox, generation, found);
         });
     }
 
     /// Applies a scan that finished since the last call; true when one arrived.
     pub fn poll(&mut self) -> bool {
-        let Some((generation, mut found)) = self.inbox.scanned.borrow_mut().take() else { return false };
+        let Some((generation, mut found)) = self.inbox.scanned.borrow_mut().take() else {
+            return false;
+        };
         if generation != self.generation {
             return true;
         }
@@ -285,7 +301,15 @@ impl Model {
             return;
         }
         self.selected = target;
-        self.animations.animate(self.position.get(), target as f32, cfg::STEP_MS, Easing::EaseOutCubic, writer(&self.position), None, OWNER_STEP);
+        self.animations.animate(
+            self.position.get(),
+            target as f32,
+            cfg::STEP_MS,
+            Easing::EaseOutCubic,
+            writer(&self.position),
+            None,
+            OWNER_STEP,
+        );
     }
 
     pub fn step(&mut self, delta: i64) {
@@ -316,7 +340,9 @@ impl Model {
         let path = self.files[self.selected].clone();
         if !same_file(&path, &self.current) {
             let (monitor, column) = (self.monitor.clone(), self.column);
-            self.hooks.update(&mut |config| wallpaper_set_column(config, &monitor, column, &path, WallpaperSlot::Still));
+            self.hooks.update(&mut |config| {
+                wallpaper_set_column(config, &monitor, column, &path, WallpaperSlot::Still)
+            });
         }
         self.close_request = true;
     }
@@ -324,7 +350,10 @@ impl Model {
     fn card_at(&self, x: f64, y: f64) -> Option<&WallpaperCard> {
         self.cards.iter().rev().find(|c| {
             let r = c.rect;
-            x >= f64::from(r.x) && x < f64::from(r.x + r.w) && y >= f64::from(r.y) && y < f64::from(r.y + r.h)
+            x >= f64::from(r.x)
+                && x < f64::from(r.x + r.w)
+                && y >= f64::from(r.y)
+                && y < f64::from(r.y + r.h)
         })
     }
 

@@ -6,11 +6,6 @@ use std::time::Instant;
 
 use smithay_client_toolkit::compositor::CompositorState;
 
-use crate::wayland::render::egl::Egl;
-use crate::wayland::render::gl_canvas::GlCanvas;
-use crate::wayland::render::overlay::Overlay;
-use crate::wayland::render::renderer::Renderer;
-use crate::wayland::render::thunder::{ThunderBurst, ThunderParams, ThunderShockParams};
 use crate::base::input::KeyEvent;
 use crate::base::process::spawn_detached;
 use crate::config::logout_config as cfg;
@@ -21,6 +16,11 @@ use crate::render::canvas::Canvas;
 use crate::render::geometry::Rect;
 use crate::render::theme::palette;
 use crate::render::tokens::WHITE;
+use crate::wayland::render::egl::Egl;
+use crate::wayland::render::gl_canvas::GlCanvas;
+use crate::wayland::render::overlay::Overlay;
+use crate::wayland::render::renderer::Renderer;
+use crate::wayland::render::thunder::{ThunderBurst, ThunderParams, ThunderShockParams};
 
 pub const LAYER_NAMESPACE: &str = "astralia-shell-logout";
 
@@ -37,9 +37,20 @@ const BOLT_AMP: f32 = 13.0;
 
 /// Button `index`'s square around the ring centred on `(center_x, center_y)`.
 pub fn button_rect(index: usize, center_x: f32, center_y: f32) -> Rect {
-    let c = button_center(index, Point { x: f64::from(center_x), y: f64::from(center_y) });
+    let c = button_center(
+        index,
+        Point {
+            x: f64::from(center_x),
+            y: f64::from(center_y),
+        },
+    );
     let size = cfg::BUTTON_SIZE as f32;
-    Rect { x: c.x as f32 - size / 2.0, y: c.y as f32 - size / 2.0, w: size, h: size }
+    Rect {
+        x: c.x as f32 - size / 2.0,
+        y: c.y as f32 - size / 2.0,
+        w: size,
+        h: size,
+    }
 }
 
 /// The ring vertex the `step`th slash starts from: the slashes trace a star.
@@ -69,7 +80,17 @@ impl Logout {
         let flag = closed.clone();
         model.on_execute = Some(Box::new(|command: &str| spawn_detached(command)));
         model.on_closed = Some(Box::new(move || flag.set(true)));
-        Logout { overlay: Overlay::new(LAYER_NAMESPACE), canvas: GlCanvas::new(), model, thunder: ThunderBurst::default(), logo_path: String::new(), closed, stale: false, opened_by_widget: false, output: String::new() }
+        Logout {
+            overlay: Overlay::new(LAYER_NAMESPACE),
+            canvas: GlCanvas::new(),
+            model,
+            thunder: ThunderBurst::default(),
+            logo_path: String::new(),
+            closed,
+            stale: false,
+            opened_by_widget: false,
+            output: String::new(),
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -82,7 +103,13 @@ impl Logout {
     }
 
     /// Opens on `output` with the whole choreography, or plays the exit.
-    pub fn toggle(&mut self, compositor: &CompositorState, logo_path: &str, output: &str, by_widget: bool) {
+    pub fn toggle(
+        &mut self,
+        compositor: &CompositorState,
+        logo_path: &str,
+        output: &str,
+        by_widget: bool,
+    ) {
         self.logo_path = logo_path.to_string();
         if !self.overlay.is_open() {
             if self.overlay.toggle(compositor, false) {
@@ -130,7 +157,12 @@ impl Logout {
     }
 
     pub fn click(&mut self, compositor: &CompositorState, x: f64, y: f64) {
-        self.model.click(x, y, f64::from(self.overlay.width()), f64::from(self.overlay.height()));
+        self.model.click(
+            x,
+            y,
+            f64::from(self.overlay.width()),
+            f64::from(self.overlay.height()),
+        );
         self.settle(compositor);
     }
 
@@ -140,13 +172,21 @@ impl Logout {
             return false;
         }
         match at {
-            Some((x, y)) => self.model.hover(x, y, f64::from(self.overlay.width()), f64::from(self.overlay.height())),
+            Some((x, y)) => self.model.hover(
+                x,
+                y,
+                f64::from(self.overlay.width()),
+                f64::from(self.overlay.height()),
+            ),
             None => self.model.clear_hover(),
         }
     }
 
     /// Asks for a frame while open, and once more after closing to clear the surface; true when the caller draws now.
-    pub fn request_frame(&mut self, qh: &wayland_client::QueueHandle<crate::wayland::State>) -> bool {
+    pub fn request_frame(
+        &mut self,
+        qh: &wayland_client::QueueHandle<crate::wayland::State>,
+    ) -> bool {
         self.overlay.request_frame(self.stale, qh)
     }
 
@@ -155,7 +195,12 @@ impl Logout {
     }
 
     /// Paints one frame; true while the choreography runs, so the caller asks for another.
-    pub fn draw(&mut self, egl: &Egl, renderer: &mut Renderer, compositor: &CompositorState) -> bool {
+    pub fn draw(
+        &mut self,
+        egl: &Egl,
+        renderer: &mut Renderer,
+        compositor: &CompositorState,
+    ) -> bool {
         let now = self.overlay.frame_time();
         self.model.tick(now);
         self.settle(compositor);
@@ -163,7 +208,9 @@ impl Logout {
         let open = self.overlay.is_open();
         self.stale = false;
         let (width, height) = (self.overlay.width() as f32, self.overlay.height() as f32);
-        let Some(window) = self.overlay.window_mut() else { return false };
+        let Some(window) = self.overlay.window_mut() else {
+            return false;
+        };
         if !window.begin(egl, renderer) {
             return false;
         }
@@ -185,17 +232,33 @@ impl Logout {
 
     fn draw_lightning(&mut self, renderer: &Renderer, now: Instant, width: f32, height: f32) {
         let (cx, cy) = (width / 2.0, height / 2.0);
-        let time_s = now.saturating_duration_since(self.model.burst_started()).as_secs_f32();
+        let time_s = now
+            .saturating_duration_since(self.model.burst_started())
+            .as_secs_f32();
         let p = palette();
         let (core, glow) = (WHITE.rgba(), p.electro.rgba());
-        let mut bolt = ThunderParams { time_s, core, glow, amp: BOLT_AMP, ..ThunderParams::default() };
+        let mut bolt = ThunderParams {
+            time_s,
+            core,
+            glow,
+            amp: BOLT_AMP,
+            ..ThunderParams::default()
+        };
         for e in 0..COUNT {
             let s = self.model.slash(e);
             if s <= 0.002 {
                 continue;
             }
-            let (va, vb) = (button_rect(star_vertex(e), cx, cy), button_rect(star_vertex(e + 1), cx, cy));
-            let (ax, ay, bx, by) = (va.x + va.w / 2.0, va.y + va.h / 2.0, vb.x + vb.w / 2.0, vb.y + vb.h / 2.0);
+            let (va, vb) = (
+                button_rect(star_vertex(e), cx, cy),
+                button_rect(star_vertex(e + 1), cx, cy),
+            );
+            let (ax, ay, bx, by) = (
+                va.x + va.w / 2.0,
+                va.y + va.h / 2.0,
+                vb.x + vb.w / 2.0,
+                vb.y + vb.h / 2.0,
+            );
             let (ox, oy) = ((bx - ax) * SLASH_OVERSHOOT, (by - ay) * SLASH_OVERSHOOT);
             bolt.ax = ax - ox;
             bolt.ay = ay - oy;
@@ -211,7 +274,16 @@ impl Logout {
         if burst <= 0.002 || burst >= 0.999 {
             return;
         }
-        let shock = ThunderShockParams { cx, cy, radius: BURST_RING_MAX, time_s, progress: burst, intensity: 1.3, core, glow };
+        let shock = ThunderShockParams {
+            cx,
+            cy,
+            radius: BURST_RING_MAX,
+            time_s,
+            progress: burst,
+            intensity: 1.3,
+            core,
+            glow,
+        };
         self.thunder.shock_draw(renderer, &shock);
         bolt.ax = cx - FINISH_SPAN / 2.0;
         bolt.ay = cy + FINISH_RISE / 2.0;

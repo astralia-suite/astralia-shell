@@ -31,7 +31,11 @@ pub fn detect(env: &SessionEnv) -> SessionKind {
         || !env.hyprland_signature.is_empty()
         || env.session_type == "wayland"
         || !env.wayland_display.is_empty();
-    if wayland { SessionKind::Wayland } else { SessionKind::None }
+    if wayland {
+        SessionKind::Wayland
+    } else {
+        SessionKind::None
+    }
 }
 
 /// Only `ASTRALIA_START_LOCKED=1` locks at startup.
@@ -48,7 +52,10 @@ pub fn start_locked_ack_path(uid: u32) -> String {
 pub fn start_locked_pending() -> bool {
     // SAFETY: `getuid` has no preconditions.
     let uid = unsafe { libc::getuid() };
-    start_locked_pending_at(&env::var("ASTRALIA_START_LOCKED").unwrap_or_default(), std::path::Path::new(&start_locked_ack_path(uid)))
+    start_locked_pending_at(
+        &env::var("ASTRALIA_START_LOCKED").unwrap_or_default(),
+        std::path::Path::new(&start_locked_ack_path(uid)),
+    )
 }
 
 fn start_locked_pending_at(value: &str, ack: &std::path::Path) -> bool {
@@ -67,18 +74,37 @@ pub fn start_locked_ack() {
 mod tests {
     #[test]
     fn start_locked_checks() {
-        assert!(super::start_locked("1") && !super::start_locked("") && !super::start_locked("0") && !super::start_locked("true"), "only ASTRALIA_START_LOCKED=1 locks at startup");
-        assert_eq!(super::start_locked_ack_path(1000), "/tmp/astralia-1000", "the startup lock acknowledgement lives in /tmp per user");
+        assert!(
+            super::start_locked("1")
+                && !super::start_locked("")
+                && !super::start_locked("0")
+                && !super::start_locked("true"),
+            "only ASTRALIA_START_LOCKED=1 locks at startup"
+        );
+        assert_eq!(
+            super::start_locked_ack_path(1000),
+            "/tmp/astralia-1000",
+            "the startup lock acknowledgement lives in /tmp per user"
+        );
     }
 
     #[test]
     fn start_locked_pending_once() {
         let dir = tempfile::tempdir().unwrap();
         let ack = dir.path().join("ack");
-        assert!(super::start_locked_pending_at("1", &ack), "pending with the variable set and no ack file");
-        assert!(!super::start_locked_pending_at("", &ack), "not pending without the variable");
+        assert!(
+            super::start_locked_pending_at("1", &ack),
+            "pending with the variable set and no ack file"
+        );
+        assert!(
+            !super::start_locked_pending_at("", &ack),
+            "not pending without the variable"
+        );
         std::fs::write(&ack, "").unwrap();
-        assert!(!super::start_locked_pending_at("1", &ack), "not pending once the file exists");
+        assert!(
+            !super::start_locked_pending_at("1", &ack),
+            "not pending once the file exists"
+        );
     }
 
     use super::*;
@@ -86,19 +112,43 @@ mod tests {
     #[test]
     fn detect_order() {
         let mut env = SessionEnv::default();
-        assert_eq!(detect(&env), SessionKind::None, "an empty environment has no session");
+        assert_eq!(
+            detect(&env),
+            SessionKind::None,
+            "an empty environment has no session"
+        );
         env.override_name = "x11".into();
-        assert_eq!(detect(&env), SessionKind::None, "an unknown override is ignored");
+        assert_eq!(
+            detect(&env),
+            SessionKind::None,
+            "an unknown override is ignored"
+        );
         env.wayland_display = "wayland-1".into();
-        assert_eq!(detect(&env), SessionKind::Wayland, "WAYLAND_DISPLAY means wayland");
+        assert_eq!(
+            detect(&env),
+            SessionKind::Wayland,
+            "WAYLAND_DISPLAY means wayland"
+        );
         env.wayland_display.clear();
         env.session_type = "wayland".into();
-        assert_eq!(detect(&env), SessionKind::Wayland, "XDG_SESSION_TYPE=wayland means wayland");
+        assert_eq!(
+            detect(&env),
+            SessionKind::Wayland,
+            "XDG_SESSION_TYPE=wayland means wayland"
+        );
         env.session_type.clear();
         env.hyprland_signature = "abc_123".into();
-        assert_eq!(detect(&env), SessionKind::Wayland, "the Hyprland signature means wayland");
+        assert_eq!(
+            detect(&env),
+            SessionKind::Wayland,
+            "the Hyprland signature means wayland"
+        );
         env.hyprland_signature.clear();
         env.override_name = "wayland".into();
-        assert_eq!(detect(&env), SessionKind::Wayland, "the override can force wayland");
+        assert_eq!(
+            detect(&env),
+            SessionKind::Wayland,
+            "the override can force wayland"
+        );
     }
 }

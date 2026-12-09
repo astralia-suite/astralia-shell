@@ -1,8 +1,8 @@
 pub mod animation;
-pub mod input;
-pub mod inotify;
 pub mod cli;
 pub mod dbus;
+pub mod inotify;
+pub mod input;
 pub mod ipc;
 pub mod log;
 pub mod paths;

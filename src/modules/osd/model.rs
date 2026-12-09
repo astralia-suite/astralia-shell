@@ -69,10 +69,34 @@ impl Model {
         self.hiding.set(false);
         self.hide_at = now + cfg::VISIBLE_FOR;
         let a = &mut self.animations;
-        a.animate(self.opacity.get(), 1.0, cfg::ANIM_NORMAL_MS, Easing::EaseOutCubic, writer(&self.opacity), None, OWNER_OPACITY);
-        a.animate(self.bar_fill.get(), self.percent as f32 / 100.0, cfg::ANIM_FAST_MS, Easing::EaseOutCubic, writer(&self.bar_fill), None, OWNER_BAR_FILL);
+        a.animate(
+            self.opacity.get(),
+            1.0,
+            cfg::ANIM_NORMAL_MS,
+            Easing::EaseOutCubic,
+            writer(&self.opacity),
+            None,
+            OWNER_OPACITY,
+        );
+        a.animate(
+            self.bar_fill.get(),
+            self.percent as f32 / 100.0,
+            cfg::ANIM_FAST_MS,
+            Easing::EaseOutCubic,
+            writer(&self.bar_fill),
+            None,
+            OWNER_BAR_FILL,
+        );
         let mix = if muted { 1.0 } else { 0.0 };
-        a.animate(self.icon_mix.get(), mix, cfg::ANIM_FAST_MS, Easing::Linear, writer(&self.icon_mix), None, OWNER_ICON_MIX);
+        a.animate(
+            self.icon_mix.get(),
+            mix,
+            cfg::ANIM_FAST_MS,
+            Easing::Linear,
+            writer(&self.icon_mix),
+            None,
+            OWNER_ICON_MIX,
+        );
         true
     }
 
@@ -86,7 +110,15 @@ impl Model {
             visible.set(false);
             hiding.set(false);
         });
-        self.animations.animate(self.opacity.get(), 0.0, cfg::ANIM_NORMAL_MS, Easing::EaseOutCubic, writer(&self.opacity), Some(done), OWNER_OPACITY);
+        self.animations.animate(
+            self.opacity.get(),
+            0.0,
+            cfg::ANIM_NORMAL_MS,
+            Easing::EaseOutCubic,
+            writer(&self.opacity),
+            Some(done),
+            OWNER_OPACITY,
+        );
     }
 
     pub fn tick(&mut self, now: Instant) {
@@ -98,7 +130,11 @@ impl Model {
 
     /// The wait until the card starts hiding; an hour when it is hidden.
     pub fn until_hide(&self, now: Instant) -> Duration {
-        if self.visible.get() { self.hide_at.saturating_duration_since(now) } else { IDLE }
+        if self.visible.get() {
+            self.hide_at.saturating_duration_since(now)
+        } else {
+            IDLE
+        }
     }
 
     pub fn glyph(&self) -> &'static str {
@@ -111,7 +147,11 @@ impl Model {
     }
 
     pub fn label(&self) -> String {
-        if self.muted { "muted".into() } else { format!("{}%", self.percent) }
+        if self.muted {
+            "muted".into()
+        } else {
+            format!("{}%", self.percent)
+        }
     }
 
     #[cfg(test)]

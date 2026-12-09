@@ -9,14 +9,14 @@ use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Proxy, QueueHandle};
 
+use crate::config::osd_config as cfg;
+use crate::modules::osd::model::{Kind, Model};
+use crate::modules::osd::view;
 use crate::wayland::State;
 use crate::wayland::render::egl::Egl;
 use crate::wayland::render::gl_canvas::GlCanvas;
 use crate::wayland::render::layer_window::LayerWindow;
 use crate::wayland::render::renderer::Renderer;
-use crate::config::osd_config as cfg;
-use crate::modules::osd::model::{Kind, Model};
-use crate::modules::osd::view;
 
 pub const LAYER_NAMESPACE: &str = "astralia-shell-osd";
 
@@ -35,9 +35,20 @@ pub struct Osd {
 }
 
 impl Osd {
-    pub fn new(compositor: &CompositorState, layer_shell: &LayerShell, qh: &QueueHandle<State>, output: &WlOutput) -> Osd {
+    pub fn new(
+        compositor: &CompositorState,
+        layer_shell: &LayerShell,
+        qh: &QueueHandle<State>,
+        output: &WlOutput,
+    ) -> Osd {
         let surface = compositor.create_surface(qh);
-        let layer = layer_shell.create_layer_surface(qh, surface, Layer::Overlay, Some(LAYER_NAMESPACE), Some(output));
+        let layer = layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Overlay,
+            Some(LAYER_NAMESPACE),
+            Some(output),
+        );
         layer.set_anchor(Anchor::BOTTOM);
         layer.set_size(cfg::WIDTH as u32, cfg::HEIGHT as u32);
         layer.set_margin(0, 0, cfg::MARGIN_BOTTOM, 0);
@@ -48,7 +59,11 @@ impl Osd {
             Err(e) => ::log::error!("osd: no input region: {e}"),
         }
         layer.commit();
-        Osd { window: LayerWindow::new(layer, cfg::HEIGHT), canvas: GlCanvas::new(), model: Model::new(Instant::now()) }
+        Osd {
+            window: LayerWindow::new(layer, cfg::HEIGHT),
+            canvas: GlCanvas::new(),
+            model: Model::new(Instant::now()),
+        }
     }
 
     pub fn owns(&self, surface: &WlSurface) -> bool {
@@ -60,12 +75,14 @@ impl Osd {
     }
 
     pub fn configure(&mut self, egl: &Egl, width: i32) {
-        self.window.configure(egl, if width > 0 { width } else { cfg::WIDTH });
+        self.window
+            .configure(egl, if width > 0 { width } else { cfg::WIDTH });
     }
 
     /// True when the card changed and wants a frame.
     pub fn show(&mut self, request: OsdShow) -> bool {
-        self.model.show(request.kind, request.percent, request.muted, Instant::now())
+        self.model
+            .show(request.kind, request.percent, request.muted, Instant::now())
     }
 
     /// The wait until the card starts hiding.

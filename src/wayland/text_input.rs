@@ -28,7 +28,13 @@ pub struct TextInputState {
 
 impl Default for TextInputState {
     fn default() -> Self {
-        TextInputState { cursor_rect_x: 0, cursor_rect_y: 0, cursor_rect_w: 1, cursor_rect_h: 1, purpose: TextInputPurpose::Normal }
+        TextInputState {
+            cursor_rect_x: 0,
+            cursor_rect_y: 0,
+            cursor_rect_w: 1,
+            cursor_rect_h: 1,
+            purpose: TextInputPurpose::Normal,
+        }
     }
 }
 
@@ -99,7 +105,12 @@ pub struct TextInput {
 }
 
 impl TextInput {
-    pub fn bind(&mut self, manager: &ZwpTextInputManagerV3, seat: &WlSeat, qh: &QueueHandle<State>) {
+    pub fn bind(
+        &mut self,
+        manager: &ZwpTextInputManagerV3,
+        seat: &WlSeat,
+        qh: &QueueHandle<State>,
+    ) {
         if self.object.is_some() {
             return;
         }
@@ -108,7 +119,9 @@ impl TextInput {
     }
 
     fn accepts(&self) -> bool {
-        self.active.as_ref().is_some_and(|(s, _)| self.entered.as_ref() == Some(s) || self.focus.as_ref() == Some(s))
+        self.active.as_ref().is_some_and(|(s, _)| {
+            self.entered.as_ref() == Some(s) || self.focus.as_ref() == Some(s)
+        })
     }
 
     /// The field on `surface` takes the input method, with its caret at `state`.
@@ -118,7 +131,11 @@ impl TextInput {
         }
         if self.active.as_ref().is_some_and(|(s, _)| s == surface) {
             self.active = Some((surface.clone(), state));
-            if self.enabled { self.commit_state(false) } else { self.enable() }
+            if self.enabled {
+                self.commit_state(false)
+            } else {
+                self.enable()
+            }
             return;
         }
         self.disable();
@@ -215,14 +232,29 @@ impl TextInput {
 
     fn commit_state(&mut self, from_input_method: bool) {
         let Some(object) = &self.object else { return };
-        let Some((surface, state)) = &self.active else { return };
+        let Some((surface, state)) = &self.active else {
+            return;
+        };
         if !self.enabled || !self.accepts() {
             return;
         }
-        let purpose = if state.purpose == TextInputPurpose::Password { ContentPurpose::Password } else { ContentPurpose::Normal };
+        let purpose = if state.purpose == TextInputPurpose::Password {
+            ContentPurpose::Password
+        } else {
+            ContentPurpose::Normal
+        };
         object.set_content_type(ContentHint::None, purpose);
-        object.set_text_change_cause(if from_input_method { ChangeCause::InputMethod } else { ChangeCause::Other });
-        object.set_cursor_rectangle(state.cursor_rect_x, state.cursor_rect_y, state.cursor_rect_w.max(1), state.cursor_rect_h.max(1));
+        object.set_text_change_cause(if from_input_method {
+            ChangeCause::InputMethod
+        } else {
+            ChangeCause::Other
+        });
+        object.set_cursor_rectangle(
+            state.cursor_rect_x,
+            state.cursor_rect_y,
+            state.cursor_rect_w.max(1),
+            state.cursor_rect_h.max(1),
+        );
         object.commit();
         self.commit_serial = self.commit_serial.wrapping_add(1);
         surface.commit();
@@ -264,8 +296,16 @@ mod tests {
         let edit = pending.take();
         let mut log = Log::default();
         edit.apply(&mut log);
-        assert_eq!(log.0, ["delete 2", "commit a", "preedit か"], "a done applies delete, then commit, then preedit");
-        assert_eq!(pending.take(), TextInputEdit::default(), "the pending edit starts over after a done");
+        assert_eq!(
+            log.0,
+            ["delete 2", "commit a", "preedit か"],
+            "a done applies delete, then commit, then preedit"
+        );
+        assert_eq!(
+            pending.take(),
+            TextInputEdit::default(),
+            "the pending edit starts over after a done"
+        );
         let mut none = Log::default();
         TextInputEdit::default().apply(&mut none);
         assert!(none.0.is_empty(), "an empty edit touches nothing");

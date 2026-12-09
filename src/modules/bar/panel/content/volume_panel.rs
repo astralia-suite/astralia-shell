@@ -16,7 +16,13 @@ use crate::service::audio::{AudioNode, AudioNodeKind, AudioService};
 const SLIDER: i32 = 1;
 const MUTE: i32 = 2;
 const DEVICE: i32 = 3;
-const TEXT_STYLE: TextStyle = TextStyle { family: FontFamily::Text, px: cfg::TEXT_PX, bold: false, max_width: 0, wrap: false };
+const TEXT_STYLE: TextStyle = TextStyle {
+    family: FontFamily::Text,
+    px: cfg::TEXT_PX,
+    bold: false,
+    max_width: 0,
+    wrap: false,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VolumeRowKind {
@@ -39,7 +45,14 @@ pub struct VolumeRow {
 }
 
 fn row(kind: VolumeRowKind, height: f32, text: &str) -> VolumeRow {
-    VolumeRow { kind, height, text: text.to_string(), detail: String::new(), node: AudioNode::default(), selected: false }
+    VolumeRow {
+        kind,
+        height,
+        text: text.to_string(),
+        detail: String::new(),
+        node: AudioNode::default(),
+        selected: false,
+    }
 }
 
 /// The rows for the default sink and source ids and every node PipeWire reports.
@@ -49,31 +62,62 @@ pub fn volume_rows(sink_id: u32, source_id: u32, nodes: &[AudioNode]) -> Vec<Vol
     let mut rows = Vec::new();
     for (title, id) in [("Output", sink_id), ("Input", source_id)] {
         let node = find(id);
-        rows.push(VolumeRow { detail: node.as_ref().map(|n| n.label.clone()).unwrap_or_default(), ..row(VolumeRowKind::Label, cfg::VOLUME_LABEL_ROW, title) });
-        rows.push(VolumeRow { node: node.unwrap_or_default(), ..row(VolumeRowKind::Slider, cfg::VOLUME_SLIDER_ROW, "") });
+        rows.push(VolumeRow {
+            detail: node.as_ref().map(|n| n.label.clone()).unwrap_or_default(),
+            ..row(VolumeRowKind::Label, cfg::VOLUME_LABEL_ROW, title)
+        });
+        rows.push(VolumeRow {
+            node: node.unwrap_or_default(),
+            ..row(VolumeRowKind::Slider, cfg::VOLUME_SLIDER_ROW, "")
+        });
     }
     rows.push(row(VolumeRowKind::Divider, 1.0, ""));
-    rows.push(row(VolumeRowKind::Section, cfg::VOLUME_SECTION_ROW, "Applications"));
-    rows.extend(of_kind(AudioNodeKind::Playback).map(|n| VolumeRow { node: n.clone(), ..row(VolumeRowKind::App, cfg::VOLUME_APP_ROW, &n.label) }));
+    rows.push(row(
+        VolumeRowKind::Section,
+        cfg::VOLUME_SECTION_ROW,
+        "Applications",
+    ));
+    rows.extend(of_kind(AudioNodeKind::Playback).map(|n| VolumeRow {
+        node: n.clone(),
+        ..row(VolumeRowKind::App, cfg::VOLUME_APP_ROW, &n.label)
+    }));
     rows.push(row(VolumeRowKind::Divider, 1.0, ""));
-    for (title, kind, selected) in [("Output Device", AudioNodeKind::Sink, sink_id), ("Input Device", AudioNodeKind::Source, source_id)] {
+    for (title, kind, selected) in [
+        ("Output Device", AudioNodeKind::Sink, sink_id),
+        ("Input Device", AudioNodeKind::Source, source_id),
+    ] {
         rows.push(row(VolumeRowKind::Section, cfg::VOLUME_SECTION_ROW, title));
-        rows.extend(of_kind(kind).map(|n| VolumeRow { node: n.clone(), selected: n.id == selected, ..row(VolumeRowKind::Device, cfg::VOLUME_DEVICE_ROW, &n.label) }));
+        rows.extend(of_kind(kind).map(|n| VolumeRow {
+            node: n.clone(),
+            selected: n.id == selected,
+            ..row(VolumeRowKind::Device, cfg::VOLUME_DEVICE_ROW, &n.label)
+        }));
     }
     rows.push(row(VolumeRowKind::Section, cfg::TRAILING_SPACER, ""));
     rows
 }
 
 fn percent_text(node: &AudioNode) -> String {
-    if node.muted { "muted".to_string() } else { format!("{}%", node.percent) }
+    if node.muted {
+        "muted".to_string()
+    } else {
+        format!("{}%", node.percent)
+    }
 }
 
 fn level(node: &AudioNode) -> f32 {
-    if node.muted { 0.0 } else { node.percent as f32 / 100.0 }
+    if node.muted {
+        0.0
+    } else {
+        node.percent as f32 / 100.0
+    }
 }
 
 fn clipped(width: f32) -> TextStyle {
-    TextStyle { max_width: width.max(0.0) as i32, ..TEXT_STYLE }
+    TextStyle {
+        max_width: width.max(0.0) as i32,
+        ..TEXT_STYLE
+    }
 }
 
 pub struct VolumePanel {
@@ -89,7 +133,13 @@ impl VolumePanel {
         let base = ContentBase::default();
         let notify = base.notifier();
         audio.changed.connect(move |_| notify());
-        VolumePanel { base, audio, selected: 0, dragging: 0, hovered: 0 }
+        VolumePanel {
+            base,
+            audio,
+            selected: 0,
+            dragging: 0,
+            hovered: 0,
+        }
     }
 
     fn rows(&self) -> Vec<VolumeRow> {
@@ -122,24 +172,64 @@ impl VolumePanel {
     fn paint_row(&self, canvas: &mut dyn Canvas, r: Rect, row: &VolumeRow, paint: &mut PanelPaint) {
         let p = palette();
         let node = &row.node;
-        let node_region = |rect: Rect, id: i32, drag: bool| PanelRegion { rect, id, a: node.id as i32, drag, ..PanelRegion::default() };
+        let node_region = |rect: Rect, id: i32, drag: bool| PanelRegion {
+            rect,
+            id,
+            a: node.id as i32,
+            drag,
+            ..PanelRegion::default()
+        };
         match row.kind {
             VolumeRowKind::Label => {
                 let title = canvas.measure(&row.text, &TEXT_STYLE);
                 widgets::text_in_row(canvas, &row.text, &TEXT_STYLE, r.x, r, p.text);
                 if !row.detail.is_empty() {
                     let style = clipped(cfg::VOLUME_LABEL_CAP);
-                    widgets::text_in_row(canvas, &format!("\u{2014} {}", row.detail), &style, r.x + title.w + cfg::TIGHT_GAP, r, p.text_dim);
+                    widgets::text_in_row(
+                        canvas,
+                        &format!("\u{2014} {}", row.detail),
+                        &style,
+                        r.x + title.w + cfg::TIGHT_GAP,
+                        r,
+                        p.text_dim,
+                    );
                 }
             }
             VolumeRowKind::Slider => {
-                let button = Rect { x: r.x + r.w - cfg::VOLUME_BUTTON, y: r.y + (r.h - cfg::VOLUME_BUTTON) / 2.0, w: cfg::VOLUME_BUTTON, h: cfg::VOLUME_BUTTON };
-                widgets::icon_button(canvas, button, glyphs::volume_threshold(node.muted, node.percent), p.text);
+                let button = Rect {
+                    x: r.x + r.w - cfg::VOLUME_BUTTON,
+                    y: r.y + (r.h - cfg::VOLUME_BUTTON) / 2.0,
+                    w: cfg::VOLUME_BUTTON,
+                    h: cfg::VOLUME_BUTTON,
+                };
+                widgets::icon_button(
+                    canvas,
+                    button,
+                    glyphs::volume_threshold(node.muted, node.percent),
+                    p.text,
+                );
                 paint.push(node_region(button, MUTE, false));
                 let percent_right = button.x - cfg::ROW_GAP;
-                widgets::right_text(canvas, &percent_text(node), &TEXT_STYLE, percent_right, r, p.text_dim);
-                let track = Rect { w: percent_right - cfg::VOLUME_PERCENT_WIDTH - cfg::VOLUME_SLIDER_GAP - r.x, ..r };
-                widgets::slider(canvas, track, level(node), node.muted, self.focused(node), cfg::SLIDER_TRACK);
+                widgets::right_text(
+                    canvas,
+                    &percent_text(node),
+                    &TEXT_STYLE,
+                    percent_right,
+                    r,
+                    p.text_dim,
+                );
+                let track = Rect {
+                    w: percent_right - cfg::VOLUME_PERCENT_WIDTH - cfg::VOLUME_SLIDER_GAP - r.x,
+                    ..r
+                };
+                widgets::slider(
+                    canvas,
+                    track,
+                    level(node),
+                    node.muted,
+                    self.focused(node),
+                    cfg::SLIDER_TRACK,
+                );
                 paint.push(node_region(track, SLIDER, true));
             }
             VolumeRowKind::Section => {
@@ -150,29 +240,90 @@ impl VolumePanel {
             }
             VolumeRowKind::Divider => canvas.rect(Rect { h: 1.0, ..r }, p.text_alpha06),
             VolumeRowKind::App => {
-                let button = Rect { x: r.x + r.w - cfg::VOLUME_BUTTON, y: r.y, w: cfg::VOLUME_BUTTON, h: cfg::VOLUME_BUTTON };
-                widgets::icon_button(canvas, button, glyphs::volume_threshold(node.muted, node.percent), p.text);
+                let button = Rect {
+                    x: r.x + r.w - cfg::VOLUME_BUTTON,
+                    y: r.y,
+                    w: cfg::VOLUME_BUTTON,
+                    h: cfg::VOLUME_BUTTON,
+                };
+                widgets::icon_button(
+                    canvas,
+                    button,
+                    glyphs::volume_threshold(node.muted, node.percent),
+                    p.text,
+                );
                 paint.push(node_region(button, MUTE, false));
                 let percent_right = button.x - cfg::ROW_GAP;
                 let percent = percent_text(node);
                 let size = canvas.measure(&percent, &TEXT_STYLE);
-                canvas.text(&percent, &TEXT_STYLE, percent_right - size.w, r.y, p.text_dim);
+                canvas.text(
+                    &percent,
+                    &TEXT_STYLE,
+                    percent_right - size.w,
+                    r.y,
+                    p.text_dim,
+                );
                 let name_right = percent_right - cfg::VOLUME_PERCENT_WIDTH - cfg::ROW_GAP;
                 canvas.text(&row.text, &clipped(name_right - r.x), r.x, r.y, p.text);
-                let track = Rect { x: r.x, y: r.y + cfg::VOLUME_TEXT_ROW + cfg::VOLUME_APP_GAP, w: name_right - r.x, h: cfg::VOLUME_APP_SLIDER };
-                widgets::slider(canvas, track, level(node), node.muted, self.focused(node), cfg::VOLUME_APP_TRACK);
+                let track = Rect {
+                    x: r.x,
+                    y: r.y + cfg::VOLUME_TEXT_ROW + cfg::VOLUME_APP_GAP,
+                    w: name_right - r.x,
+                    h: cfg::VOLUME_APP_SLIDER,
+                };
+                widgets::slider(
+                    canvas,
+                    track,
+                    level(node),
+                    node.muted,
+                    self.focused(node),
+                    cfg::VOLUME_APP_TRACK,
+                );
                 paint.push(node_region(track, SLIDER, true));
             }
             VolumeRowKind::Device => {
                 let dot = cfg::VOLUME_INDICATOR;
                 let cy = r.y + r.h / 2.0;
-                canvas.rounded(Rect { x: r.x, y: cy - dot / 2.0, w: dot, h: dot }, dot / 2.0, if row.selected { p.accent } else { p.text_alpha20 }, 0.0, Color::default());
+                canvas.rounded(
+                    Rect {
+                        x: r.x,
+                        y: cy - dot / 2.0,
+                        w: dot,
+                        h: dot,
+                    },
+                    dot / 2.0,
+                    if row.selected {
+                        p.accent
+                    } else {
+                        p.text_alpha20
+                    },
+                    0.0,
+                    Color::default(),
+                );
                 if row.selected {
                     let inner = cfg::VOLUME_INDICATOR_DOT;
-                    canvas.rounded(Rect { x: r.x + (dot - inner) / 2.0, y: cy - inner / 2.0, w: inner, h: inner }, inner / 2.0, p.text, 0.0, Color::default());
+                    canvas.rounded(
+                        Rect {
+                            x: r.x + (dot - inner) / 2.0,
+                            y: cy - inner / 2.0,
+                            w: inner,
+                            h: inner,
+                        },
+                        inner / 2.0,
+                        p.text,
+                        0.0,
+                        Color::default(),
+                    );
                 }
                 let text_x = r.x + dot + cfg::ROW_ICON_GAP;
-                widgets::text_in_row(canvas, &row.text, &clipped(r.x + r.w - text_x), text_x, r, if row.selected { p.accent } else { p.text });
+                widgets::text_in_row(
+                    canvas,
+                    &row.text,
+                    &clipped(r.x + r.w - text_x),
+                    text_x,
+                    r,
+                    if row.selected { p.accent } else { p.text },
+                );
                 paint.push(node_region(r, DEVICE, false));
             }
         }
@@ -199,13 +350,22 @@ impl PanelContent for VolumePanel {
         self.reset();
     }
     fn content_height(&mut self, _canvas: &mut dyn Canvas) -> f32 {
-        let height: f32 = self.rows().iter().map(|r| r.height + cfg::LIST_SPACING).sum();
+        let height: f32 = self
+            .rows()
+            .iter()
+            .map(|r| r.height + cfg::LIST_SPACING)
+            .sum();
         (height - cfg::LIST_SPACING).max(0.0)
     }
     fn paint(&mut self, canvas: &mut dyn Canvas, view: Rect, scroll: f32, paint: &mut PanelPaint) {
         let mut y = view.y - scroll;
         for row in self.rows() {
-            let r = Rect { x: view.x, y, w: view.w, h: row.height };
+            let r = Rect {
+                x: view.x,
+                y,
+                w: view.w,
+                h: row.height,
+            };
             y += row.height + cfg::LIST_SPACING;
             if r.y + r.h < view.y || r.y > view.y + view.h {
                 continue;
@@ -226,7 +386,10 @@ impl PanelContent for VolumePanel {
         match region.id {
             SLIDER => {
                 (self.selected, self.dragging) = (id, id);
-                self.set_percent(id, (widgets::slider_value(region.rect, x) * 100.0).round() as i32);
+                self.set_percent(
+                    id,
+                    (widgets::slider_value(region.rect, x) * 100.0).round() as i32,
+                );
             }
             MUTE => {
                 if let Some(node) = self.audio.node(id) {
@@ -242,7 +405,10 @@ impl PanelContent for VolumePanel {
         if region.id != SLIDER {
             return false;
         }
-        self.set_percent(region.a as u32, (widgets::slider_value(region.rect, x) * 100.0).round() as i32);
+        self.set_percent(
+            region.a as u32,
+            (widgets::slider_value(region.rect, x) * 100.0).round() as i32,
+        );
         true
     }
     fn drop_region(&mut self, _region: &PanelRegion) {
@@ -252,7 +418,10 @@ impl PanelContent for VolumePanel {
         if self.selected == 0 || !matches!(event.kind, KeyKind::Left | KeyKind::Right) {
             return false;
         }
-        self.step(self.selected, if event.kind == KeyKind::Right { 1 } else { -1 });
+        self.step(
+            self.selected,
+            if event.kind == KeyKind::Right { 1 } else { -1 },
+        );
         true
     }
 }
@@ -263,7 +432,13 @@ mod tests {
     use crate::service::audio::{AudioNode, AudioNodeKind};
 
     fn node(id: u32, kind: AudioNodeKind, label: &str) -> AudioNode {
-        AudioNode { id, kind, label: label.into(), percent: 50, muted: false }
+        AudioNode {
+            id,
+            kind,
+            label: label.into(),
+            percent: 50,
+            muted: false,
+        }
     }
 
     #[test]
@@ -278,7 +453,10 @@ mod tests {
         ];
         let rows = volume_rows(2, 3, &nodes);
         use VolumeRowKind::*;
-        let shape: Vec<(VolumeRowKind, &str, u32, bool)> = rows.iter().map(|r| (r.kind, r.text.as_str(), r.node.id, r.selected)).collect();
+        let shape: Vec<(VolumeRowKind, &str, u32, bool)> = rows
+            .iter()
+            .map(|r| (r.kind, r.text.as_str(), r.node.id, r.selected))
+            .collect();
         assert_eq!(
             shape,
             [
@@ -299,11 +477,17 @@ mod tests {
                 (Section, "", 0, false),
             ]
         );
-        assert_eq!(rows[0].detail, "HDMI", "the output label names the default sink");
+        assert_eq!(
+            rows[0].detail, "HDMI",
+            "the output label names the default sink"
+        );
         assert_eq!(rows[2].detail, "Mic");
         assert_eq!(rows.last().map(|r| r.height), Some(cfg::TRAILING_SPACER));
 
         let empty = volume_rows(0, 0, &[]);
-        assert!(empty[0].detail.is_empty() && empty[1].node.id == 0, "no default sink leaves an empty slider");
+        assert!(
+            empty[0].detail.is_empty() && empty[1].node.id == 0,
+            "no default sink leaves an empty slider"
+        );
     }
 }

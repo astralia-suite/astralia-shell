@@ -3,8 +3,17 @@
 use crate::config::polkit_config as cfg;
 
 pub fn card_height(show_info: bool) -> f64 {
-    let height = cfg::CARD_PAD * 2.0 + cfg::TITLE_LINE_HEIGHT + cfg::SPACING + cfg::MESSAGE_LINE_HEIGHT + cfg::SPACING + cfg::FIELD_HEIGHT;
-    if show_info { height + cfg::SPACING + cfg::INFO_LINE_HEIGHT } else { height }
+    let height = cfg::CARD_PAD * 2.0
+        + cfg::TITLE_LINE_HEIGHT
+        + cfg::SPACING
+        + cfg::MESSAGE_LINE_HEIGHT
+        + cfg::SPACING
+        + cfg::FIELD_HEIGHT;
+    if show_info {
+        height + cfg::SPACING + cfg::INFO_LINE_HEIGHT
+    } else {
+        height
+    }
 }
 
 /// How many password dots fit in `width`.

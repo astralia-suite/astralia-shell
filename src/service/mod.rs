@@ -7,9 +7,10 @@ pub mod dock;
 pub mod hyprland;
 pub mod icon;
 pub mod media;
+pub mod media_decode;
 pub mod network;
-pub mod palette_export;
 pub mod notification;
+pub mod palette_export;
 pub mod polkit;
 pub mod runtime;
 pub mod settings;
@@ -19,7 +20,6 @@ pub mod theme;
 pub mod tray;
 pub mod user;
 pub mod wallpaper;
-pub mod media_decode;
 
 use std::cell::RefCell;
 use std::io;
@@ -40,9 +40,9 @@ use media::MediaService;
 use network::NetworkService;
 use notification::NotificationService;
 use polkit::PolkitService;
-use tray::TrayService;
 use settings::SettingsService;
 use theme::ThemeService;
+use tray::TrayService;
 
 /// A bus that has not answered by then is treated as missing.
 const BUS_CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
@@ -75,7 +75,11 @@ impl Services {
     }
 
     /// `bus_address` replaces both bus addresses when given; the config is read from `config_dir`.
-    pub fn start_with<D: 'static>(handle: &LoopHandle<'static, D>, bus_address: Option<&str>, config_dir: String) -> io::Result<Services> {
+    pub fn start_with<D: 'static>(
+        handle: &LoopHandle<'static, D>,
+        bus_address: Option<&str>,
+        config_dir: String,
+    ) -> io::Result<Services> {
         runtime::attach(handle)?;
         let settings = SettingsService::start_with(config_dir);
         animation::set_instant(settings.config().animations_disabled);
@@ -103,7 +107,23 @@ impl Services {
         let brightness = BrightnessService::start();
         let telemetry = Rc::new(RefCell::new(telemetry::start()));
         let theme = ThemeService::start(&settings, compositor.clone());
-        Ok(Services { settings, compositor, system_bus, session_bus, battery, bluetooth, network, notifications, polkit, tray, media, audio, brightness, telemetry, theme })
+        Ok(Services {
+            settings,
+            compositor,
+            system_bus,
+            session_bus,
+            battery,
+            bluetooth,
+            network,
+            notifications,
+            polkit,
+            tray,
+            media,
+            audio,
+            brightness,
+            telemetry,
+            theme,
+        })
     }
 }
 
@@ -133,13 +153,23 @@ fn connect_bus(kind: BusKind, address: Option<&str>) -> Option<zbus::Connection>
 }
 
 /// Connection notices become notifications, kept for 6 s.
-fn post_messages(notifications: &Rc<NotificationService>, network: Option<&Rc<NetworkService>>, bluetooth: Option<&Rc<BluetoothService>>) {
+fn post_messages(
+    notifications: &Rc<NotificationService>,
+    network: Option<&Rc<NetworkService>>,
+    bluetooth: Option<&Rc<BluetoothService>>,
+) {
     const NOTICE_MS: i32 = 6000;
     if let Some(network) = network {
         let notifications = Rc::downgrade(notifications);
         network.messages.connect(move |m| {
             if let Some(n) = notifications.upgrade() {
-                n.post("Network", &m.summary, &m.body, NOTICE_MS, m.click_command.clone());
+                n.post(
+                    "Network",
+                    &m.summary,
+                    &m.body,
+                    NOTICE_MS,
+                    m.click_command.clone(),
+                );
             }
         });
     }
@@ -157,12 +187,22 @@ fn log_compositor(compositor: &Rc<dyn Compositor>) {
     ::log::info!("compositor: {}", compositor.name());
     let weak = Rc::downgrade(compositor);
     compositor.active_changed().connect(move |_| {
-        let Some(compositor) = weak.upgrade() else { return };
+        let Some(compositor) = weak.upgrade() else {
+            return;
+        };
         let state = compositor.state();
-        let active = state.by_monitor.get(&state.focused_monitor).map_or(-1, |m| m.active_id);
-        ::log::info!("compositor: active workspace {active} on {}", state.focused_monitor);
+        let active = state
+            .by_monitor
+            .get(&state.focused_monitor)
+            .map_or(-1, |m| m.active_id);
+        ::log::info!(
+            "compositor: active workspace {active} on {}",
+            state.focused_monitor
+        );
     });
-    compositor.structure_changed().connect(|_| ::log::info!("compositor: structure changed"));
+    compositor
+        .structure_changed()
+        .connect(|_| ::log::info!("compositor: structure changed"));
 }
 
 #[cfg(test)]
@@ -175,9 +215,13 @@ mod tests {
         let event_loop: EventLoop<'static, ()> = EventLoop::try_new().unwrap();
         // A scratch config directory: the real one must never be read or migrated by a test.
         let dir = tempfile::tempdir().unwrap();
-        let services = Services::start_with(&event_loop.handle(), Some("unix:path=/nonexistent"), dir.path().to_str().unwrap().to_string()).unwrap();
+        let services = Services::start_with(
+            &event_loop.handle(),
+            Some("unix:path=/nonexistent"),
+            dir.path().to_str().unwrap().to_string(),
+        )
+        .unwrap();
         assert!(services.system_bus.is_none() && services.session_bus.is_none());
         assert!(["Hyprland", "ShojiWM", "none"].contains(&services.compositor.name()));
     }
 }
-

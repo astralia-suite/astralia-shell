@@ -1,7 +1,6 @@
 //! The notification surface of one output: the card stack in the bottom-right corner. It takes input
 //! only over close buttons and clickable cards.
 
-
 use smithay_client_toolkit::compositor::{CompositorState, Region};
 use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer, LayerShell};
@@ -9,16 +8,18 @@ use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Proxy, QueueHandle};
 
+use crate::config::notification_config as cfg;
+use crate::modules::notification::model::{
+    Boxes, Model, Press, ViewState, card_boxes, close_boxes, input_boxes, layout_notifications,
+};
+use crate::modules::notification::view;
+use crate::render::canvas::{Canvas, GroupOptions};
+use crate::render::geometry::Rect;
 use crate::wayland::State;
 use crate::wayland::render::egl::Egl;
 use crate::wayland::render::gl_canvas::GlCanvas;
 use crate::wayland::render::layer_window::LayerWindow;
 use crate::wayland::render::renderer::Renderer;
-use crate::config::notification_config as cfg;
-use crate::modules::notification::model::{Boxes, Model, Press, ViewState, card_boxes, close_boxes, input_boxes, layout_notifications};
-use crate::modules::notification::view;
-use crate::render::canvas::{Canvas, GroupOptions};
-use crate::render::geometry::Rect;
 
 pub const LAYER_NAMESPACE: &str = "astralia-shell-notification";
 
@@ -56,9 +57,20 @@ fn on_surface(mut boxes: Boxes, origin: f32) -> Boxes {
 }
 
 impl Notifications {
-    pub fn new(compositor: &CompositorState, layer_shell: &LayerShell, qh: &QueueHandle<State>, output: &WlOutput) -> Notifications {
+    pub fn new(
+        compositor: &CompositorState,
+        layer_shell: &LayerShell,
+        qh: &QueueHandle<State>,
+        output: &WlOutput,
+    ) -> Notifications {
         let surface = compositor.create_surface(qh);
-        let layer = layer_shell.create_layer_surface(qh, surface, Layer::Top, Some(LAYER_NAMESPACE), Some(output));
+        let layer = layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Top,
+            Some(LAYER_NAMESPACE),
+            Some(output),
+        );
         layer.set_anchor(Anchor::BOTTOM | Anchor::RIGHT);
         layer.set_size(SURFACE_W as u32, SURFACE_H as u32);
         layer.set_margin(0, cfg::MARGIN_RIGHT, cfg::MARGIN_BOTTOM, 0);
@@ -66,7 +78,14 @@ impl Notifications {
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         set_region(layer.wl_surface(), compositor, &Vec::new());
         layer.commit();
-        Notifications { window: LayerWindow::new(layer, SURFACE_H), canvas: GlCanvas::new(), view: ViewState::default(), close: Vec::new(), cards: Vec::new(), input: None }
+        Notifications {
+            window: LayerWindow::new(layer, SURFACE_H),
+            canvas: GlCanvas::new(),
+            view: ViewState::default(),
+            close: Vec::new(),
+            cards: Vec::new(),
+            input: None,
+        }
     }
 
     pub fn owns(&self, surface: &WlSurface) -> bool {
@@ -78,11 +97,18 @@ impl Notifications {
     }
 
     pub fn configure(&mut self, egl: &Egl, width: i32) {
-        self.window.configure(egl, if width > 0 { width } else { SURFACE_W });
+        self.window
+            .configure(egl, if width > 0 { width } else { SURFACE_W });
     }
 
     /// Paints the stack and updates the input region; true while anything animates.
-    pub fn draw(&mut self, egl: &Egl, renderer: &mut Renderer, compositor: &CompositorState, model: &mut Model) -> bool {
+    pub fn draw(
+        &mut self,
+        egl: &Egl,
+        renderer: &mut Renderer,
+        compositor: &CompositorState,
+        model: &mut Model,
+    ) -> bool {
         let now = self.window.frame_time();
         model.tick(now);
         self.view.tick(now);
@@ -93,7 +119,15 @@ impl Notifications {
         let mut frame = self.canvas.begin(renderer, self.window.scale);
         let layout = layout_notifications(&mut frame, model, &self.view, SURFACE_H as f32);
         let origin = SURFACE_H as f32 - layout.height;
-        frame.begin_group(Rect { x: 0.0, y: origin, w: SURFACE_W as f32, h: layout.height }, GroupOptions::default());
+        frame.begin_group(
+            Rect {
+                x: 0.0,
+                y: origin,
+                w: SURFACE_W as f32,
+                h: layout.height,
+            },
+            GroupOptions::default(),
+        );
         view::paint(&mut frame, model, &self.view, &layout);
         frame.end_group();
         frame.flush();

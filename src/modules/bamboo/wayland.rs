@@ -2,11 +2,11 @@
 
 use std::time::Instant;
 
-use crate::wayland::render::renderer::Renderer;
 use crate::config::bamboo_config::TICK_INTERVAL_MS;
 use crate::modules::bamboo::grow::Grow;
 use crate::modules::rain::wayland::FrameTexture;
 use crate::render::theme::palette;
+use crate::wayland::render::renderer::Renderer;
 
 pub struct Bamboo {
     grow: Grow,
@@ -17,7 +17,12 @@ pub struct Bamboo {
 
 impl Default for Bamboo {
     fn default() -> Self {
-        Bamboo { grow: Grow::default(), built: (0, 0), last_tick: Instant::now(), texture: FrameTexture::default() }
+        Bamboo {
+            grow: Grow::default(),
+            built: (0, 0),
+            last_tick: Instant::now(),
+            texture: FrameTexture::default(),
+        }
     }
 }
 
@@ -47,7 +52,8 @@ impl Bamboo {
         if size != self.built {
             self.rebuild(renderer, size);
         }
-        if now.saturating_duration_since(self.last_tick).as_secs_f32() * 1000.0 >= TICK_INTERVAL_MS {
+        if now.saturating_duration_since(self.last_tick).as_secs_f32() * 1000.0 >= TICK_INTERVAL_MS
+        {
             self.grow.tick();
             self.texture.upload(renderer, self.grow.frame());
             self.last_tick = now;

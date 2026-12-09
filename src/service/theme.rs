@@ -14,7 +14,9 @@ use crate::service::compositor::Compositor;
 use crate::service::palette_export::{export_palette, palette_export_path};
 use crate::service::runtime;
 use crate::service::settings::SettingsService;
-use crate::service::wallpaper::{WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_image_for};
+use crate::service::wallpaper::{
+    WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_image_for,
+};
 
 const SAMPLE_SIDE: u32 = 256;
 const SAME_HUE_EPSILON: f32 = 0.5;
@@ -33,24 +35,60 @@ pub struct ThemeSource {
 /// The wallpaper the theme is drawn from: the region-capture column when set, else the monitor's
 /// first column, else the first configured column, else the global wallpaper.
 pub fn theme_wallpaper_path(cfg: &Config, monitor: &str) -> String {
-    if !cfg.capture_monitor.is_empty() && cfg.capture_column >= 0 && cfg.capture_column < wallpaper_column_count(cfg, &cfg.capture_monitor, WallpaperSlot::Still) {
-        return wallpaper_column_path(cfg, &cfg.capture_monitor, cfg.capture_column, WallpaperSlot::Still);
+    if !cfg.capture_monitor.is_empty()
+        && cfg.capture_column >= 0
+        && cfg.capture_column
+            < wallpaper_column_count(cfg, &cfg.capture_monitor, WallpaperSlot::Still)
+    {
+        return wallpaper_column_path(
+            cfg,
+            &cfg.capture_monitor,
+            cfg.capture_column,
+            WallpaperSlot::Still,
+        );
     }
     if !monitor.is_empty() {
         return wallpaper_image_for(cfg, monitor);
     }
-    cfg.wallpaper_columns.values().filter_map(|c| c.first()).find(|p| !p.is_empty()).cloned().unwrap_or_else(|| if cfg.default_wallpaper { cfg.wallpaper_path.clone() } else { String::new() })
+    cfg.wallpaper_columns
+        .values()
+        .filter_map(|c| c.first())
+        .find(|p| !p.is_empty())
+        .cloned()
+        .unwrap_or_else(|| {
+            if cfg.default_wallpaper {
+                cfg.wallpaper_path.clone()
+            } else {
+                String::new()
+            }
+        })
 }
 
 /// The fixed lavender palette used when the theme does not follow the wallpaper.
 pub fn default_palette_extraction() -> Extraction {
-    let seed = |hue, chroma, lightness| Seed { hue, chroma, lightness };
-    Extraction { seeds: vec![seed(307.6, 0.111, 0.712), seed(355.3, 0.095, 0.808), seed(297.5, 0.127, 0.495), seed(306.7, 0.060, 0.902)], found: true, tone: DEFAULT_PALETTE_TONE }
+    let seed = |hue, chroma, lightness| Seed {
+        hue,
+        chroma,
+        lightness,
+    };
+    Extraction {
+        seeds: vec![
+            seed(307.6, 0.111, 0.712),
+            seed(355.3, 0.095, 0.808),
+            seed(297.5, 0.127, 0.495),
+            seed(306.7, 0.060, 0.902),
+        ],
+        found: true,
+        tone: DEFAULT_PALETTE_TONE,
+    }
 }
 
 pub fn theme_source(cfg: &Config, monitor: &str) -> ThemeSource {
     if cfg.palette_source == PaletteSource::DefaultPalette {
-        return ThemeSource { fixed: true, ..Default::default() };
+        return ThemeSource {
+            fixed: true,
+            ..Default::default()
+        };
     }
     let path = theme_wallpaper_path(cfg, monitor);
     let modified = std::fs::metadata(&path)
@@ -58,13 +96,22 @@ pub fn theme_source(cfg: &Config, monitor: &str) -> ThemeSource {
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX));
-    ThemeSource { path, modified, fixed: false }
+    ThemeSource {
+        path,
+        modified,
+        fixed: false,
+    }
 }
 
 /// Small hue and tone shifts are the same theme; anything else is a new one.
 pub fn extraction_differs(a: Option<&Extraction>, b: &Extraction) -> bool {
     let Some(a) = a else { return true };
-    a.seeds.len() != b.seeds.len() || (a.tone - b.tone).abs() > SAME_TONE_EPSILON || a.seeds.iter().zip(&b.seeds).any(|(x, y)| (x.hue - y.hue).abs() > SAME_HUE_EPSILON)
+    a.seeds.len() != b.seeds.len()
+        || (a.tone - b.tone).abs() > SAME_TONE_EPSILON
+        || a.seeds
+            .iter()
+            .zip(&b.seeds)
+            .any(|(x, y)| (x.hue - y.hue).abs() > SAME_HUE_EPSILON)
 }
 
 fn extract_from_file(path: &str) -> Option<Extraction> {
@@ -78,7 +125,12 @@ fn extract_from_file(path: &str) -> Option<Extraction> {
             return None;
         }
     };
-    let extraction = extract_seeds(&pixels.data, pixels.width, pixels.height, pixels.premultiplied);
+    let extraction = extract_seeds(
+        &pixels.data,
+        pixels.width,
+        pixels.height,
+        pixels.premultiplied,
+    );
     if !extraction.found {
         ::log::info!("theme: no usable colour in {path}");
         return None;
@@ -96,7 +148,10 @@ async fn resolve_with(path: &str, extract: fn(&str) -> Option<Extraction>) -> Op
     let path = path.to_string();
     blocking::unblock(move || {
         // A decoder panic on a hostile file must not reach the awaiting task on the loop thread.
-        let extraction = std::panic::catch_unwind(|| extract(&path).or_else(|| extract(&default_wallpaper_path()))).unwrap_or_else(|_| {
+        let extraction = std::panic::catch_unwind(|| {
+            extract(&path).or_else(|| extract(&default_wallpaper_path()))
+        })
+        .unwrap_or_else(|_| {
             ::log::error!("theme: decoding {path} panicked");
             None
         });
@@ -110,7 +165,10 @@ async fn resolve_with(path: &str, extract: fn(&str) -> Option<Extraction>) -> Op
 fn border_colors(theme: &Theme) -> (crate::render::tokens::Color, crate::render::tokens::Color) {
     let mut lch = oklch_from_color(theme.accent);
     lch.l = lch.l.max(BORDER_MIN_LIGHTNESS);
-    (color_from_oklch(lch, theme.accent.a), lerp_color(theme.accent, theme.base, 0.6))
+    (
+        color_from_oklch(lch, theme.accent.a),
+        lerp_color(theme.accent, theme.base, 0.6),
+    )
 }
 
 pub struct ThemeService {
@@ -137,7 +195,10 @@ impl ThemeService {
     }
 
     /// Follows the config: syncs now and on every settings change.
-    pub fn start(settings: &Rc<SettingsService>, compositor: Rc<dyn Compositor>) -> Rc<ThemeService> {
+    pub fn start(
+        settings: &Rc<SettingsService>,
+        compositor: Rc<dyn Compositor>,
+    ) -> Rc<ThemeService> {
         let service = ThemeService::new(Some(compositor));
         service.sync(&settings.config(), "");
         let (weak, settings_weak) = (Rc::downgrade(&service), Rc::downgrade(settings));
@@ -189,7 +250,12 @@ impl ThemeService {
         }
         let a = theme.accent;
         let hex = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-        ::log::info!("theme: {label} → accent #{:02x}{:02x}{:02x}", hex(a.r), hex(a.g), hex(a.b));
+        ::log::info!(
+            "theme: {label} → accent #{:02x}{:02x}{:02x}",
+            hex(a.r),
+            hex(a.g),
+            hex(a.b)
+        );
         self.changed.emit(&());
     }
 }
@@ -205,7 +271,18 @@ mod tests {
     }
 
     fn lit(seeds: &[(f32, f32, f32)], tone: f32) -> Extraction {
-        Extraction { seeds: seeds.iter().map(|&(hue, chroma, lightness)| Seed { hue, chroma, lightness }).collect(), found: true, tone }
+        Extraction {
+            seeds: seeds
+                .iter()
+                .map(|&(hue, chroma, lightness)| Seed {
+                    hue,
+                    chroma,
+                    lightness,
+                })
+                .collect(),
+            found: true,
+            tone,
+        }
     }
 
     #[test]
@@ -215,19 +292,39 @@ mod tests {
         assert_eq!(theme_wallpaper_path(&cfg, ""), "/global.png");
         cfg.wallpaper_path.clear();
         assert!(theme_wallpaper_path(&cfg, "").is_empty());
-        cfg.wallpaper_columns.insert("DP-1".into(), cols(&["", "/second.png"]));
-        cfg.wallpaper_columns.insert("DP-2".into(), cols(&["/dp2.png"]));
-        assert_eq!(theme_wallpaper_path(&cfg, ""), "/dp2.png", "a column image beats the global one without a monitor");
-        assert_eq!(theme_wallpaper_path(&cfg, "DP-1"), "", "a monitor with a blank column falls back to the blank global path");
-        cfg.wallpaper_columns.insert("DP-1".into(), cols(&["/dp1.png"]));
+        cfg.wallpaper_columns
+            .insert("DP-1".into(), cols(&["", "/second.png"]));
+        cfg.wallpaper_columns
+            .insert("DP-2".into(), cols(&["/dp2.png"]));
+        assert_eq!(
+            theme_wallpaper_path(&cfg, ""),
+            "/dp2.png",
+            "a column image beats the global one without a monitor"
+        );
+        assert_eq!(
+            theme_wallpaper_path(&cfg, "DP-1"),
+            "",
+            "a monitor with a blank column falls back to the blank global path"
+        );
+        cfg.wallpaper_columns
+            .insert("DP-1".into(), cols(&["/dp1.png"]));
         assert_eq!(theme_wallpaper_path(&cfg, "DP-1"), "/dp1.png");
-        cfg.wallpaper_columns.insert("DP-1".into(), cols(&["/dp1.png", "/dp1b.png"]));
+        cfg.wallpaper_columns
+            .insert("DP-1".into(), cols(&["/dp1.png", "/dp1b.png"]));
         cfg.wallpaper_column_counts.insert("DP-1".into(), 2);
         cfg.capture_monitor = "DP-1".into();
         cfg.capture_column = 1;
-        assert_eq!(theme_wallpaper_path(&cfg, "DP-2"), "/dp1b.png", "region capture picks the chosen monitor column");
+        assert_eq!(
+            theme_wallpaper_path(&cfg, "DP-2"),
+            "/dp1b.png",
+            "region capture picks the chosen monitor column"
+        );
         cfg.capture_column = 5;
-        assert_eq!(theme_wallpaper_path(&cfg, "DP-2"), "/dp2.png", "a missing capture column falls back to auto");
+        assert_eq!(
+            theme_wallpaper_path(&cfg, "DP-2"),
+            "/dp2.png",
+            "a missing capture column falls back to auto"
+        );
         cfg.capture_monitor.clear();
         cfg.wallpaper_columns.clear();
 
@@ -235,32 +332,67 @@ mod tests {
         let file = dir.path().join("source.png");
         std::fs::write(&file, "x").unwrap();
         cfg.wallpaper_path = file.to_str().unwrap().into();
-        assert!(theme_source(&cfg, "").fixed && theme_source(&cfg, "").path.is_empty(), "the default palette source is fixed");
+        assert!(
+            theme_source(&cfg, "").fixed && theme_source(&cfg, "").path.is_empty(),
+            "the default palette source is fixed"
+        );
         cfg.palette_source = PaletteSource::RegionCapture;
         let first = theme_source(&cfg, "");
         assert!(first.path == cfg.wallpaper_path && first.modified != 0);
         assert_eq!(first, theme_source(&cfg, ""));
-        let later = std::fs::metadata(&file).unwrap().modified().unwrap() + std::time::Duration::from_secs(5);
-        std::fs::File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
-        assert_ne!(first, theme_source(&cfg, ""), "a changed mtime gives a different source");
+        let later = std::fs::metadata(&file).unwrap().modified().unwrap()
+            + std::time::Duration::from_secs(5);
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+        assert_ne!(
+            first,
+            theme_source(&cfg, ""),
+            "a changed mtime gives a different source"
+        );
         std::fs::remove_file(&file).unwrap();
         assert_eq!(theme_source(&cfg, "").modified, 0);
         assert!(!theme_source(&cfg, "").fixed);
 
         let keqing = default_palette_extraction();
-        assert!(keqing.found && keqing.seeds.len() == 4 && keqing.seeds[0].hue > 300.0 && keqing.seeds[0].hue < 315.0);
+        assert!(
+            keqing.found
+                && keqing.seeds.len() == 4
+                && keqing.seeds[0].hue > 300.0
+                && keqing.seeds[0].hue < 315.0
+        );
         assert!(keqing.tone > 0.75);
 
         let a = lit(&[(200.0, 0.1, 0.7)], 0.5);
         let b = lit(&[(200.2, 0.1, 0.7)], 0.5);
         let c = lit(&[(250.0, 0.1, 0.7)], 0.5);
         let d = lit(&[(200.0, 0.1, 0.7), (300.0, 0.1, 0.7)], 0.5);
-        let e = lit(&[(200.0, 0.1, 0.7), (300.0, 0.1, 0.7), (20.0, 0.1, 0.7)], 0.5);
-        let f = lit(&[(200.0, 0.1, 0.7), (300.0, 0.1, 0.7), (60.0, 0.1, 0.7)], 0.5);
-        assert!(extraction_differs(Some(&a), &lit(&[(200.0, 0.1, 0.7)], 0.2)), "a darker wallpaper is a new theme");
-        assert!(!extraction_differs(Some(&a), &lit(&[(200.0, 0.1, 0.7)], 0.501)), "a negligible tone shift is the same theme");
+        let e = lit(
+            &[(200.0, 0.1, 0.7), (300.0, 0.1, 0.7), (20.0, 0.1, 0.7)],
+            0.5,
+        );
+        let f = lit(
+            &[(200.0, 0.1, 0.7), (300.0, 0.1, 0.7), (60.0, 0.1, 0.7)],
+            0.5,
+        );
+        assert!(
+            extraction_differs(Some(&a), &lit(&[(200.0, 0.1, 0.7)], 0.2)),
+            "a darker wallpaper is a new theme"
+        );
+        assert!(
+            !extraction_differs(Some(&a), &lit(&[(200.0, 0.1, 0.7)], 0.501)),
+            "a negligible tone shift is the same theme"
+        );
         assert!(!extraction_differs(Some(&a), &b));
-        assert!(extraction_differs(Some(&a), &c) && extraction_differs(Some(&a), &d) && extraction_differs(Some(&d), &e) && extraction_differs(Some(&e), &f));
+        assert!(
+            extraction_differs(Some(&a), &c)
+                && extraction_differs(Some(&a), &d)
+                && extraction_differs(Some(&d), &e)
+                && extraction_differs(Some(&e), &f)
+        );
         assert!(extraction_differs(None, &a));
 
         let service = ThemeService::new(None);
@@ -270,14 +402,20 @@ mod tests {
         let defaults = Config::with_home("/home/t");
         assert!(std::path::Path::new(&default_wallpaper_path()).exists());
         service.sync(&defaults, "");
-        assert_eq!(emitted.get(), 1, "the first sync applies the default palette at once");
+        assert_eq!(
+            emitted.get(),
+            1,
+            "the first sync applies the default palette at once"
+        );
         service.sync(&defaults, "");
         assert_eq!(emitted.get(), 1, "an unchanged source does nothing");
     }
 
     #[test]
     fn theme_decode_panic_stays_off_the_loop() {
-        let got = futures_lite::future::block_on(resolve_with("/x/hostile.png", |_| panic!("decoder bug")));
+        let got = futures_lite::future::block_on(resolve_with("/x/hostile.png", |_| {
+            panic!("decoder bug")
+        }));
         assert!(got.is_none(), "a panicking decoder reads as no theme");
     }
 

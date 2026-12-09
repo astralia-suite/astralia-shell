@@ -26,8 +26,14 @@ pub struct ToplevelList {
 impl ToplevelList {
     /// Binds the manager when the compositor offers it; without it the list stays empty.
     pub fn bind(globals: &GlobalList, qh: &QueueHandle<State>) -> ToplevelList {
-        let manager = globals.bind(qh, 1..=3, ()).map_err(|e| ::log::info!("toplevel: no foreign toplevel manager: {e}")).ok();
-        ToplevelList { manager, handles: Vec::new() }
+        let manager = globals
+            .bind(qh, 1..=3, ())
+            .map_err(|e| ::log::info!("toplevel: no foreign toplevel manager: {e}"))
+            .ok();
+        ToplevelList {
+            manager,
+            handles: Vec::new(),
+        }
     }
 
     fn entry(&mut self, handle: &ZwlrForeignToplevelHandleV1) -> Option<&mut ToplevelHandle> {
@@ -36,17 +42,43 @@ impl ToplevelList {
 }
 
 /// The toplevel handle of every client the compositor lists, keyed by its address.
-pub fn toplevel_handles_for(list: &ToplevelList, clients: &[CompositorClient]) -> HashMap<String, ZwlrForeignToplevelHandleV1> {
-    let identities: Vec<ToplevelIdentity> = list.handles.iter().map(|h| ToplevelIdentity { app_id: h.app_id.clone(), title: h.title.clone() }).collect();
-    pair_toplevels(clients, &identities).into_iter().map(|(address, index)| (address, list.handles[index].handle.clone())).collect()
+pub fn toplevel_handles_for(
+    list: &ToplevelList,
+    clients: &[CompositorClient],
+) -> HashMap<String, ZwlrForeignToplevelHandleV1> {
+    let identities: Vec<ToplevelIdentity> = list
+        .handles
+        .iter()
+        .map(|h| ToplevelIdentity {
+            app_id: h.app_id.clone(),
+            title: h.title.clone(),
+        })
+        .collect();
+    pair_toplevels(clients, &identities)
+        .into_iter()
+        .map(|(address, index)| (address, list.handles[index].handle.clone()))
+        .collect()
 }
 
 impl Dispatch<ZwlrForeignToplevelManagerV1, ()> for State {
-    fn event(state: &mut Self, manager: &ZwlrForeignToplevelManagerV1, event: zwlr_foreign_toplevel_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        manager: &ZwlrForeignToplevelManagerV1,
+        event: zwlr_foreign_toplevel_manager_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use zwlr_foreign_toplevel_manager_v1::Event;
         match event {
-            Event::Toplevel { toplevel } => state.toplevels.handles.push(ToplevelHandle { handle: toplevel, app_id: String::new(), title: String::new() }),
-            Event::Finished if state.toplevels.manager.as_ref() == Some(manager) => state.toplevels.manager = None,
+            Event::Toplevel { toplevel } => state.toplevels.handles.push(ToplevelHandle {
+                handle: toplevel,
+                app_id: String::new(),
+                title: String::new(),
+            }),
+            Event::Finished if state.toplevels.manager.as_ref() == Some(manager) => {
+                state.toplevels.manager = None
+            }
             _ => {}
         }
     }
@@ -57,7 +89,14 @@ impl Dispatch<ZwlrForeignToplevelManagerV1, ()> for State {
 }
 
 impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for State {
-    fn event(state: &mut Self, handle: &ZwlrForeignToplevelHandleV1, event: zwlr_foreign_toplevel_handle_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        handle: &ZwlrForeignToplevelHandleV1,
+        event: zwlr_foreign_toplevel_handle_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use zwlr_foreign_toplevel_handle_v1::Event;
         let list = &mut state.toplevels;
         match event {

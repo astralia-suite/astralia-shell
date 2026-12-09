@@ -20,7 +20,8 @@ pub fn dispatch<D: Host + AsMut<App>>(data: &mut D, command: &str) -> String {
     let bound = data.shell().map(Shell::bound_verbs).unwrap_or_default();
     match command {
         "help" => {
-            let mut entries: Vec<(&str, &str)> = BUILTINS.iter().map(|b| (b.verb, b.description)).collect();
+            let mut entries: Vec<(&str, &str)> =
+                BUILTINS.iter().map(|b| (b.verb, b.description)).collect();
             entries.extend(bound.iter().map(|v| (v.name(), v.description())));
             shell::help(&entries)
         }
@@ -28,12 +29,10 @@ pub fn dispatch<D: Host + AsMut<App>>(data: &mut D, command: &str) -> String {
             data.as_mut().signal.stop();
             String::new()
         }
-        "status" => {
-            match data.shell() {
-                Some(s) => s.status(data),
-                None => shell::status(&[]),
-            }
-        }
+        "status" => match data.shell() {
+            Some(s) => s.status(data),
+            None => shell::status(&[]),
+        },
         _ => match bound.into_iter().find(|v| v.name() == command) {
             Some(verb) => {
                 Shell::run(data, verb);
@@ -57,9 +56,13 @@ impl Server {
     pub fn bind(path: &Path) -> io::Result<Server> {
         // Only reached with the instance lock held, so this file is stale.
         let _ = fs::remove_file(path);
-        let listener = UnixListener::bind(path).map_err(|e| io::Error::new(e.kind(), format!("bind {}: {e}", path.display())))?;
+        let listener = UnixListener::bind(path)
+            .map_err(|e| io::Error::new(e.kind(), format!("bind {}: {e}", path.display())))?;
         listener.set_nonblocking(true)?;
-        Ok(Server { listener, path: path.to_owned() })
+        Ok(Server {
+            listener,
+            path: path.to_owned(),
+        })
     }
 
     fn accept_all<D: Host + AsMut<App>>(&self, data: &mut D) {
@@ -95,7 +98,10 @@ fn set_timeouts(stream: &UnixStream) -> io::Result<()> {
 
 // Blocking read per client; move to a per-client nonblocking source if a slow client ever stalls frames
 fn serve<D: Host + AsMut<App>>(mut stream: UnixStream, data: &mut D) {
-    if let Err(e) = stream.set_nonblocking(false).and_then(|_| set_timeouts(&stream)) {
+    if let Err(e) = stream
+        .set_nonblocking(false)
+        .and_then(|_| set_timeouts(&stream))
+    {
         ::log::error!("ipc: client setup: {e}");
         return;
     }
@@ -110,12 +116,18 @@ fn serve<D: Host + AsMut<App>>(mut stream: UnixStream, data: &mut D) {
     let _ = stream.write_all(dispatch(data, command).as_bytes());
 }
 
-pub fn insert<D: Host + AsMut<App> + 'static>(handle: &LoopHandle<'static, D>, server: Server) -> io::Result<()> {
+pub fn insert<D: Host + AsMut<App> + 'static>(
+    handle: &LoopHandle<'static, D>,
+    server: Server,
+) -> io::Result<()> {
     handle
-        .insert_source(Generic::new(server, Interest::READ, Mode::Level), |_, server, data: &mut D| {
-            server.accept_all(data);
-            Ok(PostAction::Continue)
-        })
+        .insert_source(
+            Generic::new(server, Interest::READ, Mode::Level),
+            |_, server, data: &mut D| {
+                server.accept_all(data);
+                Ok(PostAction::Continue)
+            },
+        )
         .map_err(|e| io::Error::other(e.error))?;
     Ok(())
 }
@@ -124,7 +136,9 @@ pub fn insert<D: Host + AsMut<App> + 'static>(handle: &LoopHandle<'static, D>, s
 fn os_message(e: &io::Error) -> String {
     match e.raw_os_error() {
         // SAFETY: strerror returns a valid C string; the client is single-threaded.
-        Some(code) => unsafe { CStr::from_ptr(libc::strerror(code)) }.to_string_lossy().into_owned(),
+        Some(code) => unsafe { CStr::from_ptr(libc::strerror(code)) }
+            .to_string_lossy()
+            .into_owned(),
         None => e.to_string(),
     }
 }
@@ -133,7 +147,11 @@ pub fn run_client(path: &Path, command: &str) -> ExitCode {
     let mut stream = match UnixStream::connect(path) {
         Ok(stream) => stream,
         Err(e) => {
-            eprintln!("astralia: no running instance ({}: {})", path.display(), os_message(&e));
+            eprintln!(
+                "astralia: no running instance ({}: {})",
+                path.display(),
+                os_message(&e)
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -157,14 +175,20 @@ mod tests {
 
     fn app() -> App {
         let event_loop: EventLoop<App> = EventLoop::try_new().unwrap();
-        App { signal: event_loop.get_signal(), services: None }
+        App {
+            signal: event_loop.get_signal(),
+            services: None,
+        }
     }
 
     #[test]
     fn dispatch_builtins() {
         let mut app = app();
         assert!(dispatch(&mut app, "help").contains("  status  show the backend"));
-        assert_eq!(dispatch(&mut app, "bogus"), "error: unknown command 'bogus'\n");
+        assert_eq!(
+            dispatch(&mut app, "bogus"),
+            "error: unknown command 'bogus'\n"
+        );
         assert!(dispatch(&mut app, "status").starts_with("backend: wayland\n"));
     }
 
@@ -189,13 +213,34 @@ mod tests {
     #[test]
     fn shell_verbs_over_ipc() {
         let mut shell = Shell::new();
-        shell.bind(crate::app::shell::ShellVerb::LauncherGlobal, |d: &mut WithShell| d.open = !d.open);
+        shell.bind(
+            crate::app::shell::ShellVerb::LauncherGlobal,
+            |d: &mut WithShell| d.open = !d.open,
+        );
         shell.track("launcher", |d: &WithShell| d.open);
-        let mut data = WithShell { app: app(), shell, open: false };
-        assert_eq!(dispatch(&mut data, "launcher global"), "", "a bound verb answers nothing");
+        let mut data = WithShell {
+            app: app(),
+            shell,
+            open: false,
+        };
+        assert_eq!(
+            dispatch(&mut data, "launcher global"),
+            "",
+            "a bound verb answers nothing"
+        );
         assert!(data.open, "and runs its binding");
-        assert!(dispatch(&mut data, "status").ends_with("open: launcher\n"), "status lists open modules");
-        assert!(dispatch(&mut data, "help").contains("launcher global  toggle the launcher, searching from /"));
-        assert_eq!(dispatch(&mut data, "logout"), "error: unknown command 'logout'\n", "an unbound verb is unknown");
+        assert!(
+            dispatch(&mut data, "status").ends_with("open: launcher\n"),
+            "status lists open modules"
+        );
+        assert!(
+            dispatch(&mut data, "help")
+                .contains("launcher global  toggle the launcher, searching from /")
+        );
+        assert_eq!(
+            dispatch(&mut data, "logout"),
+            "error: unknown command 'logout'\n",
+            "an unbound verb is unknown"
+        );
     }
 }

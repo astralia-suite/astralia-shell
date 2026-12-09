@@ -45,9 +45,13 @@ pub fn parse_ddc_detect(text: &str) -> Vec<DdcBus> {
             flush(&mut display, &mut current);
             display = true;
         } else if !bus.is_empty() {
-            current.bus = bus.rfind('-').map_or(String::new(), |at| bus[at + 1..].to_string());
+            current.bus = bus
+                .rfind('-')
+                .map_or(String::new(), |at| bus[at + 1..].to_string());
         } else if !conn.is_empty() {
-            current.output = conn.find('-').map_or(String::new(), |at| conn[at + 1..].to_string());
+            current.output = conn
+                .find('-')
+                .map_or(String::new(), |at| conn[at + 1..].to_string());
         }
     }
     flush(&mut display, &mut current);
@@ -64,7 +68,10 @@ pub fn parse_ddc_brightness(text: &str) -> Option<(i32, i32)> {
 }
 
 fn read_int(path: &Path) -> i32 {
-    std::fs::read_to_string(path).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0)
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| t.trim().parse().ok())
+        .unwrap_or(0)
 }
 
 fn percent_of(value: i32, max: i32) -> i32 {
@@ -76,7 +83,11 @@ fn percent_of(value: i32, max: i32) -> i32 {
 fn ddc_raw_for(percent: i32, value: i32, max: i32) -> i32 {
     let target = (f64::from(percent) * f64::from(max) / 100.0).round() as i32;
     let current = percent_of(value, max);
-    let raw = if target == value && percent != current { value + (percent - current).signum() } else { target };
+    let raw = if target == value && percent != current {
+        value + (percent - current).signum()
+    } else {
+        target
+    };
     raw.clamp(1, max.max(1))
 }
 
@@ -108,8 +119,14 @@ pub struct BrightnessService {
 
 impl BrightnessService {
     pub fn start() -> Rc<BrightnessService> {
-        let device = std::fs::read_dir(BACKLIGHT_DIR).ok().and_then(|mut d| d.next()).and_then(Result::ok).map(|e| e.path());
-        let max = device.as_ref().map_or(0, |d| read_int(&d.join("max_brightness")));
+        let device = std::fs::read_dir(BACKLIGHT_DIR)
+            .ok()
+            .and_then(|mut d| d.next())
+            .and_then(Result::ok)
+            .map(|e| e.path());
+        let max = device
+            .as_ref()
+            .map_or(0, |d| read_int(&d.join("max_brightness")));
         let service = Rc::new_cyclic(|this| BrightnessService {
             this: this.clone(),
             device,
@@ -121,7 +138,10 @@ impl BrightnessService {
             jobs: RefCell::default(),
             changed: Signal::default(),
         });
-        let detect = service.detect.borrow_mut().start(&["ddcutil", "detect", "--brief"], false);
+        let detect = service
+            .detect
+            .borrow_mut()
+            .start(&["ddcutil", "detect", "--brief"], false);
         let weak = Rc::downgrade(&service);
         runtime::spawn(async move {
             if let (Some(text), Some(service)) = (detect.await, weak.upgrade()) {
@@ -163,7 +183,9 @@ impl BrightnessService {
 
     pub fn percent(&self) -> i32 {
         match &self.device {
-            Some(device) if self.available() => percent_of(read_int(&device.join("brightness")), self.max),
+            Some(device) if self.available() => {
+                percent_of(read_int(&device.join("brightness")), self.max)
+            }
             _ => 0,
         }
     }
@@ -171,12 +193,19 @@ impl BrightnessService {
     pub fn set(&self, percent: i32) {
         if let (Some(device), true) = (&self.device, self.available()) {
             let name = device.file_name().unwrap_or_default().to_string_lossy();
-            spawn_detached(&format!("brightnessctl -q -d {name} set {}%", percent.clamp(MIN_PERCENT, 100)));
+            spawn_detached(&format!(
+                "brightnessctl -q -d {name} set {}%",
+                percent.clamp(MIN_PERCENT, 100)
+            ));
         }
     }
 
     fn with_display<T>(&self, output: &str, f: impl FnOnce(&mut Display) -> T) -> Option<T> {
-        self.displays.borrow_mut().iter_mut().find(|d| d.ddc.output == output && d.max > 0).map(f)
+        self.displays
+            .borrow_mut()
+            .iter_mut()
+            .find(|d| d.ddc.output == output && d.max > 0)
+            .map(f)
     }
 
     /// An external monitor over DDC, else the backlight.
@@ -185,7 +214,8 @@ impl BrightnessService {
     }
 
     pub fn percent_on(&self, output: &str) -> i32 {
-        self.with_display(output, |d| percent_of(d.value, d.max)).unwrap_or_else(|| self.percent())
+        self.with_display(output, |d| percent_of(d.value, d.max))
+            .unwrap_or_else(|| self.percent())
     }
 
     pub fn set_on(&self, output: &str, percent: i32) {
@@ -195,14 +225,22 @@ impl BrightnessService {
             d.value
         });
         match raw {
-            Some(raw) => self.queue(Job { output: output.into(), write: true, raw }),
+            Some(raw) => self.queue(Job {
+                output: output.into(),
+                write: true,
+                raw,
+            }),
             None => self.set(percent),
         }
     }
 
     pub fn refresh(&self, output: &str) {
         if self.with_display(output, |_| ()).is_some() {
-            self.queue(Job { output: output.into(), write: false, raw: 0 });
+            self.queue(Job {
+                output: output.into(),
+                write: false,
+                raw: 0,
+            });
         }
     }
 
@@ -221,11 +259,18 @@ impl BrightnessService {
             if self.worker.borrow().running() {
                 return;
             }
-            let Some(job) = self.jobs.borrow_mut().pop_front() else { return };
-            let Some(bus) = self.with_display(&job.output, |d| d.ddc.bus.clone()) else { continue };
+            let Some(job) = self.jobs.borrow_mut().pop_front() else {
+                return;
+            };
+            let Some(bus) = self.with_display(&job.output, |d| d.ddc.bus.clone()) else {
+                continue;
+            };
             let raw = job.raw.to_string();
-            let argv: Vec<&str> =
-                if job.write { vec!["ddcutil", "-b", &bus, "setvcp", "10", &raw] } else { vec!["ddcutil", "-b", &bus, "getvcp", "10", "--brief"] };
+            let argv: Vec<&str> = if job.write {
+                vec!["ddcutil", "-b", &bus, "setvcp", "10", &raw]
+            } else {
+                vec!["ddcutil", "-b", &bus, "getvcp", "10", "--brief"]
+            };
             let run = self.worker.borrow_mut().start(&argv, false);
             let weak = self.this.clone();
             runtime::spawn(async move {
@@ -263,14 +308,22 @@ impl BrightnessService {
         }
         let outputs: Vec<String> = {
             let mut displays = self.displays.borrow_mut();
-            displays.extend(found.into_iter().map(|ddc| Display { ddc, max: 0, value: 0 }));
+            displays.extend(found.into_iter().map(|ddc| Display {
+                ddc,
+                max: 0,
+                value: 0,
+            }));
             for display in displays.iter_mut() {
                 display.max = 100;
             }
             displays.iter().map(|d| d.ddc.output.clone()).collect()
         };
         for output in outputs {
-            self.queue(Job { output, write: false, raw: 0 });
+            self.queue(Job {
+                output,
+                write: false,
+                raw: 0,
+            });
         }
     }
 }
@@ -278,7 +331,9 @@ impl BrightnessService {
 async fn watch_loop(fd: Async<OwnedFd>, service: Weak<BrightnessService>) {
     while fd.readable().await.is_ok() {
         inotify::drain(&fd);
-        let Some(service) = service.upgrade() else { return };
+        let Some(service) = service.upgrade() else {
+            return;
+        };
         service.backlight_touched();
     }
 }
@@ -289,9 +344,21 @@ mod tests {
 
     #[test]
     fn ddc_steps_move_the_raw_value() {
-        assert_eq!(ddc_raw_for(49, 50, 100), 49, "one raw unit per percent at max 100");
-        assert_eq!(ddc_raw_for(99, 50, 50), 49, "a step down at max 50 still moves down");
-        assert_eq!(ddc_raw_for(98, 49, 50), 49, "98 % of 50 is the current value already");
+        assert_eq!(
+            ddc_raw_for(49, 50, 100),
+            49,
+            "one raw unit per percent at max 100"
+        );
+        assert_eq!(
+            ddc_raw_for(99, 50, 50),
+            49,
+            "a step down at max 50 still moves down"
+        );
+        assert_eq!(
+            ddc_raw_for(98, 49, 50),
+            49,
+            "98 % of 50 is the current value already"
+        );
         assert_eq!(ddc_raw_for(99, 49, 50), 50, "a step up moves up");
         assert_eq!(ddc_raw_for(100, 50, 50), 50, "no change at the top");
         assert_eq!(ddc_raw_for(1, 1, 50), 1, "never below 1");
@@ -304,21 +371,50 @@ mod tests {
             "Display 1\n   I2C bus:  /dev/i2c-5\n   DRM connector:           card1-DP-1\n   Monitor:  DEL:DELL U2720Q:ABC\n\nDisplay 2\n   I2C bus:  /dev/i2c-7\n   DRM connector:           card1-HDMI-A-1\n\nInvalid display\n   I2C bus:  /dev/i2c-9\n   DRM connector:           card1-DP-3\n",
         );
         assert_eq!(found.len(), 2, "only listed displays are DDC buses");
-        assert!(found[0].output == "DP-1" && found[0].bus == "5", "the connector drops the card prefix");
-        assert!(found[1].output == "HDMI-A-1" && found[1].bus == "7", "connector names keep their dashes");
-        assert!(parse_ddc_detect("").is_empty(), "no ddcutil output means no displays");
+        assert!(
+            found[0].output == "DP-1" && found[0].bus == "5",
+            "the connector drops the card prefix"
+        );
+        assert!(
+            found[1].output == "HDMI-A-1" && found[1].bus == "7",
+            "connector names keep their dashes"
+        );
+        assert!(
+            parse_ddc_detect("").is_empty(),
+            "no ddcutil output means no displays"
+        );
 
         let real = parse_ddc_detect(
             "Display 1\n   I2C bus:          /dev/i2c-7\n   DRM connector:    card1-DP-2\n   drm_connector_id: 837\n   Monitor:          SAM:LC34G55T:HNTXA00054\n\nDisplay 2\n   I2C bus:          /dev/i2c-8\n   DRM connector:    card1-DP-3\n   drm_connector_id: 841\n   Monitor:          SAM:Odyssey G91F:HNTY700002\n",
         );
         assert!(
-            real.len() == 2 && real[0].output == "DP-2" && real[0].bus == "7" && real[1].output == "DP-3" && real[1].bus == "8",
+            real.len() == 2
+                && real[0].output == "DP-2"
+                && real[0].bus == "7"
+                && real[1].output == "DP-3"
+                && real[1].bus == "8",
             "ddcutil's real two-monitor output parses"
         );
 
-        assert_eq!(parse_ddc_brightness("VCP 10 C 35 100\n"), Some((35, 100)), "brightness is current and max");
-        assert_eq!(parse_ddc_brightness("VCP 12 C 35 100"), None, "other VCP codes are ignored");
-        assert_eq!(parse_ddc_brightness("Display not found"), None, "an error is not a value");
-        assert_eq!(parse_ddc_brightness("VCP 10 C 0 0"), None, "a zero max is not usable");
+        assert_eq!(
+            parse_ddc_brightness("VCP 10 C 35 100\n"),
+            Some((35, 100)),
+            "brightness is current and max"
+        );
+        assert_eq!(
+            parse_ddc_brightness("VCP 12 C 35 100"),
+            None,
+            "other VCP codes are ignored"
+        );
+        assert_eq!(
+            parse_ddc_brightness("Display not found"),
+            None,
+            "an error is not a value"
+        );
+        assert_eq!(
+            parse_ddc_brightness("VCP 10 C 0 0"),
+            None,
+            "a zero max is not usable"
+        );
     }
 }

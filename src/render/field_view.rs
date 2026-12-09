@@ -3,7 +3,9 @@
 
 use crate::render::canvas::{Canvas, GroupOptions, TextStyle};
 use crate::render::geometry::Rect;
-use crate::render::text_field::{TextFieldState, TextFieldTypeAnim, text_field_byte_offset, text_field_utf8_len};
+use crate::render::text_field::{
+    TextFieldState, TextFieldTypeAnim, text_field_byte_offset, text_field_utf8_len,
+};
 use crate::render::theme::palette;
 use crate::render::tokens::Color;
 
@@ -47,7 +49,9 @@ pub struct FieldCursor {
 }
 
 fn settled(anim: &TextFieldTypeAnim) -> bool {
-    anim.chars.iter().all(|c| c.scale.get() == 1.0 && c.slide_x.get() == 0.0)
+    anim.chars
+        .iter()
+        .all(|c| c.scale.get() == 1.0 && c.slide_x.get() == 0.0)
 }
 
 /// Draws the field and returns the caret rectangle. Without a cursor the caret sits at the end
@@ -64,11 +68,19 @@ pub fn draw_field_input(
     let cell = canvas.advance(style);
     let length = text_field_utf8_len(display);
     let column = cursor.map_or(length, |c| c.column.min(length));
-    let preedit_w = if field.preedit.is_empty() { 0.0 } else { canvas.measure(&field.preedit, style).w };
+    let preedit_w = if field.preedit.is_empty() {
+        0.0
+    } else {
+        canvas.measure(&field.preedit, style).w
+    };
     if let Some(c) = cursor.filter(|c| c.selection_to > c.selection_from) {
         let from = c.selection_from.min(length);
         let to = c.selection_to.min(length);
-        let shift = if preedit_w > 0.0 && from >= column { preedit_w } else { 0.0 };
+        let shift = if preedit_w > 0.0 && from >= column {
+            preedit_w
+        } else {
+            0.0
+        };
         let r = Rect {
             x: draw.x + from as f32 * cell + shift,
             y: draw.center_y - draw.caret_height / 2.0,
@@ -104,8 +116,19 @@ pub fn draw_field_input(
                 let size = canvas.measure(ch, style);
                 let shift = if index >= column { preedit_w } else { 0.0 };
                 let center = draw.x + index as f32 * cell + cell / 2.0 + slide + shift;
-                let r = Rect { x: center - size.w / 2.0, y: draw.center_y - size.h / 2.0, w: size.w, h: size.h };
-                canvas.begin_group(r, GroupOptions { scale, ..GroupOptions::default() });
+                let r = Rect {
+                    x: center - size.w / 2.0,
+                    y: draw.center_y - size.h / 2.0,
+                    w: size.w,
+                    h: size.h,
+                };
+                canvas.begin_group(
+                    r,
+                    GroupOptions {
+                        scale,
+                        ..GroupOptions::default()
+                    },
+                );
                 canvas.text(ch, style, 0.0, 0.0, draw.color);
                 canvas.end_group();
             }
@@ -116,12 +139,25 @@ pub fn draw_field_input(
         let size = canvas.measure(&field.preedit, style);
         let y = draw.center_y - size.h / 2.0;
         canvas.text(&field.preedit, style, caret_x, y, draw.color);
-        canvas.rect(Rect { x: caret_x, y: y + size.h, w: size.w, h: 1.0 }, draw.color);
+        canvas.rect(
+            Rect {
+                x: caret_x,
+                y: y + size.h,
+                w: size.w,
+                h: 1.0,
+            },
+            draw.color,
+        );
         if cursor.is_some() {
             caret_x += size.w;
         }
     }
-    let caret = Rect { x: caret_x, y: draw.center_y - draw.caret_height / 2.0, w: draw.caret_width, h: draw.caret_height };
+    let caret = Rect {
+        x: caret_x,
+        y: draw.center_y - draw.caret_height / 2.0,
+        w: draw.caret_width,
+        h: draw.caret_height,
+    };
     if field.cursor_idle_visible {
         canvas.rect(caret, draw.color);
     }
@@ -141,10 +177,37 @@ mod tests {
         let mut am = AnimationManager::default();
         let mut anim = TextFieldTypeAnim::default();
         text_field_type_anim_settle(&mut anim, &mut am, 1, "abc");
-        let draw = FieldDraw { x: 10.0, center_y: 50.0, caret_height: 20.0, ..FieldDraw::new(TextStyle::default()) };
-        let caret = draw_field_input(&mut c, "abc", &TextFieldState::default(), &anim, &draw, None);
-        assert_eq!(caret, Rect { x: 37.0, y: 40.0, w: 2.0, h: 20.0 });
-        assert_eq!((c.count(OpKind::Text), c.ops[0].text.as_str(), c.ops[0].rect.y), (1, "abc", 40.0));
+        let draw = FieldDraw {
+            x: 10.0,
+            center_y: 50.0,
+            caret_height: 20.0,
+            ..FieldDraw::new(TextStyle::default())
+        };
+        let caret = draw_field_input(
+            &mut c,
+            "abc",
+            &TextFieldState::default(),
+            &anim,
+            &draw,
+            None,
+        );
+        assert_eq!(
+            caret,
+            Rect {
+                x: 37.0,
+                y: 40.0,
+                w: 2.0,
+                h: 20.0
+            }
+        );
+        assert_eq!(
+            (
+                c.count(OpKind::Text),
+                c.ops[0].text.as_str(),
+                c.ops[0].rect.y
+            ),
+            (1, "abc", 40.0)
+        );
         assert_eq!(c.ops.last().unwrap().rect, caret);
     }
 
@@ -164,21 +227,72 @@ mod tests {
     #[test]
     fn field_selection_rect() {
         let mut c = RecordingCanvas::default();
-        let draw = FieldDraw { x: 10.0, center_y: 50.0, caret_height: 20.0, ..FieldDraw::new(TextStyle::default()) };
-        let cursor = FieldCursor { column: 1, selection_from: 0, selection_to: 2 };
-        draw_field_input(&mut c, "abc", &TextFieldState::default(), &TextFieldTypeAnim::default(), &draw, Some(&cursor));
-        assert_eq!((c.ops[0].kind, c.ops[0].rect), (OpKind::Rect, Rect { x: 10.0, y: 40.0, w: 18.0, h: 20.0 }));
+        let draw = FieldDraw {
+            x: 10.0,
+            center_y: 50.0,
+            caret_height: 20.0,
+            ..FieldDraw::new(TextStyle::default())
+        };
+        let cursor = FieldCursor {
+            column: 1,
+            selection_from: 0,
+            selection_to: 2,
+        };
+        draw_field_input(
+            &mut c,
+            "abc",
+            &TextFieldState::default(),
+            &TextFieldTypeAnim::default(),
+            &draw,
+            Some(&cursor),
+        );
+        assert_eq!(
+            (c.ops[0].kind, c.ops[0].rect),
+            (
+                OpKind::Rect,
+                Rect {
+                    x: 10.0,
+                    y: 40.0,
+                    w: 18.0,
+                    h: 20.0
+                }
+            )
+        );
         assert_eq!(c.ops[0].color, draw.selection);
     }
 
     #[test]
     fn field_preedit_splits_text_at_the_caret() {
         let mut c = RecordingCanvas::default();
-        let field = TextFieldState { preedit: "k".into(), ..Default::default() };
-        let draw = FieldDraw { x: 10.0, center_y: 50.0, caret_height: 20.0, ..FieldDraw::new(TextStyle::default()) };
-        let cursor = FieldCursor { column: 1, selection_from: 0, selection_to: 0 };
-        let caret = draw_field_input(&mut c, "añ", &field, &TextFieldTypeAnim::default(), &draw, Some(&cursor));
-        let texts: Vec<(&str, f32)> = c.ops.iter().filter(|o| o.kind == OpKind::Text).map(|o| (o.text.as_str(), o.rect.x)).collect();
+        let field = TextFieldState {
+            preedit: "k".into(),
+            ..Default::default()
+        };
+        let draw = FieldDraw {
+            x: 10.0,
+            center_y: 50.0,
+            caret_height: 20.0,
+            ..FieldDraw::new(TextStyle::default())
+        };
+        let cursor = FieldCursor {
+            column: 1,
+            selection_from: 0,
+            selection_to: 0,
+        };
+        let caret = draw_field_input(
+            &mut c,
+            "añ",
+            &field,
+            &TextFieldTypeAnim::default(),
+            &draw,
+            Some(&cursor),
+        );
+        let texts: Vec<(&str, f32)> = c
+            .ops
+            .iter()
+            .filter(|o| o.kind == OpKind::Text)
+            .map(|o| (o.text.as_str(), o.rect.x))
+            .collect();
         assert_eq!(texts, [("a", 10.0), ("ñ", 28.0), ("k", 19.0)]); // the tail moves right by the preedit width
         assert_eq!(caret.x, 28.0);
     }

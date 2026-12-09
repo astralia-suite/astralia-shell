@@ -8,7 +8,11 @@ const QUAD: [f32; 8] = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0];
 
 macro_rules! shader {
     ($name:literal) => {
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/shaders/renderer/", $name))
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/shaders/renderer/",
+            $name
+        ))
     };
 }
 
@@ -25,26 +29,51 @@ pub struct Affine2D {
 
 impl Default for Affine2D {
     fn default() -> Self {
-        Affine2D { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0 }
+        Affine2D {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            tx: 0.0,
+            ty: 0.0,
+        }
     }
 }
 
 impl Affine2D {
     pub fn translation(x: f32, y: f32) -> Self {
-        Affine2D { tx: x, ty: y, ..Default::default() }
+        Affine2D {
+            tx: x,
+            ty: y,
+            ..Default::default()
+        }
     }
 
     pub fn scaling(s: f32) -> Self {
-        Affine2D { a: s, d: s, ..Default::default() }
+        Affine2D {
+            a: s,
+            d: s,
+            ..Default::default()
+        }
     }
 
     pub fn rotation_deg(deg: f32) -> Self {
         let (sn, cs) = deg.to_radians().sin_cos();
-        Affine2D { a: cs, b: -sn, c: sn, d: cs, tx: 0.0, ty: 0.0 }
+        Affine2D {
+            a: cs,
+            b: -sn,
+            c: sn,
+            d: cs,
+            tx: 0.0,
+            ty: 0.0,
+        }
     }
 
     pub fn apply(&self, x: f32, y: f32) -> (f32, f32) {
-        (self.a * x + self.b * y + self.tx, self.c * x + self.d * y + self.ty)
+        (
+            self.a * x + self.b * y + self.tx,
+            self.c * x + self.d * y + self.ty,
+        )
     }
 
     /// The inverse, `None` when the transform flattens space (a zero scale).
@@ -54,13 +83,29 @@ impl Affine2D {
             return None;
         }
         let (a, b, c, d) = (self.d / det, -self.b / det, -self.c / det, self.a / det);
-        Some(Affine2D { a, b, c, d, tx: -(a * self.tx + b * self.ty), ty: -(c * self.tx + d * self.ty) })
+        Some(Affine2D {
+            a,
+            b,
+            c,
+            d,
+            tx: -(a * self.tx + b * self.ty),
+            ty: -(c * self.tx + d * self.ty),
+        })
     }
 
     /// The upright box around `[x0, y0, x1, y1]` once mapped; exact for quarter turns and scales.
     pub fn bounds(&self, r: [f32; 4]) -> [f32; 4] {
-        let corners = [self.apply(r[0], r[1]), self.apply(r[2], r[1]), self.apply(r[0], r[3]), self.apply(r[2], r[3])];
-        corners.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, &(x, y)| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)])
+        let corners = [
+            self.apply(r[0], r[1]),
+            self.apply(r[2], r[1]),
+            self.apply(r[0], r[3]),
+            self.apply(r[2], r[3]),
+        ];
+        corners
+            .iter()
+            .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, &(x, y)| {
+                [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)]
+            })
     }
 
     /// `self` applied after `l`.
@@ -109,7 +154,12 @@ fn compile(gl: &glow::Context, fs_src: &str, label: &str) -> Result<glow::Progra
 }
 
 /// Compiles and links a program; attribute 0 is `a_pos` (or `aPos`), attribute 1 `a_uv`.
-pub fn compile_with(gl: &glow::Context, vs_src: &str, fs_src: &str, label: &str) -> Result<glow::Program, String> {
+pub fn compile_with(
+    gl: &glow::Context,
+    vs_src: &str,
+    fs_src: &str,
+    label: &str,
+) -> Result<glow::Program, String> {
     // SAFETY: called with the context current.
     unsafe {
         let stage = |kind: u32, src: &str| -> Result<glow::Shader, String> {
@@ -142,7 +192,10 @@ pub fn compile_with(gl: &glow::Context, vs_src: &str, fs_src: &str, label: &str)
         gl.delete_shader(vs);
         gl.delete_shader(fs);
         if !gl.get_program_link_status(program) {
-            ::log::error!("gl: program link failed ({label}): {}", gl.get_program_info_log(program));
+            ::log::error!(
+                "gl: program link failed ({label}): {}",
+                gl.get_program_info_log(program)
+            );
             gl.delete_program(program);
             return Err(format!("gl: program link failed ({label})"));
         }
@@ -161,8 +214,18 @@ impl Renderer {
         let rrect = compile(&gl, shader!("rrect.frag"), "rrect")?;
         let rounded_tex = compile(&gl, shader!("rounded_tex.frag"), "rounded_tex")?;
         let fillet = compile(&gl, shader!("fillet.frag"), "fillet")?;
-        let polygon = compile_with(&gl, shader!("polygon.vert"), shader!("rect.frag"), "polygon")?;
-        let polygon_tex = compile_with(&gl, shader!("polygon_tex.vert"), shader!("tex.frag"), "polygon_tex")?;
+        let polygon = compile_with(
+            &gl,
+            shader!("polygon.vert"),
+            shader!("rect.frag"),
+            "polygon",
+        )?;
+        let polygon_tex = compile_with(
+            &gl,
+            shader!("polygon_tex.vert"),
+            shader!("tex.frag"),
+            "polygon_tex",
+        )?;
         // SAFETY: the context is current.
         let (quad_vbo, polygon_vbo) = unsafe {
             let vbo = gl.create_buffer()?;
@@ -203,7 +266,8 @@ impl Renderer {
         self.clip_stack.clear();
         // SAFETY: the context is current.
         unsafe {
-            self.gl.viewport(0, 0, logical_w * self.scale, logical_h * self.scale);
+            self.gl
+                .viewport(0, 0, logical_w * self.scale, logical_h * self.scale);
             self.gl.disable(glow::SCISSOR_TEST);
             self.gl.enable(glow::BLEND);
         }
@@ -227,7 +291,12 @@ impl Renderer {
             if on {
                 self.gl.blend_func(glow::ZERO, glow::ONE_MINUS_SRC_ALPHA);
             } else {
-                self.gl.blend_func_separate(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA, glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+                self.gl.blend_func_separate(
+                    glow::SRC_ALPHA,
+                    glow::ONE_MINUS_SRC_ALPHA,
+                    glow::ONE,
+                    glow::ONE_MINUS_SRC_ALPHA,
+                );
             }
         }
     }
@@ -249,7 +318,12 @@ impl Renderer {
         let model = self.model_stack.last().copied().unwrap_or_default();
         let mut r = model.bounds([x, y, x + w, y + h]);
         if let Some(p) = self.clip_stack.last() {
-            r = [r[0].max(p[0]), r[1].max(p[1]), r[2].min(p[2]), r[3].min(p[3])];
+            r = [
+                r[0].max(p[0]),
+                r[1].max(p[1]),
+                r[2].min(p[2]),
+                r[3].min(p[3]),
+            ];
         }
         self.clip_stack.push(r);
         self.apply_clip(r);
@@ -296,27 +370,59 @@ impl Renderer {
         // SAFETY: the context is current.
         unsafe {
             gl.use_program(Some(program));
-            gl.uniform_2_f32(gl.get_uniform_location(program, "u_viewport").as_ref(), self.viewport[0], self.viewport[1]);
-            gl.uniform_4_f32(gl.get_uniform_location(program, "u_rect").as_ref(), x, y, w, h);
+            gl.uniform_2_f32(
+                gl.get_uniform_location(program, "u_viewport").as_ref(),
+                self.viewport[0],
+                self.viewport[1],
+            );
+            gl.uniform_4_f32(
+                gl.get_uniform_location(program, "u_rect").as_ref(),
+                x,
+                y,
+                w,
+                h,
+            );
             let m = self.model_stack.last().copied().unwrap_or_default();
-            gl.uniform_4_f32(gl.get_uniform_location(program, "u_model_ab").as_ref(), m.a, m.b, m.c, m.d);
-            gl.uniform_2_f32(gl.get_uniform_location(program, "u_model_t").as_ref(), m.tx, m.ty);
+            gl.uniform_4_f32(
+                gl.get_uniform_location(program, "u_model_ab").as_ref(),
+                m.a,
+                m.b,
+                m.c,
+                m.d,
+            );
+            gl.uniform_2_f32(
+                gl.get_uniform_location(program, "u_model_t").as_ref(),
+                m.tx,
+                m.ty,
+            );
         }
     }
 
     fn set_vec4(&self, program: glow::Program, name: &str, v: [f32; 4]) {
         // SAFETY: the context is current.
-        unsafe { self.gl.uniform_4_f32_slice(self.gl.get_uniform_location(program, name).as_ref(), &v) };
+        unsafe {
+            self.gl
+                .uniform_4_f32_slice(self.gl.get_uniform_location(program, name).as_ref(), &v)
+        };
     }
 
     fn set_f32(&self, program: glow::Program, name: &str, v: f32) {
         // SAFETY: the context is current.
-        unsafe { self.gl.uniform_1_f32(self.gl.get_uniform_location(program, name).as_ref(), v) };
+        unsafe {
+            self.gl
+                .uniform_1_f32(self.gl.get_uniform_location(program, name).as_ref(), v)
+        };
     }
 
     fn set_size(&self, program: glow::Program, w: f32, h: f32) {
         // SAFETY: the context is current.
-        unsafe { self.gl.uniform_2_f32(self.gl.get_uniform_location(program, "u_size").as_ref(), w, h) };
+        unsafe {
+            self.gl.uniform_2_f32(
+                self.gl.get_uniform_location(program, "u_size").as_ref(),
+                w,
+                h,
+            )
+        };
     }
 
     fn bind_texture(&self, program: glow::Program, tex: &Texture) {
@@ -324,7 +430,8 @@ impl Renderer {
         unsafe {
             self.gl.active_texture(glow::TEXTURE0);
             self.gl.bind_texture(glow::TEXTURE_2D, Some(tex.id));
-            self.gl.uniform_1_i32(self.gl.get_uniform_location(program, "u_tex").as_ref(), 0);
+            self.gl
+                .uniform_1_i32(self.gl.get_uniform_location(program, "u_tex").as_ref(), 0);
         }
     }
 
@@ -348,9 +455,25 @@ impl Renderer {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn draw_rounded_rect(&self, x: f32, y: f32, w: f32, h: f32, radius: f32, border_width: f32, fill: [f32; 4], border: [f32; 4]) {
+    pub fn draw_rounded_rect(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        radius: f32,
+        border_width: f32,
+        fill: [f32; 4],
+        border: [f32; 4],
+    ) {
         let p = self.rrect;
-        self.bind(p, x - EDGE_PAD, y - EDGE_PAD, w + 2.0 * EDGE_PAD, h + 2.0 * EDGE_PAD);
+        self.bind(
+            p,
+            x - EDGE_PAD,
+            y - EDGE_PAD,
+            w + 2.0 * EDGE_PAD,
+            h + 2.0 * EDGE_PAD,
+        );
         self.set_size(p, w, h);
         self.set_f32(p, "u_pad", EDGE_PAD);
         self.set_f32(p, "u_radius", radius);
@@ -363,7 +486,13 @@ impl Renderer {
     /// A `size` square minus the circle of radius `size` centred on its bottom-left or bottom-right corner.
     pub fn draw_fillet(&self, x: f32, y: f32, size: f32, circle_on_right: bool, color: [f32; 4]) {
         let p = self.fillet;
-        self.bind(p, x - EDGE_PAD, y - EDGE_PAD, size + 2.0 * EDGE_PAD, size + 2.0 * EDGE_PAD);
+        self.bind(
+            p,
+            x - EDGE_PAD,
+            y - EDGE_PAD,
+            size + 2.0 * EDGE_PAD,
+            size + 2.0 * EDGE_PAD,
+        );
         self.set_f32(p, "u_size", size);
         self.set_f32(p, "u_pad", EDGE_PAD);
         self.set_f32(p, "u_circle_right", if circle_on_right { 1.0 } else { 0.0 });
@@ -377,7 +506,13 @@ impl Renderer {
     }
 
     /// As `upload_rgba`, with mipmaps for images drawn smaller than their size.
-    pub fn upload_rgba_mipmapped(&self, w: i32, h: i32, scale: i32, rgba: &[u8]) -> Option<Texture> {
+    pub fn upload_rgba_mipmapped(
+        &self,
+        w: i32,
+        h: i32,
+        scale: i32,
+        rgba: &[u8],
+    ) -> Option<Texture> {
         self.upload(w, h, scale, rgba, true)
     }
 
@@ -390,23 +525,61 @@ impl Renderer {
         unsafe {
             let id = gl.create_texture().ok()?;
             gl.bind_texture(glow::TEXTURE_2D, Some(id));
-            let min = if mipmapped { glow::LINEAR_MIPMAP_LINEAR } else { glow::LINEAR };
+            let min = if mipmapped {
+                glow::LINEAR_MIPMAP_LINEAR
+            } else {
+                glow::LINEAR
+            };
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, min as i32);
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
-            gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA as i32, w, h, 0, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(rgba)));
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MAG_FILTER,
+                glow::LINEAR as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_WRAP_S,
+                glow::CLAMP_TO_EDGE as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_WRAP_T,
+                glow::CLAMP_TO_EDGE as i32,
+            );
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA as i32,
+                w,
+                h,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(rgba)),
+            );
             if mipmapped {
                 gl.generate_mipmap(glow::TEXTURE_2D);
             }
-            Some(Texture { id, width: w, height: h, scale: scale.max(1) })
+            Some(Texture {
+                id,
+                width: w,
+                height: h,
+                scale: scale.max(1),
+            })
         }
     }
 
     #[cfg_attr(not(test), expect(dead_code))]
     pub fn draw_texture(&self, x: f32, y: f32, tex: &Texture, tint: [f32; 4]) {
         let scale = tex.scale.max(1) as f32;
-        self.draw_texture_rect(x, y, tex.width as f32 / scale, tex.height as f32 / scale, tex, tint);
+        self.draw_texture_rect(
+            x,
+            y,
+            tex.width as f32 / scale,
+            tex.height as f32 / scale,
+            tex,
+            tint,
+        );
     }
 
     pub fn draw_texture_rect(&self, x: f32, y: f32, w: f32, h: f32, tex: &Texture, tint: [f32; 4]) {
@@ -418,10 +591,25 @@ impl Renderer {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn draw_texture_rect_rounded(&self, x: f32, y: f32, w: f32, h: f32, radius: f32, tex: &Texture, tint: [f32; 4]) {
+    pub fn draw_texture_rect_rounded(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        radius: f32,
+        tex: &Texture,
+        tint: [f32; 4],
+    ) {
         let (x, y) = (x.round(), y.round());
         let p = self.rounded_tex;
-        self.bind(p, x - EDGE_PAD, y - EDGE_PAD, w + 2.0 * EDGE_PAD, h + 2.0 * EDGE_PAD);
+        self.bind(
+            p,
+            x - EDGE_PAD,
+            y - EDGE_PAD,
+            w + 2.0 * EDGE_PAD,
+            h + 2.0 * EDGE_PAD,
+        );
         self.set_f32(p, "u_pad", EDGE_PAD);
         self.bind_texture(p, tex);
         self.set_vec4(p, "u_color", self.faded(tint));
@@ -436,7 +624,15 @@ impl Renderer {
     }
 
     /// Draws the quad `(x, y, w, h)` with `program` after `set` has set its own uniforms and textures.
-    pub fn draw_custom(&self, program: glow::Program, x: f32, y: f32, w: f32, h: f32, set: impl FnOnce(&glow::Context, glow::Program)) {
+    pub fn draw_custom(
+        &self,
+        program: glow::Program,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        set: impl FnOnce(&glow::Context, glow::Program),
+    ) {
         self.bind(program, x, y, w, h);
         set(&self.gl, program);
         self.draw_quad();
@@ -450,8 +646,16 @@ impl Renderer {
         // SAFETY: the context is current; `tex` was just created.
         unsafe {
             self.gl.bind_texture(glow::TEXTURE_2D, Some(tex.id));
-            self.gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32);
-            self.gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::NEAREST as i32);
+            self.gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MIN_FILTER,
+                glow::NEAREST as i32,
+            );
+            self.gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MAG_FILTER,
+                glow::NEAREST as i32,
+            );
             self.gl.bind_texture(glow::TEXTURE_2D, None);
         }
         Some(tex)
@@ -470,7 +674,17 @@ impl Renderer {
         // SAFETY: the context is current; `rgba` holds `tex.width * tex.height` pixels.
         unsafe {
             self.gl.bind_texture(glow::TEXTURE_2D, Some(tex.id));
-            self.gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, tex.width, tex.height, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(rgba)));
+            self.gl.tex_sub_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                0,
+                0,
+                tex.width,
+                tex.height,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(rgba)),
+            );
             self.gl.bind_texture(glow::TEXTURE_2D, None);
         }
     }
@@ -513,7 +727,14 @@ impl Renderer {
             gl.enable_vertex_attrib_array(0);
             gl.vertex_attrib_pointer_f32(0, 2, glow::FLOAT, false, stride, 0);
             gl.enable_vertex_attrib_array(1);
-            gl.vertex_attrib_pointer_f32(1, 2, glow::FLOAT, false, stride, 2 * std::mem::size_of::<f32>() as i32);
+            gl.vertex_attrib_pointer_f32(
+                1,
+                2,
+                glow::FLOAT,
+                false,
+                stride,
+                2 * std::mem::size_of::<f32>() as i32,
+            );
             gl.draw_arrays(glow::TRIANGLE_FAN, 0, count);
             gl.disable_vertex_attrib_array(0);
             gl.disable_vertex_attrib_array(1);
@@ -536,11 +757,32 @@ impl Renderer {
                     return;
                 };
                 gl.bind_texture(glow::TEXTURE_2D, Some(id));
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
-                *tex = Some(Texture { id, width: 0, height: 0, scale: 1 });
+                gl.tex_parameter_i32(
+                    glow::TEXTURE_2D,
+                    glow::TEXTURE_MIN_FILTER,
+                    glow::LINEAR as i32,
+                );
+                gl.tex_parameter_i32(
+                    glow::TEXTURE_2D,
+                    glow::TEXTURE_MAG_FILTER,
+                    glow::LINEAR as i32,
+                );
+                gl.tex_parameter_i32(
+                    glow::TEXTURE_2D,
+                    glow::TEXTURE_WRAP_S,
+                    glow::CLAMP_TO_EDGE as i32,
+                );
+                gl.tex_parameter_i32(
+                    glow::TEXTURE_2D,
+                    glow::TEXTURE_WRAP_T,
+                    glow::CLAMP_TO_EDGE as i32,
+                );
+                *tex = Some(Texture {
+                    id,
+                    width: 0,
+                    height: 0,
+                    scale: 1,
+                });
             }
             let Some(t) = tex.as_mut() else { return };
             gl.bind_texture(glow::TEXTURE_2D, Some(t.id));
@@ -575,11 +817,30 @@ pub fn offscreen(w: i32, h: i32) -> Option<(super::egl::Egl, Renderer)> {
     unsafe {
         let target = gl.create_texture().unwrap();
         gl.bind_texture(glow::TEXTURE_2D, Some(target));
-        gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA as i32, w, h, 0, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(None));
+        gl.tex_image_2d(
+            glow::TEXTURE_2D,
+            0,
+            glow::RGBA as i32,
+            w,
+            h,
+            0,
+            glow::RGBA,
+            glow::UNSIGNED_BYTE,
+            glow::PixelUnpackData::Slice(None),
+        );
         let fbo = gl.create_framebuffer().unwrap();
         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
-        gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(target), 0);
-        assert_eq!(gl.check_framebuffer_status(glow::FRAMEBUFFER), glow::FRAMEBUFFER_COMPLETE);
+        gl.framebuffer_texture_2d(
+            glow::FRAMEBUFFER,
+            glow::COLOR_ATTACHMENT0,
+            glow::TEXTURE_2D,
+            Some(target),
+            0,
+        );
+        assert_eq!(
+            gl.check_framebuffer_status(glow::FRAMEBUFFER),
+            glow::FRAMEBUFFER_COMPLETE
+        );
     }
     Some((egl, r))
 }
@@ -589,7 +850,17 @@ pub fn offscreen(w: i32, h: i32) -> Option<(super::egl::Egl, Renderer)> {
 pub fn read_pixel(r: &Renderer, h: i32, x: i32, y: i32) -> [u8; 4] {
     let mut px = [0u8; 4];
     // SAFETY: the context is current; `px` holds one RGBA pixel.
-    unsafe { r.gl().read_pixels(x, h - 1 - y, 1, 1, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut px))) };
+    unsafe {
+        r.gl().read_pixels(
+            x,
+            h - 1 - y,
+            1,
+            1,
+            glow::RGBA,
+            glow::UNSIGNED_BYTE,
+            glow::PixelPackData::Slice(Some(&mut px)),
+        )
+    };
     px
 }
 
@@ -601,25 +872,45 @@ mod tests {
     const H: i32 = 32;
 
     fn assert_near(got: [u8; 4], want: [u8; 4]) {
-        assert!(got.iter().zip(want).all(|(&g, w)| g.abs_diff(w) <= 2), "got {got:?}, want {want:?}");
+        assert!(
+            got.iter().zip(want).all(|(&g, w)| g.abs_diff(w) <= 2),
+            "got {got:?}, want {want:?}"
+        );
     }
 
     #[test]
     fn affine_invert_and_bounds() {
-        let m = Affine2D::translation(10.0, 20.0).compose(&Affine2D::scaling(2.0)).compose(&Affine2D::rotation_deg(90.0));
+        let m = Affine2D::translation(10.0, 20.0)
+            .compose(&Affine2D::scaling(2.0))
+            .compose(&Affine2D::rotation_deg(90.0));
         let (x, y) = m.apply(3.0, 4.0);
         let back = m.invert().unwrap().apply(x, y);
-        assert!((back.0 - 3.0).abs() < 1e-4 && (back.1 - 4.0).abs() < 1e-4, "invert undoes apply: {back:?}");
-        assert!(Affine2D::scaling(0.0).invert().is_none(), "a flat transform has no inverse");
+        assert!(
+            (back.0 - 3.0).abs() < 1e-4 && (back.1 - 4.0).abs() < 1e-4,
+            "invert undoes apply: {back:?}"
+        );
+        assert!(
+            Affine2D::scaling(0.0).invert().is_none(),
+            "a flat transform has no inverse"
+        );
         let b = Affine2D::rotation_deg(90.0).bounds([0.0, 0.0, 4.0, 2.0]);
         let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
-        assert!(near(b[0], -2.0) && near(b[1], 0.0) && near(b[2], 0.0) && near(b[3], 4.0), "a quarter turn swaps the sides: {b:?}");
-        assert_eq!(Affine2D::default().bounds([1.0, 2.0, 3.0, 4.0]), [1.0, 2.0, 3.0, 4.0], "identity keeps the box");
+        assert!(
+            near(b[0], -2.0) && near(b[1], 0.0) && near(b[2], 0.0) && near(b[3], 4.0),
+            "a quarter turn swaps the sides: {b:?}"
+        );
+        assert_eq!(
+            Affine2D::default().bounds([1.0, 2.0, 3.0, 4.0]),
+            [1.0, 2.0, 3.0, 4.0],
+            "identity keeps the box"
+        );
     }
 
     #[test]
     fn clip_follows_the_model() {
-        let Some((_egl, mut r)) = offscreen(W, H) else { return };
+        let Some((_egl, mut r)) = offscreen(W, H) else {
+            return;
+        };
         r.begin_frame(W, H, 1);
         r.clear();
         // A 2× group: the 8×8 clip at (2, 2) covers (4, 4)-(20, 20) on the target, like the fill in it.
@@ -631,19 +922,34 @@ mod tests {
         let pixel = |r: &Renderer, x: i32, y: i32| read_pixel(r, H, x, y);
         assert_near(pixel(&r, 18, 18), [255, 0, 0, 255]);
         assert_eq!(pixel(&r, 2, 2)[3], 0, "outside the scaled clip");
-        assert_eq!(pixel(&r, 24, 10)[3], 0, "the clip scaled with the content, not left at its unscaled size");
+        assert_eq!(
+            pixel(&r, 24, 10)[3],
+            0,
+            "the clip scaled with the content, not left at its unscaled size"
+        );
     }
 
     #[test]
     fn renderer_draws_shapes() {
-        let Some((_egl, mut r)) = offscreen(W, H) else { return };
+        let Some((_egl, mut r)) = offscreen(W, H) else {
+            return;
+        };
         r.begin_frame(W, H, 1);
         r.clear();
         let pixel = |r: &Renderer, x: i32, y: i32| read_pixel(r, H, x, y);
 
         r.draw_rect(0.0, 0.0, 16.0, 16.0, [1.0, 0.0, 0.0, 0.5]);
         assert_near(pixel(&r, 8, 8), [128, 0, 0, 128]);
-        r.draw_rounded_rect(24.0, 0.0, 32.0, 32.0, 12.0, 0.0, [0.0, 1.0, 0.0, 1.0], [0.0; 4]);
+        r.draw_rounded_rect(
+            24.0,
+            0.0,
+            32.0,
+            32.0,
+            12.0,
+            0.0,
+            [0.0, 1.0, 0.0, 1.0],
+            [0.0; 4],
+        );
         assert_near(pixel(&r, 40, 16), [0, 255, 0, 255]);
         assert_eq!(pixel(&r, 24, 0)[3], 0);
         let tex = r.upload_rgba(2, 2, 1, &[255; 16]).unwrap();

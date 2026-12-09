@@ -65,7 +65,11 @@ impl PanelSet {
         let mut panel = Panel::new(content);
         let changed = self.on_changed.clone();
         panel.on_changed.set(Rc::new(move || changed.call()));
-        let (latest, state, changed) = (self.latest.clone(), self.on_state.clone(), self.on_changed.clone());
+        let (latest, state, changed) = (
+            self.latest.clone(),
+            self.on_state.clone(),
+            self.on_changed.clone(),
+        );
         panel.on_closed = Some(Box::new(move || {
             if latest.get() == Some(id) {
                 latest.set(None);
@@ -89,7 +93,9 @@ impl PanelSet {
     /// The panel opened last, while it is open and not closing.
     pub fn active_id(&self) -> Option<PanelId> {
         let id = self.latest.get()?;
-        self.find(id).filter(|p| p.is_open() && !p.closing()).map(|_| id)
+        self.find(id)
+            .filter(|p| p.is_open() && !p.closing())
+            .map(|_| id)
     }
 
     pub fn active(&mut self) -> Option<&mut Panel> {
@@ -106,12 +112,17 @@ impl PanelSet {
     }
 
     pub fn animating(&self) -> bool {
-        self.panels.iter().flatten().any(|p| p.is_open() && p.animating())
+        self.panels
+            .iter()
+            .flatten()
+            .any(|p| p.is_open() && p.animating())
     }
 
     /// Closes the open panel `id`, or opens it and closes the others.
     pub fn toggle(&mut self, id: PanelId, anchor: Option<PanelAnchor>) {
-        let Some(panel) = self.find_mut(id) else { return };
+        let Some(panel) = self.find_mut(id) else {
+            return;
+        };
         panel.set_anchor(anchor);
         if panel.is_open() && !panel.closing() {
             panel.close();
@@ -152,7 +163,9 @@ impl PanelSet {
         let active = self.active_id();
         let mut card = Rect::default();
         for (i, panel) in self.panels.iter_mut().enumerate() {
-            let Some(panel) = panel.as_mut().filter(|p| p.is_open()) else { continue };
+            let Some(panel) = panel.as_mut().filter(|p| p.is_open()) else {
+                continue;
+            };
             let r = panel.paint(canvas, surface_width, top);
             if active.is_some_and(|a| a as usize == i) {
                 card = r;

@@ -39,7 +39,11 @@ pub fn drain(fd: &Async<OwnedFd>) -> Vec<Vec<u8>> {
         let events = &buffer[..n as usize];
         let mut offset = 0;
         while offset + HEADER <= events.len() {
-            let len = u32::from_ne_bytes(events[offset + 12..offset + 16].try_into().unwrap_or_default()) as usize;
+            let len = u32::from_ne_bytes(
+                events[offset + 12..offset + 16]
+                    .try_into()
+                    .unwrap_or_default(),
+            ) as usize;
             let end = (offset + HEADER + len).min(events.len());
             let name = &events[offset + HEADER..end];
             names.push(name[..name.iter().position(|&b| b == 0).unwrap_or(name.len())].to_vec());

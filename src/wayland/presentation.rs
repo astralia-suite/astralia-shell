@@ -8,7 +8,9 @@ use wayland_client::globals::GlobalList;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, QueueHandle};
 use wayland_protocols::wp::presentation_time::client::wp_presentation::{self, WpPresentation};
-use wayland_protocols::wp::presentation_time::client::wp_presentation_feedback::{self, WpPresentationFeedback};
+use wayland_protocols::wp::presentation_time::client::wp_presentation_feedback::{
+    self, WpPresentationFeedback,
+};
 
 use super::State;
 use super::frame::{PresentClock, monotonic_to_instant};
@@ -43,25 +45,52 @@ pub fn debug() -> bool {
 }
 
 impl Dispatch<WpPresentation, ()> for State {
-    fn event(_: &mut State, _: &WpPresentation, event: wp_presentation::Event, _: &(), _: &Connection, _: &QueueHandle<State>) {
+    fn event(
+        _: &mut State,
+        _: &WpPresentation,
+        event: wp_presentation::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<State>,
+    ) {
         if let wp_presentation::Event::ClockId { clk_id } = event {
             let monotonic = i64::from(clk_id) == i64::from(libc::CLOCK_MONOTONIC);
             MONOTONIC.store(monotonic, Ordering::Relaxed);
             if !monotonic {
-                ::log::info!("presentation: clock {clk_id} is not CLOCK_MONOTONIC, animations follow the wall clock");
+                ::log::info!(
+                    "presentation: clock {clk_id} is not CLOCK_MONOTONIC, animations follow the wall clock"
+                );
             }
         }
     }
 }
 
 impl Dispatch<WpPresentationFeedback, SharedClock> for State {
-    fn event(_: &mut State, _: &WpPresentationFeedback, event: wp_presentation_feedback::Event, clock: &SharedClock, _: &Connection, _: &QueueHandle<State>) {
-        let wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, refresh, .. } = event else { return };
+    fn event(
+        _: &mut State,
+        _: &WpPresentationFeedback,
+        event: wp_presentation_feedback::Event,
+        clock: &SharedClock,
+        _: &Connection,
+        _: &QueueHandle<State>,
+    ) {
+        let wp_presentation_feedback::Event::Presented {
+            tv_sec_hi,
+            tv_sec_lo,
+            tv_nsec,
+            refresh,
+            ..
+        } = event
+        else {
+            return;
+        };
         if !MONOTONIC.load(Ordering::Relaxed) {
             return;
         }
         let seconds = (u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo);
-        let Some(at) = monotonic_to_instant(seconds, tv_nsec) else { return };
+        let Some(at) = monotonic_to_instant(seconds, tv_nsec) else {
+            return;
+        };
         if let Ok(mut clock) = clock.lock() {
             clock.presented(at, Duration::from_nanos(u64::from(refresh)));
         }

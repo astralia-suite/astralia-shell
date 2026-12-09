@@ -54,17 +54,28 @@ pub fn box_downsample_rgba(src: &[u8], sw: i32, sh: i32, dst: &mut [u8], dw: i32
 pub fn rgba_cache_dir() -> PathBuf {
     let dir = cache_home_dir().join("astralia-shell").join("wallpaper");
     if let Err(e) = std::fs::create_dir_all(&dir) {
-        ::log::warn!("media_decode: cannot create the frame cache {}: {e}", dir.display());
+        ::log::warn!(
+            "media_decode: cannot create the frame cache {}: {e}",
+            dir.display()
+        );
     }
     dir
 }
 
 fn fnv1a(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3))
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 /// The entry for `path` at `mtime` decoded for a `target_w` by `target_h` area.
-pub fn rgba_cache_path(dir: &Path, path: &str, mtime: i64, target_w: i32, target_h: i32) -> PathBuf {
+pub fn rgba_cache_path(
+    dir: &Path,
+    path: &str,
+    mtime: i64,
+    target_w: i32,
+    target_h: i32,
+) -> PathBuf {
     let key = format!("{path}:{mtime}:{target_w}x{target_h}");
     dir.join(format!("{}.rgba", fnv1a(key.as_bytes())))
 }
@@ -72,7 +83,10 @@ pub fn rgba_cache_path(dir: &Path, path: &str, mtime: i64, target_w: i32, target
 /// A cached frame; touching the entry keeps it from the next prune.
 pub fn rgba_read(path: &Path) -> Option<(i32, i32, Vec<u8>)> {
     let data = std::fs::read(path).ok()?;
-    let word = |at: usize| data.get(at..at + 4).map(|b| u32::from_ne_bytes([b[0], b[1], b[2], b[3]]) as i32);
+    let word = |at: usize| {
+        data.get(at..at + 4)
+            .map(|b| u32::from_ne_bytes([b[0], b[1], b[2], b[3]]) as i32)
+    };
     let (width, height) = (word(0)?, word(4)?);
     if width <= 0 || height <= 0 || data.len() != 8 + width as usize * height as usize * 4 {
         return None;
@@ -102,13 +116,19 @@ pub fn rgba_write(path: &Path, width: i32, height: i32, rgba: &[u8], max_bytes: 
 pub fn rgba_prune(dir: &Path, max_bytes: u64) {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = LOCK.lock();
-    let Ok(read) = std::fs::read_dir(dir) else { return };
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut entries: Vec<(PathBuf, u64, SystemTime)> = read
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == "rgba"))
         .filter_map(|e| {
             let meta = e.metadata().ok().filter(|m| m.is_file())?;
-            Some((e.path(), meta.len(), meta.modified().unwrap_or(SystemTime::UNIX_EPOCH)))
+            Some((
+                e.path(),
+                meta.len(),
+                meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+            ))
         })
         .collect();
     let mut total: u64 = entries.iter().map(|e| e.1).sum();
@@ -130,7 +150,11 @@ fn decode_still(path: &str, target_w: i32, target_h: i32) -> Option<MediaFrame> 
     } else {
         crate::render::decode::decode_pixels(path, 0)
     };
-    still.ok().map(|p| MediaFrame { width: p.width, height: p.height, rgba: p.data })
+    still.ok().map(|p| MediaFrame {
+        width: p.width,
+        height: p.height,
+        rgba: p.data,
+    })
 }
 
 /// `decode_cover` through the frame cache, so a large wallpaper is decoded once per size instead of
@@ -139,19 +163,36 @@ pub fn decode_cover_cached(path: &str, width: i32, height: i32) -> Result<Pixels
     if crate::render::decode::is_svg(path) {
         return crate::render::decode::decode_cover(path, width, height);
     }
-    let frame = decode_scaled_cached(&rgba_cache_dir, path, width, height).ok_or_else(|| format!("cannot decode {path}"))?;
-    Ok(Pixels { width: frame.width, height: frame.height, data: frame.rgba, premultiplied: false })
+    let frame = decode_scaled_cached(&rgba_cache_dir, path, width, height)
+        .ok_or_else(|| format!("cannot decode {path}"))?;
+    Ok(Pixels {
+        width: frame.width,
+        height: frame.height,
+        data: frame.rgba,
+        premultiplied: false,
+    })
 }
 
-fn decode_scaled_cached(cache_dir: &dyn Fn() -> PathBuf, path: &str, target_w: i32, target_h: i32) -> Option<MediaFrame> {
+fn decode_scaled_cached(
+    cache_dir: &dyn Fn() -> PathBuf,
+    path: &str,
+    target_w: i32,
+    target_h: i32,
+) -> Option<MediaFrame> {
     let mtime = std::fs::metadata(path).ok().and_then(|m| m.modified().ok());
     let cacheable = target_w > 0 && target_h > 0 && mtime.is_some();
     let cache_path = cacheable.then(|| {
-        let secs = mtime.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
+        let secs = mtime
+            .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs() as i64);
         rgba_cache_path(&cache_dir(), path, secs, target_w, target_h)
     });
     if let Some((width, height, rgba)) = cache_path.as_deref().and_then(rgba_read) {
-        return Some(MediaFrame { width, height, rgba });
+        return Some(MediaFrame {
+            width,
+            height,
+            rgba,
+        });
     }
     let mut frame = decode_still(path, target_w, target_h)?;
     if target_w <= 0 || target_h <= 0 {
@@ -163,10 +204,20 @@ fn decode_scaled_cached(cache_dir: &dyn Fn() -> PathBuf, path: &str, target_w: i
         let dh = ((frame.height as f32 * scale).round() as i32).max(1);
         let mut scaled = vec![0u8; dw as usize * dh as usize * 4];
         box_downsample_rgba(&frame.rgba, frame.width, frame.height, &mut scaled, dw, dh);
-        frame = MediaFrame { width: dw, height: dh, rgba: scaled };
+        frame = MediaFrame {
+            width: dw,
+            height: dh,
+            rgba: scaled,
+        };
     }
     if let Some(cache_path) = &cache_path {
-        rgba_write(cache_path, frame.width, frame.height, &frame.rgba, RGBA_CACHE_MAX_BYTES);
+        rgba_write(
+            cache_path,
+            frame.width,
+            frame.height,
+            &frame.rgba,
+            RGBA_CACHE_MAX_BYTES,
+        );
     }
     Some(frame)
 }
@@ -179,8 +230,16 @@ mod tests {
     fn rgba_cache_round_trip_and_prune() {
         let dir = tempfile::tempdir().unwrap();
         let a = rgba_cache_path(dir.path(), "/w/a.png", 10, 4, 2);
-        assert_eq!(a, rgba_cache_path(dir.path(), "/w/a.png", 10, 4, 2), "the key is stable");
-        assert_ne!(a, rgba_cache_path(dir.path(), "/w/a.png", 11, 4, 2), "a new mtime is a new entry");
+        assert_eq!(
+            a,
+            rgba_cache_path(dir.path(), "/w/a.png", 10, 4, 2),
+            "the key is stable"
+        );
+        assert_ne!(
+            a,
+            rgba_cache_path(dir.path(), "/w/a.png", 11, 4, 2),
+            "a new mtime is a new entry"
+        );
         let pixels: Vec<u8> = (0..4 * 2 * 4).map(|i| i as u8).collect();
         rgba_write(&a, 4, 2, &pixels, u64::MAX);
         assert_eq!(rgba_read(&a), Some((4, 2, pixels.clone())));
@@ -188,20 +247,27 @@ mod tests {
         assert_eq!(rgba_read(&a), None, "a truncated entry is a miss");
 
         let entry = 8 + 4 * 2 * 4;
-        let paths: Vec<_> = (0..3).map(|i| rgba_cache_path(dir.path(), &format!("/w/{i}.png"), 1, 4, 2)).collect();
+        let paths: Vec<_> = (0..3)
+            .map(|i| rgba_cache_path(dir.path(), &format!("/w/{i}.png"), 1, 4, 2))
+            .collect();
         for p in &paths {
             rgba_write(p, 4, 2, &pixels, u64::MAX);
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         rgba_prune(dir.path(), (entry * 2) as u64);
-        assert!(!paths[0].exists() && paths[1].exists() && paths[2].exists(), "the oldest goes first");
+        assert!(
+            !paths[0].exists() && paths[1].exists() && paths[2].exists(),
+            "the oldest goes first"
+        );
         rgba_prune(dir.path(), 0);
         assert!(paths[2].exists(), "the newest entry is always kept");
     }
 
     #[test]
     fn box_downsample_averages() {
-        let src = [0, 0, 0, 255, 100, 100, 100, 255, 200, 200, 200, 255, 100, 100, 100, 255];
+        let src = [
+            0, 0, 0, 255, 100, 100, 100, 255, 200, 200, 200, 255, 100, 100, 100, 255,
+        ];
         let mut dst = [0u8; 4];
         box_downsample_rgba(&src, 2, 2, &mut dst, 1, 1);
         assert_eq!(dst, [100, 100, 100, 255]);

@@ -12,7 +12,10 @@ unsafe extern "C" {
 
 /// The installed font directory when it holds the icon font, else the source tree's.
 pub fn fonts_dir() -> String {
-    if std::path::Path::new(INSTALLED_FONTS).join("tabler-icons.ttf").is_file() {
+    if std::path::Path::new(INSTALLED_FONTS)
+        .join("tabler-icons.ttf")
+        .is_file()
+    {
         return INSTALLED_FONTS.to_string();
     }
     concat!(env!("CARGO_MANIFEST_DIR"), "/assets/fonts").to_string()

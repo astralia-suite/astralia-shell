@@ -63,7 +63,10 @@ impl Entry {
     }
 
     fn same_content(&self, n: &Notification) -> bool {
-        self.app == n.app && self.summary == n.summary && self.body == n.body && self.clickable == !n.click_command.is_empty()
+        self.app == n.app
+            && self.summary == n.summary
+            && self.body == n.body
+            && self.clickable == !n.click_command.is_empty()
     }
 
     pub fn opacity(&self) -> f32 {
@@ -114,7 +117,15 @@ impl Model {
     fn start_progress(&mut self, id: u32, timeout: Duration) {
         let Some(entry) = self.entry(id) else { return };
         let progress = entry.progress.clone();
-        self.animations.animate(1.0, 0.0, timeout.as_millis() as f32, Easing::Linear, writer(&progress), None, owner(id, PROGRESS));
+        self.animations.animate(
+            1.0,
+            0.0,
+            timeout.as_millis() as f32,
+            Easing::Linear,
+            writer(&progress),
+            None,
+            owner(id, PROGRESS),
+        );
     }
 
     fn add(&mut self, n: &Notification) {
@@ -123,23 +134,57 @@ impl Model {
         entry.slide_offset.set(cfg::SLIDE_OFFSET);
         let (opacity, slide) = (entry.opacity.clone(), entry.slide_offset.clone());
         self.entries.insert(0, entry);
-        self.animations.animate(0.0, 1.0, cfg::ANIM_NORMAL_MS, Easing::EaseOutCubic, writer(&opacity), None, owner(n.id, OPACITY));
-        self.animations.animate(cfg::SLIDE_OFFSET, 0.0, cfg::ANIM_NORMAL_MS, Easing::EaseOutCubic, writer(&slide), None, owner(n.id, SLIDE));
+        self.animations.animate(
+            0.0,
+            1.0,
+            cfg::ANIM_NORMAL_MS,
+            Easing::EaseOutCubic,
+            writer(&opacity),
+            None,
+            owner(n.id, OPACITY),
+        );
+        self.animations.animate(
+            cfg::SLIDE_OFFSET,
+            0.0,
+            cfg::ANIM_NORMAL_MS,
+            Easing::EaseOutCubic,
+            writer(&slide),
+            None,
+            owner(n.id, SLIDE),
+        );
         self.start_progress(n.id, n.timeout);
     }
 
     fn start_exit(&mut self, id: u32) {
-        let Some(entry) = self.entries.iter_mut().find(|e| e.id == id) else { return };
+        let Some(entry) = self.entries.iter_mut().find(|e| e.id == id) else {
+            return;
+        };
         if entry.exiting {
             return;
         }
         entry.exiting = true;
         let opacity = entry.opacity.clone();
         self.animations.cancel_owner(owner(id, PROGRESS));
-        self.animations.animate(opacity.get(), 0.0, cfg::ANIM_NORMAL_MS, Easing::EaseOutCubic, writer(&opacity), None, owner(id, OPACITY));
+        self.animations.animate(
+            opacity.get(),
+            0.0,
+            cfg::ANIM_NORMAL_MS,
+            Easing::EaseOutCubic,
+            writer(&opacity),
+            None,
+            owner(id, OPACITY),
+        );
         let removed = self.removed.clone();
         let done = Box::new(move |_: &mut AnimationManager| removed.borrow_mut().push(id));
-        self.animations.animate(0.0, 1.0, cfg::ANIM_NORMAL_MS + cfg::ANIM_EXIT_BUFFER_MS, Easing::Linear, |_| {}, Some(done), owner(id, EXIT));
+        self.animations.animate(
+            0.0,
+            1.0,
+            cfg::ANIM_NORMAL_MS + cfg::ANIM_EXIT_BUFFER_MS,
+            Easing::Linear,
+            |_| {},
+            Some(done),
+            owner(id, EXIT),
+        );
         self.drop_removed();
     }
 
@@ -155,7 +200,12 @@ impl Model {
                 Some(_) => {}
             }
         }
-        let gone: Vec<u32> = self.entries.iter().filter(|e| !e.exiting && !list.iter().any(|n| n.id == e.id)).map(|e| e.id).collect();
+        let gone: Vec<u32> = self
+            .entries
+            .iter()
+            .filter(|e| !e.exiting && !list.iter().any(|n| n.id == e.id))
+            .map(|e| e.id)
+            .collect();
         for id in gone {
             self.start_exit(id);
         }
@@ -191,7 +241,15 @@ impl ViewState {
         }
         let fade = value(1.0);
         self.local_exit.insert(id, fade.clone());
-        self.animations.animate(1.0, 0.0, cfg::ANIM_NORMAL_MS, Easing::EaseOutCubic, writer(&fade), None, u64::from(id));
+        self.animations.animate(
+            1.0,
+            0.0,
+            cfg::ANIM_NORMAL_MS,
+            Easing::EaseOutCubic,
+            writer(&fade),
+            None,
+            u64::from(id),
+        );
         true
     }
 
@@ -208,7 +266,11 @@ impl ViewState {
     pub fn set_pointer(&mut self, close: &Boxes, cards: &Boxes, x: f64, y: f64) -> bool {
         let over_close = box_at(close, x, y);
         let changed = self.set_hover(over_close);
-        let card = if over_close.is_some() { None } else { box_at(cards, x, y) };
+        let card = if over_close.is_some() {
+            None
+        } else {
+            box_at(cards, x, y)
+        };
         let changed = changed || card != self.card_hovered;
         self.card_hovered = card;
         changed
@@ -216,7 +278,11 @@ impl ViewState {
 
     pub fn press(&mut self, close: &Boxes, cards: &Boxes, x: f64, y: f64) -> Press {
         if let Some(id) = box_at(close, x, y) {
-            return if self.hide_locally(id) { Press::Closed } else { Press::Nothing };
+            return if self.hide_locally(id) {
+                Press::Closed
+            } else {
+                Press::Nothing
+            };
         }
         box_at(cards, x, y).map_or(Press::Nothing, Press::Open)
     }
@@ -240,7 +306,8 @@ impl ViewState {
     }
 
     pub fn forget_missing(&mut self, entries: &[Entry]) {
-        self.local_exit.retain(|id, _| entries.iter().any(|e| e.id == *id));
+        self.local_exit
+            .retain(|id, _| entries.iter().any(|e| e.id == *id));
     }
 
     pub fn hovered(&self) -> Option<u32> {
@@ -286,30 +353,79 @@ pub fn card_height(header: f32, summary: f32, body: f32) -> f32 {
     height
 }
 
-pub const APP_STYLE: TextStyle = TextStyle { family: FontFamily::Text, px: cfg::APP_PX, bold: true, max_width: cfg::WRAP_WIDTH as i32, wrap: false };
-pub const SUMMARY_STYLE: TextStyle = TextStyle { family: FontFamily::Text, px: cfg::SUMMARY_PX, bold: true, max_width: cfg::WRAP_WIDTH as i32, wrap: true };
-pub const BODY_STYLE: TextStyle = TextStyle { family: FontFamily::Text, px: cfg::BODY_PX, bold: false, max_width: cfg::WRAP_WIDTH as i32, wrap: true };
+pub const APP_STYLE: TextStyle = TextStyle {
+    family: FontFamily::Text,
+    px: cfg::APP_PX,
+    bold: true,
+    max_width: cfg::WRAP_WIDTH as i32,
+    wrap: false,
+};
+pub const SUMMARY_STYLE: TextStyle = TextStyle {
+    family: FontFamily::Text,
+    px: cfg::SUMMARY_PX,
+    bold: true,
+    max_width: cfg::WRAP_WIDTH as i32,
+    wrap: true,
+};
+pub const BODY_STYLE: TextStyle = TextStyle {
+    family: FontFamily::Text,
+    px: cfg::BODY_PX,
+    bold: false,
+    max_width: cfg::WRAP_WIDTH as i32,
+    wrap: true,
+};
 
 /// Stacks the newest cards from the bottom up until `max_height`; the newest always shows.
-pub fn layout_notifications(canvas: &mut dyn Canvas, model: &Model, view: &ViewState, max_height: f32) -> Layout {
+pub fn layout_notifications(
+    canvas: &mut dyn Canvas,
+    model: &Model,
+    view: &ViewState,
+    max_height: f32,
+) -> Layout {
     let mut layout = Layout::default();
     let mut used = 0.0;
     for entry in model.entries() {
         if view.fading(entry.id) && view.local_opacity(entry.id) <= 0.0 {
             continue;
         }
-        let app = if entry.app.is_empty() { cfg::APP_FALLBACK } else { entry.app.as_str() };
+        let app = if entry.app.is_empty() {
+            cfg::APP_FALLBACK
+        } else {
+            entry.app.as_str()
+        };
         let header = cfg::URGENCY_DOT.max(canvas.measure(app, &APP_STYLE).h);
-        let summary = if entry.summary.is_empty() { 0.0 } else { canvas.measure(&entry.summary, &SUMMARY_STYLE).h };
-        let body = if entry.body.is_empty() { 0.0 } else { canvas.measure(&entry.body, &BODY_STYLE).h };
+        let summary = if entry.summary.is_empty() {
+            0.0
+        } else {
+            canvas.measure(&entry.summary, &SUMMARY_STYLE).h
+        };
+        let body = if entry.body.is_empty() {
+            0.0
+        } else {
+            canvas.measure(&entry.body, &BODY_STYLE).h
+        };
         let height = card_height(header, summary, body);
-        let next = used + if layout.cards.is_empty() { 0.0 } else { cfg::GAP } + height;
+        let next =
+            used + if layout.cards.is_empty() {
+                0.0
+            } else {
+                cfg::GAP
+            } + height;
         if !layout.cards.is_empty() && next > max_height {
             break;
         }
         used = next;
         let opens = entry.clickable && !entry.exiting;
-        layout.cards.push(Card { id: entry.id, y: 0.0, height, header, summary, body, slide_offset: entry.slide_offset(), opens });
+        layout.cards.push(Card {
+            id: entry.id,
+            y: 0.0,
+            height,
+            header,
+            summary,
+            body,
+            slide_offset: entry.slide_offset(),
+            opens,
+        });
     }
     layout.height = used;
     let mut y = used;
@@ -322,30 +438,60 @@ pub fn layout_notifications(canvas: &mut dyn Canvas, model: &Model, view: &ViewS
 }
 
 fn close_box(card: &Card) -> Rect {
-    Rect { x: cfg::CARD_WIDTH - cfg::CLOSE_HIT, y: card.y + card.slide_offset, w: cfg::CLOSE_HIT, h: cfg::CLOSE_HIT }
+    Rect {
+        x: cfg::CARD_WIDTH - cfg::CLOSE_HIT,
+        y: card.y + card.slide_offset,
+        w: cfg::CLOSE_HIT,
+        h: cfg::CLOSE_HIT,
+    }
 }
 
 fn card_box(card: &Card) -> Rect {
-    Rect { x: 0.0, y: card.y + card.slide_offset, w: cfg::CARD_WIDTH, h: card.height }
+    Rect {
+        x: 0.0,
+        y: card.y + card.slide_offset,
+        w: cfg::CARD_WIDTH,
+        h: card.height,
+    }
 }
 
 pub fn close_boxes(layout: &Layout, view: &ViewState) -> Boxes {
-    layout.cards.iter().filter(|c| !view.fading(c.id)).map(|c| (c.id, close_box(c))).collect()
+    layout
+        .cards
+        .iter()
+        .filter(|c| !view.fading(c.id))
+        .map(|c| (c.id, close_box(c)))
+        .collect()
 }
 
 pub fn card_boxes(layout: &Layout, view: &ViewState) -> Boxes {
-    layout.cards.iter().filter(|c| !view.fading(c.id) && c.opens).map(|c| (c.id, card_box(c))).collect()
+    layout
+        .cards
+        .iter()
+        .filter(|c| !view.fading(c.id) && c.opens)
+        .map(|c| (c.id, card_box(c)))
+        .collect()
 }
 
 /// Where the surface takes input: a clickable card whole, a plain card only at its close button.
 pub fn input_boxes(layout: &Layout, view: &ViewState) -> Boxes {
-    layout.cards.iter().filter(|c| !view.fading(c.id)).map(|c| (c.id, if c.opens { card_box(c) } else { close_box(c) })).collect()
+    layout
+        .cards
+        .iter()
+        .filter(|c| !view.fading(c.id))
+        .map(|c| (c.id, if c.opens { card_box(c) } else { close_box(c) }))
+        .collect()
 }
 
 pub fn box_at(boxes: &Boxes, x: f64, y: f64) -> Option<u32> {
     boxes
         .iter()
-        .find(|(_, b)| x >= f64::from(b.x) && x < f64::from(b.x + b.w) && y >= f64::from(b.y) && y < f64::from(b.y + b.h))
+        .find(|(_, b)| {
+            x >= f64::from(b.x)
+                && x < f64::from(b.x + b.w)
+                && y >= f64::from(b.y)
+                && y < f64::from(b.y + b.h)
+        })
         .map(|(id, _)| *id)
 }
 

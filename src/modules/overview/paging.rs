@@ -19,7 +19,11 @@ pub fn workspace_at(grid: Grid, page: i32, row: i32, col: i32) -> i32 {
 
 /// The page showing `workspace`; workspaces below 1 are on the first page.
 pub fn page_of(grid: Grid, workspace: i32) -> i32 {
-    if workspace > 0 { (workspace - 1) / grid.per_page() } else { 0 }
+    if workspace > 0 {
+        (workspace - 1) / grid.per_page()
+    } else {
+        0
+    }
 }
 
 /// The workspace `d_col` columns and `d_row` rows from `workspace`, wrapping within `page`.

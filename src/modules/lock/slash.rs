@@ -130,7 +130,11 @@ fn clip_half(polygon: &SlashPolygon, origin: Point, direction: Point, sign: f32)
             out.push(current);
         }
         if (side_current >= 0.0) != (side_next >= 0.0) {
-            out.push(lerp(current, next, side_current / (side_current - side_next)));
+            out.push(lerp(
+                current,
+                next,
+                side_current / (side_current - side_next),
+            ));
         }
     }
     out
@@ -146,14 +150,23 @@ fn centroid(polygon: &SlashPolygon) -> Point {
     pt(sum.x / n, sum.y / n)
 }
 
-fn transformed(polygon: &SlashPolygon, middle: Point, drift: Point, scale: f32, rotation: f32) -> SlashPolygon {
+fn transformed(
+    polygon: &SlashPolygon,
+    middle: Point,
+    drift: Point,
+    scale: f32,
+    rotation: f32,
+) -> SlashPolygon {
     let (s, c) = rotation.sin_cos();
     polygon
         .iter()
         .map(|p| {
             let dx = (p.x - middle.x) * scale;
             let dy = (p.y - middle.y) * scale;
-            pt(middle.x + drift.x + dx * c - dy * s, middle.y + drift.y + dx * s + dy * c)
+            pt(
+                middle.x + drift.x + dx * c - dy * s,
+                middle.y + drift.y + dx * s + dy * c,
+            )
         })
         .collect()
 }
@@ -168,26 +181,75 @@ fn clip_axis(origin: f32, direction: f32, low: f32, high: f32, t_min: &mut f32, 
     *t_max = t_max.min(t0.max(t1));
 }
 
-fn make_cut(center: Point, direction: Point, width: f32, height: f32, reach: f32, start: f32, land: f32) -> SlashCut {
+fn make_cut(
+    center: Point,
+    direction: Point,
+    width: f32,
+    height: f32,
+    reach: f32,
+    start: f32,
+    land: f32,
+) -> SlashCut {
     let diagonal = width.hypot(height) + 2.0 * reach;
     let mut t_min = -diagonal;
     let mut t_max = diagonal;
-    clip_axis(center.x, direction.x, -reach, width + reach, &mut t_min, &mut t_max);
-    clip_axis(center.y, direction.y, -reach, height + reach, &mut t_min, &mut t_max);
+    clip_axis(
+        center.x,
+        direction.x,
+        -reach,
+        width + reach,
+        &mut t_min,
+        &mut t_max,
+    );
+    clip_axis(
+        center.y,
+        direction.y,
+        -reach,
+        height + reach,
+        &mut t_min,
+        &mut t_max,
+    );
     SlashCut {
         center,
         direction,
-        a: pt(center.x + direction.x * t_min, center.y + direction.y * t_min),
-        b: pt(center.x + direction.x * t_max, center.y + direction.y * t_max),
+        a: pt(
+            center.x + direction.x * t_min,
+            center.y + direction.y * t_min,
+        ),
+        b: pt(
+            center.x + direction.x * t_max,
+            center.y + direction.y * t_max,
+        ),
         start,
         land,
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-fn strike_of(cut: &SlashCut, overshoot: f32, progress: f32, intensity: f32, seed: f32, thick: f32, amp: f32, time_s: f32) -> SlashStrike {
-    let reach = pt((cut.b.x - cut.a.x) * overshoot, (cut.b.y - cut.a.y) * overshoot);
-    SlashStrike { a: pt(cut.a.x - reach.x, cut.a.y - reach.y), b: pt(cut.b.x + reach.x, cut.b.y + reach.y), progress, intensity, seed, thick, amp, time_s }
+fn strike_of(
+    cut: &SlashCut,
+    overshoot: f32,
+    progress: f32,
+    intensity: f32,
+    seed: f32,
+    thick: f32,
+    amp: f32,
+    time_s: f32,
+) -> SlashStrike {
+    let reach = pt(
+        (cut.b.x - cut.a.x) * overshoot,
+        (cut.b.y - cut.a.y) * overshoot,
+    );
+    SlashStrike {
+        a: pt(cut.a.x - reach.x, cut.a.y - reach.y),
+        b: pt(cut.b.x + reach.x, cut.b.y + reach.y),
+        progress,
+        intensity,
+        seed,
+        thick,
+        amp,
+        time_s,
+    }
 }
 
 pub fn slash_polygon_area(polygon: &SlashPolygon) -> f32 {
@@ -226,8 +288,20 @@ impl SlashPlan {
         let diagonal = width.hypot(height);
         let middle = pt(width * 0.5, height * 0.5);
 
-        let final_direction = if diagonal > 0.0 { pt(cfg::FINAL_TILT.cos(), -cfg::FINAL_TILT.sin()) } else { pt(1.0, 0.0) };
-        let final_ = make_cut(middle, final_direction, width, height, cfg::SLASH_FINAL_REACH * diagonal, cfg::SLASH_FINAL_START, cfg::SLASH_FINAL_START + cfg::SLASH_FINAL_DRAW_SPAN);
+        let final_direction = if diagonal > 0.0 {
+            pt(cfg::FINAL_TILT.cos(), -cfg::FINAL_TILT.sin())
+        } else {
+            pt(1.0, 0.0)
+        };
+        let final_ = make_cut(
+            middle,
+            final_direction,
+            width,
+            height,
+            cfg::SLASH_FINAL_REACH * diagonal,
+            cfg::SLASH_FINAL_START,
+            cfg::SLASH_FINAL_START + cfg::SLASH_FINAL_DRAW_SPAN,
+        );
 
         let mut cuts = Vec::with_capacity(cfg::SLASH_COUNT);
         for k in 0..cfg::STAR_COUNT {
@@ -236,9 +310,21 @@ impl SlashPlan {
             let a = pt(from.x * width, from.y * height);
             let b = pt(to.x * width, to.y * height);
             let length = (b.x - a.x).hypot(b.y - a.y);
-            let direction = if length > 0.0 { pt((b.x - a.x) / length, (b.y - a.y) / length) } else { pt(1.0, 0.0) };
+            let direction = if length > 0.0 {
+                pt((b.x - a.x) / length, (b.y - a.y) / length)
+            } else {
+                pt(1.0, 0.0)
+            };
             let start = cfg::SLASH_FIRST_START + k as f32 * cfg::STAR_ADVANCE_MS / cfg::SLASH_MS;
-            cuts.push(make_cut(lerp(a, b, 0.5), direction, width, height, 0.0, start, start + cfg::SLASH_DRAW_SPAN));
+            cuts.push(make_cut(
+                lerp(a, b, 0.5),
+                direction,
+                width,
+                height,
+                0.0,
+                start,
+                start + cfg::SLASH_DRAW_SPAN,
+            ));
         }
 
         for slash in &cfg::FLURRY_SLASHES {
@@ -254,7 +340,15 @@ impl SlashPlan {
                 direction = pt(scaled_x / length, scaled_y / length);
             }
             let start = cfg::SLASH_FIRST_START + slash.start_ms / cfg::SLASH_MS;
-            cuts.push(make_cut(pt(x * width, y * height), direction, width, height, 0.0, start, start + cfg::SLASH_DRAW_SPAN));
+            cuts.push(make_cut(
+                pt(x * width, y * height),
+                direction,
+                width,
+                height,
+                0.0,
+                start,
+                start + cfg::SLASH_DRAW_SPAN,
+            ));
         }
 
         let mut rays = Vec::with_capacity(cfg::SLASH_RAY_COUNT);
@@ -262,7 +356,17 @@ impl SlashPlan {
             let angle = (i as f32 + rng.range(-0.3, 0.3)) * 2.0 * PI / cfg::SLASH_RAY_COUNT as f32;
             let lo = angle - cfg::SLASH_RAY_HALF_ANGLE;
             let hi = angle + cfg::SLASH_RAY_HALF_ANGLE;
-            rays.push(vec![middle, pt(middle.x + diagonal * lo.cos(), middle.y + diagonal * lo.sin()), pt(middle.x + diagonal * hi.cos(), middle.y + diagonal * hi.sin())]);
+            rays.push(vec![
+                middle,
+                pt(
+                    middle.x + diagonal * lo.cos(),
+                    middle.y + diagonal * lo.sin(),
+                ),
+                pt(
+                    middle.x + diagonal * hi.cos(),
+                    middle.y + diagonal * hi.sin(),
+                ),
+            ]);
         }
 
         let mut slivers = Vec::with_capacity(cfg::SLIVER_COUNT);
@@ -273,10 +377,22 @@ impl SlashPlan {
             let thick = rng.range(cfg::SLIVER_THICK_MIN, cfg::SLIVER_THICK_MAX);
             let drift_perp = (rng.unit() - 0.5) * 2.0 * cfg::SLIVER_DRIFT_FRAC * height;
             let drift_along = (rng.unit() - 0.5) * 2.0 * cfg::SLIVER_ALONG_FRAC * diagonal;
-            slivers.push(SlashSliver { along, perp, length, thick, drift_perp, drift_along });
+            slivers.push(SlashSliver {
+                along,
+                perp,
+                length,
+                thick,
+                drift_perp,
+                drift_along,
+            });
         }
 
-        let mut shards: Vec<SlashPolygon> = vec![vec![pt(0.0, 0.0), pt(width, 0.0), pt(width, height), pt(0.0, height)]];
+        let mut shards: Vec<SlashPolygon> = vec![vec![
+            pt(0.0, 0.0),
+            pt(width, 0.0),
+            pt(width, height),
+            pt(0.0, height),
+        ]];
         for line in cuts.iter().chain(std::iter::once(&final_)) {
             let mut next = Vec::new();
             for piece in &shards {
@@ -296,7 +412,10 @@ impl SlashPlan {
             .map(|(i, shard)| {
                 let at = centroid(shard);
                 let distance = (at.x - middle.x).hypot(at.y - middle.y);
-                (distance * (1.0 + cfg::SLASH_SHARD_RANK_NOISE * rng.unit()), i)
+                (
+                    distance * (1.0 + cfg::SLASH_SHARD_RANK_NOISE * rng.unit()),
+                    i,
+                )
             })
             .collect();
         keyed.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -311,7 +430,17 @@ impl SlashPlan {
             })
             .collect();
 
-        SlashPlan { width, height, cuts, final_, rays, slivers, shards, fall_rank, shard_spin }
+        SlashPlan {
+            width,
+            height,
+            cuts,
+            final_,
+            rays,
+            slivers,
+            shards,
+            fall_rank,
+            shard_spin,
+        }
     }
 
     pub fn width(&self) -> f32 {
@@ -337,12 +466,31 @@ impl SlashPlan {
             let s = ease_out_cubic(t);
             let reveal = (2.0 * s).min(1.0);
             if progress < self.final_.land {
-                frame.marks.push(SlashMark { a: cut.a, b: lerp(cut.a, cut.b, reveal), width: cfg::CUTMARK_WIDTH, alpha: cfg::CUTMARK_ALPHA });
+                frame.marks.push(SlashMark {
+                    a: cut.a,
+                    b: lerp(cut.a, cut.b, reveal),
+                    width: cfg::CUTMARK_WIDTH,
+                    alpha: cfg::CUTMARK_ALPHA,
+                });
             }
             if t < 1.0 && s > 0.002 {
                 let pulse = 4.0 * s * (1.0 - s);
-                frame.beams.push(SlashBeam { a: cut.a, b: lerp(cut.a, cut.b, reveal), width: cfg::BEAM_PEAK_FRAC * self.height * pulse, alpha: (pulse * cfg::STRIKE_PEAK).min(1.0) });
-                frame.strikes.push(strike_of(cut, cfg::SLASH_STRIKE_OVERSHOOT, reveal, 4.0 * s * (1.0 - s) * cfg::STRIKE_PEAK, k as f32 * 1.7 + 1.0, 1.0, cfg::STRIKE_AMP, time_s));
+                frame.beams.push(SlashBeam {
+                    a: cut.a,
+                    b: lerp(cut.a, cut.b, reveal),
+                    width: cfg::BEAM_PEAK_FRAC * self.height * pulse,
+                    alpha: (pulse * cfg::STRIKE_PEAK).min(1.0),
+                });
+                frame.strikes.push(strike_of(
+                    cut,
+                    cfg::SLASH_STRIKE_OVERSHOOT,
+                    reveal,
+                    4.0 * s * (1.0 - s) * cfg::STRIKE_PEAK,
+                    k as f32 * 1.7 + 1.0,
+                    1.0,
+                    cfg::STRIKE_AMP,
+                    time_s,
+                ));
             }
         }
     }
@@ -377,10 +525,24 @@ impl SlashPlan {
             intensity = (1.0 - fade) * (1.0 - fade) * cfg::FINAL_INTENSITY * crackle;
         }
         if beam_alpha > 0.0 {
-            frame.beams.push(SlashBeam { a: f.a, b: lerp(f.a, f.b, sweep), width: beam_width, alpha: beam_alpha });
+            frame.beams.push(SlashBeam {
+                a: f.a,
+                b: lerp(f.a, f.b, sweep),
+                width: beam_width,
+                alpha: beam_alpha,
+            });
         }
         if strike {
-            frame.strikes.push(strike_of(f, 0.0, sweep, intensity, cfg::FINAL_SEED, cfg::FINAL_THICK, cfg::STRIKE_AMP * cfg::FINAL_AMP_MULT, time_s));
+            frame.strikes.push(strike_of(
+                f,
+                0.0,
+                sweep,
+                intensity,
+                cfg::FINAL_SEED,
+                cfg::FINAL_THICK,
+                cfg::STRIKE_AMP * cfg::FINAL_AMP_MULT,
+                time_s,
+            ));
         }
     }
 
@@ -401,14 +563,29 @@ impl SlashPlan {
             let at = lerp(f.a, f.b, sliver.along);
             let shift = sliver.drift_along * u;
             let lift = sliver.perp + sliver.drift_perp * u;
-            let c = pt(at.x + along.x * shift + normal.x * lift, at.y + along.y * shift + normal.y * lift);
+            let c = pt(
+                at.x + along.x * shift + normal.x * lift,
+                at.y + along.y * shift + normal.y * lift,
+            );
             let hl = sliver.length * 0.5;
             let ht = sliver.thick * 0.5;
             frame.slivers.push(vec![
-                pt(c.x - along.x * hl - normal.x * ht, c.y - along.y * hl - normal.y * ht),
-                pt(c.x + along.x * hl - normal.x * ht, c.y + along.y * hl - normal.y * ht),
-                pt(c.x + along.x * hl + normal.x * ht, c.y + along.y * hl + normal.y * ht),
-                pt(c.x - along.x * hl + normal.x * ht, c.y - along.y * hl + normal.y * ht),
+                pt(
+                    c.x - along.x * hl - normal.x * ht,
+                    c.y - along.y * hl - normal.y * ht,
+                ),
+                pt(
+                    c.x + along.x * hl - normal.x * ht,
+                    c.y + along.y * hl - normal.y * ht,
+                ),
+                pt(
+                    c.x + along.x * hl + normal.x * ht,
+                    c.y + along.y * hl + normal.y * ht,
+                ),
+                pt(
+                    c.x - along.x * hl + normal.x * ht,
+                    c.y - along.y * hl + normal.y * ht,
+                ),
             ]);
         }
         frame.sliver_alpha = 1.0 - u;
@@ -422,7 +599,12 @@ impl SlashPlan {
 
         if p < land {
             if width * height > cfg::SLASH_MIN_PIECE_AREA {
-                let whole = vec![pt(0.0, 0.0), pt(width, 0.0), pt(width, height), pt(0.0, height)];
+                let whole = vec![
+                    pt(0.0, 0.0),
+                    pt(width, 0.0),
+                    pt(width, height),
+                    pt(0.0, height),
+                ];
                 frame.sources.push(whole.clone());
                 frame.desktop.push(whole);
             }
@@ -433,7 +615,11 @@ impl SlashPlan {
             let reach = cfg::SLASH_SHARD_DRIFT * width.hypot(height);
             let n = self.shards.len();
             for (i, shard) in self.shards.iter().enumerate() {
-                let share = if n > 1 { self.fall_rank[i] as f32 / (n - 1) as f32 } else { 0.0 };
+                let share = if n > 1 {
+                    self.fall_rank[i] as f32 / (n - 1) as f32
+                } else {
+                    0.0
+                };
                 let begin = fall_begin + share * cfg::SLASH_SHATTER_SPREAD;
                 let local = clamp01((p - begin) / cfg::SLASH_FALL_SPAN);
                 let eased = local * local;
@@ -444,9 +630,19 @@ impl SlashPlan {
                 let at = centroid(shard);
                 let away = pt(at.x - middle.x, at.y - middle.y);
                 let length = away.x.hypot(away.y);
-                let away = if length > 1e-3 { pt(away.x / length, away.y / length) } else { pt(0.0, -1.0) };
+                let away = if length > 1e-3 {
+                    pt(away.x / length, away.y / length)
+                } else {
+                    pt(0.0, -1.0)
+                };
                 frame.sources.push(shard.clone());
-                frame.desktop.push(transformed(shard, at, pt(away.x * reach * eased, away.y * reach * eased), scale, self.shard_spin[i] * eased));
+                frame.desktop.push(transformed(
+                    shard,
+                    at,
+                    pt(away.x * reach * eased, away.y * reach * eased),
+                    scale,
+                    self.shard_spin[i] * eased,
+                ));
             }
         }
 
@@ -465,7 +661,9 @@ impl SlashPlan {
             frame.flash = if since < cfg::SLASH_FLASH_HOLD {
                 1.0
             } else {
-                let fade = 1.0 - (since - cfg::SLASH_FLASH_HOLD) / (cfg::SLASH_FLASH_SPAN - cfg::SLASH_FLASH_HOLD);
+                let fade = 1.0
+                    - (since - cfg::SLASH_FLASH_HOLD)
+                        / (cfg::SLASH_FLASH_SPAN - cfg::SLASH_FLASH_HOLD);
                 fade * fade
             };
         }
@@ -495,7 +693,11 @@ mod tests {
     }
 
     fn inside(frame: &SlashFrame, w: f32, h: f32) -> bool {
-        frame.desktop.iter().all(|piece| piece.iter().all(|p| p.x >= -0.01 && p.y >= -0.01 && p.x <= w + 0.01 && p.y <= h + 0.01))
+        frame.desktop.iter().all(|piece| {
+            piece
+                .iter()
+                .all(|p| p.x >= -0.01 && p.y >= -0.01 && p.x <= w + 0.01 && p.y <= h + 0.01)
+        })
     }
 
     #[test]
@@ -509,21 +711,41 @@ mod tests {
         let last_land = cuts.last().unwrap().land;
 
         let first = plan.sample(0.0);
-        assert!(first.desktop.len() == 1 && (total_area(&first) - w * h).abs() < 1.0, "progress 0 is one full-screen desktop region");
-        assert!(first.marks.is_empty() && first.strikes.is_empty() && first.flash == 0.0 && first.shock.is_none(), "progress 0 draws nothing over the desktop");
+        assert!(
+            first.desktop.len() == 1 && (total_area(&first) - w * h).abs() < 1.0,
+            "progress 0 is one full-screen desktop region"
+        );
+        assert!(
+            first.marks.is_empty()
+                && first.strikes.is_empty()
+                && first.flash == 0.0
+                && first.shock.is_none(),
+            "progress 0 draws nothing over the desktop"
+        );
 
         let last = plan.sample(1.0);
         assert!(
-            last.desktop.is_empty() && last.marks.is_empty() && last.strikes.is_empty() && last.rays.is_empty() && last.flash == 0.0 && last.shock.is_none(),
+            last.desktop.is_empty()
+                && last.marks.is_empty()
+                && last.strikes.is_empty()
+                && last.rays.is_empty()
+                && last.flash == 0.0
+                && last.shock.is_none(),
             "progress 1 leaves no desktop and nothing else"
         );
 
         let same = SlashPlan::new(7, w, h).sample(0.8);
         let mid = plan.sample(0.8);
-        assert!(same.desktop.len() == mid.desktop.len() && same.desktop[0] == mid.desktop[0], "the same seed gives the same frame");
+        assert!(
+            same.desktop.len() == mid.desktop.len() && same.desktop[0] == mid.desktop[0],
+            "the same seed gives the same frame"
+        );
         let other = SlashPlan::new(8, w, h).sample(last_land + 0.01);
         let seven = plan.sample(last_land + 0.01);
-        assert!(other.marks[0].a == seven.marks[0].a && other.marks[0].b == seven.marks[0].b, "the cutmarks follow the reference order whatever the seed");
+        assert!(
+            other.marks[0].a == seven.marks[0].a && other.marks[0].b == seven.marks[0].b,
+            "the cutmarks follow the reference order whatever the seed"
+        );
 
         let mut monotonic = true;
         let mut bounded = true;
@@ -537,54 +759,103 @@ mod tests {
             previous = area;
         }
         assert!(monotonic, "the desktop area never grows with progress");
-        assert!(bounded, "every desktop region stays inside the output until the shards fall");
+        assert!(
+            bounded,
+            "every desktop region stays inside the output until the shards fall"
+        );
 
         assert!(
-            plan.sample(cfg::SLASH_FIRST_START - 0.001).strikes.is_empty()
+            plan.sample(cfg::SLASH_FIRST_START - 0.001)
+                .strikes
+                .is_empty()
                 && plan.sample(cfg::SLASH_FIRST_START + 0.005).strikes.len() == 1
-                && plan.sample(cfg::SLASH_FIRST_START + star_step + 0.005).strikes.len() == 2
+                && plan
+                    .sample(cfg::SLASH_FIRST_START + star_step + 0.005)
+                    .strikes
+                    .len()
+                    == 2
                 && star_step < cfg::SLASH_DRAW_SPAN,
             "the cutmark slashes strike one after another, overlapping slightly"
         );
-        assert_eq!(plan.sample(cfg::SLASH_FIRST_START + star_step + 0.005).marks.len(), 2, "each strike leaves a cutmark");
+        assert_eq!(
+            plan.sample(cfg::SLASH_FIRST_START + star_step + 0.005)
+                .marks
+                .len(),
+            2,
+            "each strike leaves a cutmark"
+        );
 
-        assert!(cuts.len() == cfg::SLASH_COUNT && cuts.windows(2).all(|c| c[0].start <= c[1].start), "the slashes strike in the order of the reference clip");
-        assert!(cuts[0].a.x < cuts[0].b.x && cuts[0].a.y < cuts[0].b.y, "the first star stroke goes down to the right");
-        assert!(cuts[1].a.x > cuts[1].b.x && cuts[1].a.y > cuts[1].b.y, "the second star stroke goes up to the left");
-        assert!(cuts[2].a.x < cuts[2].b.x && (cuts[2].a.y - cuts[2].b.y).abs() < 1.0, "the third star stroke runs level to the right");
-        assert!(cuts[3].a.x > cuts[3].b.x && cuts[3].a.y < cuts[3].b.y, "the fourth star stroke goes down to the left");
-        assert!(cuts[4].a.x < cuts[4].b.x && cuts[4].a.y > cuts[4].b.y, "the fifth star stroke goes up to the right");
+        assert!(
+            cuts.len() == cfg::SLASH_COUNT && cuts.windows(2).all(|c| c[0].start <= c[1].start),
+            "the slashes strike in the order of the reference clip"
+        );
+        assert!(
+            cuts[0].a.x < cuts[0].b.x && cuts[0].a.y < cuts[0].b.y,
+            "the first star stroke goes down to the right"
+        );
+        assert!(
+            cuts[1].a.x > cuts[1].b.x && cuts[1].a.y > cuts[1].b.y,
+            "the second star stroke goes up to the left"
+        );
+        assert!(
+            cuts[2].a.x < cuts[2].b.x && (cuts[2].a.y - cuts[2].b.y).abs() < 1.0,
+            "the third star stroke runs level to the right"
+        );
+        assert!(
+            cuts[3].a.x > cuts[3].b.x && cuts[3].a.y < cuts[3].b.y,
+            "the fourth star stroke goes down to the left"
+        );
+        assert!(
+            cuts[4].a.x < cuts[4].b.x && cuts[4].a.y > cuts[4].b.y,
+            "the fifth star stroke goes up to the right"
+        );
         let s = cfg::STAR_COUNT;
-        assert!(cuts[s].a.y > cuts[s].b.y && (cuts[s].a.x - cuts[s].b.x).abs() < w * 0.1, "the flurry opens with a stroke straight up");
+        assert!(
+            cuts[s].a.y > cuts[s].b.y && (cuts[s].a.x - cuts[s].b.x).abs() < w * 0.1,
+            "the flurry opens with a stroke straight up"
+        );
 
         let mut core = Vec::new();
         for i in 0..cfg::STAR_COUNT {
             let p = &cuts[i];
             let q = &cuts[(i + 2) % cfg::STAR_COUNT];
             let cross = p.direction.x * q.direction.y - p.direction.y * q.direction.x;
-            let t = ((q.center.x - p.center.x) * q.direction.y - (q.center.y - p.center.y) * q.direction.x) / cross;
-            core.push(Point { x: p.center.x + p.direction.x * t, y: p.center.y + p.direction.y * t });
+            let t = ((q.center.x - p.center.x) * q.direction.y
+                - (q.center.y - p.center.y) * q.direction.x)
+                / cross;
+            core.push(Point {
+                x: p.center.x + p.direction.x * t,
+                y: p.center.y + p.direction.y * t,
+            });
         }
         let mut clear = true;
         for cut in &cuts[cfg::STAR_COUNT..] {
             let mut below = false;
             let mut above = false;
             for p in &core {
-                let side = cut.direction.x * (p.y - cut.center.y) - cut.direction.y * (p.x - cut.center.x);
+                let side =
+                    cut.direction.x * (p.y - cut.center.y) - cut.direction.y * (p.x - cut.center.x);
                 below = below || side < 0.0;
                 above = above || side > 0.0;
             }
             clear = clear && !(below && above);
         }
-        assert!(clear, "no flurry slash cuts through the star's inner pentagon");
+        assert!(
+            clear,
+            "no flurry slash cuts through the star's inner pentagon"
+        );
 
         let mut spans = true;
         let mut near_centre = true;
         let mut angles = Vec::new();
         for cut in cuts {
-            let on_edge = |p: Point| p.x.abs() < 0.5 || (p.x - w).abs() < 0.5 || p.y.abs() < 0.5 || (p.y - h).abs() < 0.5;
+            let on_edge = |p: Point| {
+                p.x.abs() < 0.5 || (p.x - w).abs() < 0.5 || p.y.abs() < 0.5 || (p.y - h).abs() < 0.5
+            };
             spans = spans && on_edge(cut.a) && on_edge(cut.b);
-            let miss = (cut.direction.x * (h * 0.5 - cut.center.y) - cut.direction.y * (w * 0.5 - cut.center.x)).abs();
+            let miss = (cut.direction.x * (h * 0.5 - cut.center.y)
+                - cut.direction.y * (w * 0.5 - cut.center.x))
+                .abs();
             near_centre = near_centre && miss < h * 0.4;
             let angle = cut.direction.y.atan2(cut.direction.x);
             angles.push(if angle < 0.0 { angle + PI } else { angle });
@@ -607,10 +878,25 @@ mod tests {
         assert!(same_plan, "every seed plays the same slashes");
 
         let waiting = plan.sample(cfg::SLASH_FINAL_START - 0.01);
-        assert!(waiting.desktop.len() == 1 && (total_area(&waiting) - w * h).abs() < 1.0, "the cutmarks leave the desktop whole");
-        assert!(waiting.marks.len() == cfg::SLASH_COUNT && waiting.strikes.is_empty(), "during the wait only the cutmarks remain");
-        assert!(waiting.marks.iter().all(|m| m.width == cfg::CUTMARK_WIDTH && m.alpha == cfg::CUTMARK_ALPHA), "the cutmarks are thin and steady");
-        assert!((cfg::SLASH_FINAL_START - last_land) * cfg::SLASH_MS >= 500.0, "the cutmarks wait a long beat before the final slash");
+        assert!(
+            waiting.desktop.len() == 1 && (total_area(&waiting) - w * h).abs() < 1.0,
+            "the cutmarks leave the desktop whole"
+        );
+        assert!(
+            waiting.marks.len() == cfg::SLASH_COUNT && waiting.strikes.is_empty(),
+            "during the wait only the cutmarks remain"
+        );
+        assert!(
+            waiting
+                .marks
+                .iter()
+                .all(|m| m.width == cfg::CUTMARK_WIDTH && m.alpha == cfg::CUTMARK_ALPHA),
+            "the cutmarks are thin and steady"
+        );
+        assert!(
+            (cfg::SLASH_FINAL_START - last_land) * cfg::SLASH_MS >= 500.0,
+            "the cutmarks wait a long beat before the final slash"
+        );
 
         let drawing = plan.sample(cfg::SLASH_FINAL_START + cfg::SLASH_FINAL_DRAW_SPAN * 0.5);
         assert!(
@@ -622,51 +908,94 @@ mod tests {
                 && drawing.strikes[0].progress < 1.0,
             "the final slash is drawn on before anything breaks"
         );
-        assert!(drawing.strikes[0].a.x < drawing.strikes[0].b.x && drawing.strikes[0].a.y > drawing.strikes[0].b.y, "the final slash runs from lower left to upper right");
+        assert!(
+            drawing.strikes[0].a.x < drawing.strikes[0].b.x
+                && drawing.strikes[0].a.y > drawing.strikes[0].b.y,
+            "the final slash runs from lower left to upper right"
+        );
 
-        let slope = (drawing.strikes[0].a.y - drawing.strikes[0].b.y) / (drawing.strikes[0].b.x - drawing.strikes[0].a.x);
-        assert!(slope > 0.05 && slope < 0.3, "the final slash rises at a shallow tilt, not corner to corner");
+        let slope = (drawing.strikes[0].a.y - drawing.strikes[0].b.y)
+            / (drawing.strikes[0].b.x - drawing.strikes[0].a.x);
+        assert!(
+            slope > 0.05 && slope < 0.3,
+            "the final slash rises at a shallow tilt, not corner to corner"
+        );
 
         assert!(
-            plan.sample(0.0).dim == 0.0 && (plan.sample(cfg::SLASH_FINAL_START - 0.01).dim - cfg::DIM_PEAK).abs() < 0.01 && plan.sample(land + cfg::SLASH_DIM_LIFT + 0.01).dim == 0.0,
+            plan.sample(0.0).dim == 0.0
+                && (plan.sample(cfg::SLASH_FINAL_START - 0.01).dim - cfg::DIM_PEAK).abs() < 0.01
+                && plan.sample(land + cfg::SLASH_DIM_LIFT + 0.01).dim == 0.0,
             "the desktop dims during the flurry and lifts after the final slash"
         );
 
         let striking = plan.sample(cfg::SLASH_FIRST_START + 0.01);
         assert!(
-            striking.beams.len() == 1 && striking.beams[0].width > 0.0 && striking.beams[0].width <= cfg::BEAM_PEAK_FRAC * h + 0.01,
+            striking.beams.len() == 1
+                && striking.beams[0].width > 0.0
+                && striking.beams[0].width <= cfg::BEAM_PEAK_FRAC * h + 0.01,
             "a strike carries a tapered beam that is thick as it is struck"
         );
         let ending = plan.sample(cfg::SLASH_FIRST_START + cfg::SLASH_DRAW_SPAN - 0.001);
-        assert!(ending.beams.is_empty() || ending.beams[0].width < striking.beams[0].width, "the beam thins out as the strike ends");
+        assert!(
+            ending.beams.is_empty() || ending.beams[0].width < striking.beams[0].width,
+            "the beam thins out as the strike ends"
+        );
 
         let before = plan.sample(land - 0.001);
         let after = plan.sample(land + 0.001);
         assert!(
-            !before.shattered && before.sources.len() == before.desktop.len() && after.shattered && after.sources.len() == after.desktop.len() && after.desktop.len() > 1,
+            !before.shattered
+                && before.sources.len() == before.desktop.len()
+                && after.shattered
+                && after.sources.len() == after.desktop.len()
+                && after.desktop.len() > 1,
             "the desktop breaks into wallpaper shards at the final slash"
         );
         let tail = cfg::SLASH_SHATTER_HOLD + cfg::SLASH_SHATTER_SPREAD + cfg::SLASH_FALL_SPAN;
         assert!(
-            plan.sample(land + tail + 0.001).desktop.is_empty() && !plan.sample(land + tail * 0.5).desktop.is_empty() && tail * cfg::SLASH_MS < 600.0,
+            plan.sample(land + tail + 0.001).desktop.is_empty()
+                && !plan.sample(land + tail * 0.5).desktop.is_empty()
+                && tail * cfg::SLASH_MS < 600.0,
             "the shards fall away within about half a second"
         );
 
         let whiteout = plan.sample(land + 0.001);
-        let final_beam = whiteout.beams.iter().map(|b| b.width).fold(0.0f32, f32::max);
-        assert!(final_beam > cfg::FINAL_BEAM_FRAC * h * 0.9, "the final slash lands as a beam about a third of the screen tall");
+        let final_beam = whiteout
+            .beams
+            .iter()
+            .map(|b| b.width)
+            .fold(0.0f32, f32::max);
         assert!(
-            !plan.sample(land + cfg::SLASH_FLASH_SPAN * 0.4).slivers.is_empty() && plan.sample(land + cfg::SLASH_SLIVER_SPAN + 0.01).slivers.is_empty(),
+            final_beam > cfg::FINAL_BEAM_FRAC * h * 0.9,
+            "the final slash lands as a beam about a third of the screen tall"
+        );
+        assert!(
+            !plan
+                .sample(land + cfg::SLASH_FLASH_SPAN * 0.4)
+                .slivers
+                .is_empty()
+                && plan
+                    .sample(land + cfg::SLASH_SLIVER_SPAN + 0.01)
+                    .slivers
+                    .is_empty(),
             "slivers fly off the final slash and are gone after a moment"
         );
         assert!(
-            plan.sample(land + cfg::SLASH_FLASH_HOLD * 0.5).flash == 1.0 && plan.sample(land + cfg::SLASH_FLASH_SPAN * 0.6).flash < plan.sample(land + cfg::SLASH_FLASH_HOLD + 0.001).flash,
+            plan.sample(land + cfg::SLASH_FLASH_HOLD * 0.5).flash == 1.0
+                && plan.sample(land + cfg::SLASH_FLASH_SPAN * 0.6).flash
+                    < plan.sample(land + cfg::SLASH_FLASH_HOLD + 0.001).flash,
             "the flash holds for a frame, then decays"
         );
 
         let impact = plan.sample(land + cfg::SLASH_IMPACT_SPAN * 0.3);
-        assert!(impact.flash > 0.0 && !impact.rays.is_empty() && impact.shock.is_some(), "the final slash lands with the impact flash, rays and shock");
-        assert!(impact.desktop.len() >= cfg::SLASH_COUNT + 2 && impact.marks.is_empty(), "the screen shatters along the cutmarks and the final slash");
+        assert!(
+            impact.flash > 0.0 && !impact.rays.is_empty() && impact.shock.is_some(),
+            "the final slash lands with the impact flash, rays and shock"
+        );
+        assert!(
+            impact.desktop.len() >= cfg::SLASH_COUNT + 2 && impact.marks.is_empty(),
+            "the screen shatters along the cutmarks and the final slash"
+        );
         assert!(
             plan.sample(0.02).flash == 0.0
                 && plan.sample(land - 0.01).flash == 0.0
@@ -679,12 +1008,18 @@ mod tests {
         let mut strikes_valid = true;
         for i in 0..=200 {
             for strike in plan.sample(i as f32 / 200.0).strikes {
-                strikes_valid = strikes_valid && strike.progress >= 0.0 && strike.progress <= 1.0 && strike.intensity >= 0.0;
+                strikes_valid = strikes_valid
+                    && strike.progress >= 0.0
+                    && strike.progress <= 1.0
+                    && strike.intensity >= 0.0;
             }
         }
         assert!(strikes_valid, "strikes have a valid progress and intensity");
 
-        assert!(slash_run_progress(0.0) == 0.0 && slash_run_progress(cfg::SLASH_MS * 2.0) == 1.0, "the run goes from 0 to 1 and clamps");
+        assert!(
+            slash_run_progress(0.0) == 0.0 && slash_run_progress(cfg::SLASH_MS * 2.0) == 1.0,
+            "the run goes from 0 to 1 and clamps"
+        );
 
         let empty = SlashPlan::new(1, 0.0, 0.0);
         let tiny = SlashPlan::new(1, 1.0, 1.0);
@@ -692,6 +1027,9 @@ mod tests {
             empty.sample(i as f32 / 10.0);
             tiny.sample(i as f32 / 10.0);
         }
-        assert!(empty.sample(0.5).desktop.is_empty(), "a zero-sized output has no desktop region");
+        assert!(
+            empty.sample(0.5).desktop.is_empty(),
+            "a zero-sized output has no desktop region"
+        );
     }
 }

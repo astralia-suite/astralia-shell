@@ -34,7 +34,18 @@ pub struct LayerWindow<R: WaylandSurface = LayerSurface> {
 
 impl<R: WaylandSurface> LayerWindow<R> {
     pub fn new(layer: R, height: i32) -> LayerWindow<R> {
-        LayerWindow { layer, egl_window: None, egl_surface: None, frame: FrameClock::default(), width: 0, height, scale: 1, applied_scale: 1, present: SharedClock::default(), last_frame_time: std::cell::Cell::new(None) }
+        LayerWindow {
+            layer,
+            egl_window: None,
+            egl_surface: None,
+            frame: FrameClock::default(),
+            width: 0,
+            height,
+            scale: 1,
+            applied_scale: 1,
+            present: SharedClock::default(),
+            last_frame_time: std::cell::Cell::new(None),
+        }
     }
 
     /// First configure creates the `wl_egl_window` and `EGLSurface`; later ones resize.
@@ -56,7 +67,14 @@ impl<R: WaylandSurface> LayerWindow<R> {
             }
         };
         // SAFETY: `window` is a live `wl_egl_window`, kept alive until after the `EGLSurface` is destroyed.
-        match unsafe { egl.egl.create_window_surface(egl.display, egl.config, window.ptr() as egl::NativeWindowType, None) } {
+        match unsafe {
+            egl.egl.create_window_surface(
+                egl.display,
+                egl.config,
+                window.ptr() as egl::NativeWindowType,
+                None,
+            )
+        } {
             Ok(surface) => self.egl_surface = Some(surface),
             Err(e) => ::log::error!("egl: eglCreateWindowSurface failed 0x{:04x}", e.native()),
         }
@@ -90,7 +108,10 @@ impl<R: WaylandSurface> LayerWindow<R> {
     /// presentation times, else now. Animations tick at it so every frame advances them evenly.
     pub fn frame_time(&self) -> Instant {
         let now = Instant::now();
-        let time = self.present.lock().map_or(now, |mut clock| clock.target(now));
+        let time = self
+            .present
+            .lock()
+            .map_or(now, |mut clock| clock.target(now));
         if presentation::debug()
             && let Some(previous) = self.last_frame_time.replace(Some(time))
         {
@@ -137,7 +158,9 @@ impl<R: WaylandSurface> LayerWindow<R> {
 
     /// Makes the window current and starts a cleared frame; false skips the frame.
     pub fn begin(&mut self, egl: &Egl, renderer: &mut Renderer) -> bool {
-        let Some(surface) = self.egl_surface else { return false };
+        let Some(surface) = self.egl_surface else {
+            return false;
+        };
         if self.width <= 0 || !egl.make_current(Some(surface)) {
             return false;
         }
@@ -153,7 +176,9 @@ impl<R: WaylandSurface> LayerWindow<R> {
 
     /// Swaps, which commits the surface.
     pub fn end(&self, egl: &Egl) -> bool {
-        let Some(surface) = self.egl_surface else { return false };
+        let Some(surface) = self.egl_surface else {
+            return false;
+        };
         if let Err(e) = egl.egl.swap_buffers(egl.display, surface) {
             ::log::error!("egl: eglSwapBuffers failed 0x{:04x}", e.native());
             return false;

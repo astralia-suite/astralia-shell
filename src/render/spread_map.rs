@@ -98,7 +98,9 @@ fn rank_evenly(values: &[f32]) -> Vec<f32> {
 
 fn gaussian_blur(values: &[f32], width: i32, height: i32, sigma: f32) -> Vec<f32> {
     let radius = (3.0 * sigma) as i32 + 1;
-    let mut kernel: Vec<f32> = (-radius..=radius).map(|i| (-((i * i) as f32) / (2.0 * sigma * sigma)).exp()).collect();
+    let mut kernel: Vec<f32> = (-radius..=radius)
+        .map(|i| (-((i * i) as f32) / (2.0 * sigma * sigma)).exp())
+        .collect();
     let sum: f32 = kernel.iter().sum();
     kernel.iter_mut().for_each(|k| *k /= sum);
     let pass = |src: &[f32], horizontal: bool| {
@@ -107,8 +109,11 @@ fn gaussian_blur(values: &[f32], width: i32, height: i32, sigma: f32) -> Vec<f32
             for x in 0..width {
                 let mut v = 0.0;
                 for i in -radius..=radius {
-                    let (sx, sy) =
-                        if horizontal { ((x + i).clamp(0, width - 1), y) } else { (x, (y + i).clamp(0, height - 1)) };
+                    let (sx, sy) = if horizontal {
+                        ((x + i).clamp(0, width - 1), y)
+                    } else {
+                        (x, (y + i).clamp(0, height - 1))
+                    };
                     v += kernel[(i + radius) as usize] * src[(sy * width + sx) as usize];
                 }
                 out[(y * width + x) as usize] = v;
@@ -145,7 +150,16 @@ impl Ord for Entry {
 
 /// Dijkstra over the 8-connected grid from every colony at its start time.
 fn arrival(cost: &[f32], colonies: &[(usize, f32)], w: i32, h: i32) -> Vec<f32> {
-    const STEPS: [(i32, i32); 8] = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)];
+    const STEPS: [(i32, i32); 8] = [
+        (-1, 0),
+        (1, 0),
+        (0, -1),
+        (0, 1),
+        (-1, -1),
+        (1, -1),
+        (-1, 1),
+        (1, 1),
+    ];
     #[allow(clippy::approx_constant)]
     const DIAGONAL: f32 = 1.4142;
     let mut time = vec![f32::INFINITY; cost.len()];
@@ -188,12 +202,17 @@ pub fn make_spread_map(seed: u32) -> SpreadMap {
     for (weight, [lo, hi]) in OCTAVE_WEIGHTS.iter().zip(OCTAVE_SCALES) {
         let scale = rng.uniform(lo, hi);
         let octave = value_noise(&mut rng, w, h, scale);
-        noise.iter_mut().zip(octave).for_each(|(n, o)| *n += weight * o);
+        noise
+            .iter_mut()
+            .zip(octave)
+            .for_each(|(n, o)| *n += weight * o);
     }
     let sharpness = rng.uniform(SHARPNESS_MIN, SHARPNESS_MAX);
     let grain = rng.uniform(GRAIN_MIN, GRAIN_MAX);
-    let cost: Vec<f32> =
-        noise.iter().map(|n| COST_FLOOR + (sharpness * (n - 0.5)).exp() + grain * rng.uniform(0.0, 1.0)).collect();
+    let cost: Vec<f32> = noise
+        .iter()
+        .map(|n| COST_FLOOR + (sharpness * (n - 0.5)).exp() + grain * rng.uniform(0.0, 1.0))
+        .collect();
 
     let count = rng.int(COLONIES_MIN, COLONIES_MAX);
     let delay = (cells as f32).sqrt() * COLONY_DELAY;
@@ -210,9 +229,18 @@ pub fn make_spread_map(seed: u32) -> SpreadMap {
     let mut rgba = Vec::with_capacity(cells * 4);
     for (r, g) in rank.iter().zip(&glow) {
         let (a, g) = (quantize16(*r), quantize16(*g));
-        rgba.extend_from_slice(&[(a >> 8) as u8, (a & 0xFF) as u8, (g >> 8) as u8, (g & 0xFF) as u8]);
+        rgba.extend_from_slice(&[
+            (a >> 8) as u8,
+            (a & 0xFF) as u8,
+            (g >> 8) as u8,
+            (g & 0xFF) as u8,
+        ]);
     }
-    SpreadMap { width: w, height: h, rgba }
+    SpreadMap {
+        width: w,
+        height: h,
+        rgba,
+    }
 }
 
 #[cfg(test)]
@@ -234,7 +262,9 @@ mod tests {
         let c = make_spread_map(8);
         let cells = (SPREAD_MAP_WIDTH * SPREAD_MAP_HEIGHT) as usize;
         assert!(
-            a.width == SPREAD_MAP_WIDTH && a.height == SPREAD_MAP_HEIGHT && a.rgba.len() == cells * 4,
+            a.width == SPREAD_MAP_WIDTH
+                && a.height == SPREAD_MAP_HEIGHT
+                && a.rgba.len() == cells * 4,
             "the spread map covers the whole grid in RGBA"
         );
         assert!(a.rgba == b.rgba, "the same seed gives the same spread");
@@ -242,7 +272,10 @@ mod tests {
 
         let ranks: Vec<u16> = (0..cells).map(|i| arrival(&a, i)).collect();
         let (low, high) = (*ranks.iter().min().unwrap(), *ranks.iter().max().unwrap());
-        assert!(low == 0 && high == 65535, "arrival ranks run from the first cell to the last");
+        assert!(
+            low == 0 && high == 65535,
+            "arrival ranks run from the first cell to the last"
+        );
 
         let mut sorted = ranks.clone();
         sorted.sort_unstable();
@@ -254,6 +287,9 @@ mod tests {
 
         let first = ranks.iter().position(|&r| r == 0).unwrap();
         let last = ranks.iter().position(|&r| r == 65535).unwrap();
-        assert!(glow(&a, first) < glow(&a, last), "the glow twin follows the spread, low where it starts");
+        assert!(
+            glow(&a, first) < glow(&a, last),
+            "the glow twin follows the spread, low where it starts"
+        );
     }
 }

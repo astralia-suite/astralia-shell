@@ -83,7 +83,11 @@ pub trait Host: Sized {
 
 impl<C> Shell<C> {
     pub fn new() -> Shell<C> {
-        Shell { bindings: Default::default(), tracked: Vec::new(), after: None }
+        Shell {
+            bindings: Default::default(),
+            tracked: Vec::new(),
+            after: None,
+        }
     }
 
     pub fn bind(&mut self, verb: ShellVerb, run: impl Fn(&mut C) + 'static) {
@@ -95,7 +99,10 @@ impl<C> Shell<C> {
     }
 
     pub fn bound_verbs(&self) -> Vec<ShellVerb> {
-        ShellVerb::ALL.into_iter().filter(|&v| self.bound(v)).collect()
+        ShellVerb::ALL
+            .into_iter()
+            .filter(|&v| self.bound(v))
+            .collect()
     }
 
     /// Runs after every verb, with the verb that ran.
@@ -113,7 +120,11 @@ impl<C> Shell<C> {
     }
 
     pub fn open_modules(&self, ctx: &C) -> Vec<String> {
-        self.tracked.iter().filter(|(_, is_open)| is_open(ctx)).map(|(name, _)| name.clone()).collect()
+        self.tracked
+            .iter()
+            .filter(|(_, is_open)| is_open(ctx))
+            .map(|(name, _)| name.clone())
+            .collect()
     }
 
     /// The `status` answer: the backend and the tracked modules open now.
@@ -126,8 +137,12 @@ impl<C> Shell<C> {
 impl<C: Host> Shell<C> {
     /// Runs the binding of `verb` on `ctx`, then the after hook; false when the verb is unbound.
     pub fn run(ctx: &mut C, verb: ShellVerb) -> bool {
-        let Some(shell) = ctx.shell() else { return false };
-        let Some(run) = shell.bindings[verb as usize].clone() else { return false };
+        let Some(shell) = ctx.shell() else {
+            return false;
+        };
+        let Some(run) = shell.bindings[verb as usize].clone() else {
+            return false;
+        };
         let after = shell.after.clone();
         run(ctx);
         if let Some(after) = after {
@@ -141,7 +156,19 @@ impl<C: Host> Shell<C> {
 pub fn report() -> String {
     let mut text = String::from("| Module |\n| --- |\n");
     for name in [
-        "bar", "launcher", "logout", "overview", "settings", "notification", "osd", "polkit", "wallpaper", "bamboo", "lock", "rain", "visualizer",
+        "bar",
+        "launcher",
+        "logout",
+        "overview",
+        "settings",
+        "notification",
+        "osd",
+        "polkit",
+        "wallpaper",
+        "bamboo",
+        "lock",
+        "rain",
+        "visualizer",
     ] {
         text += &format!("| `{name}` |\n");
     }
@@ -153,7 +180,11 @@ pub fn report() -> String {
 }
 
 fn list_or_none(names: &[&str]) -> String {
-    if names.is_empty() { "none".into() } else { names.join(" ") }
+    if names.is_empty() {
+        "none".into()
+    } else {
+        names.join(" ")
+    }
 }
 
 pub fn status(open: &[&str]) -> String {
@@ -166,9 +197,18 @@ pub struct Builtin {
 }
 
 pub const BUILTINS: [Builtin; 3] = [
-    Builtin { verb: "help", description: "list the available verbs" },
-    Builtin { verb: "kill", description: "gracefully quit astralia" },
-    Builtin { verb: "status", description: "show the backend and the open modules" },
+    Builtin {
+        verb: "help",
+        description: "list the available verbs",
+    },
+    Builtin {
+        verb: "kill",
+        description: "gracefully quit astralia",
+    },
+    Builtin {
+        verb: "status",
+        description: "show the backend and the open modules",
+    },
 ];
 
 pub fn help(entries: &[(&str, &str)]) -> String {
@@ -198,7 +238,10 @@ mod tests {
 
     #[test]
     fn status_text() {
-        assert_eq!(status(&["overview", "launcher"]), "backend: wayland\nopen: overview launcher\n");
+        assert_eq!(
+            status(&["overview", "launcher"]),
+            "backend: wayland\nopen: overview launcher\n"
+        );
         assert_eq!(status(&[]), "backend: wayland\nopen: none\n");
     }
 
@@ -224,34 +267,66 @@ mod tests {
     }
 
     fn fake() -> Fake {
-        Fake { shell: Shell::new(), calls: 0, after: 0, launcher_open: false, logout_open: false }
+        Fake {
+            shell: Shell::new(),
+            calls: 0,
+            after: 0,
+            launcher_open: false,
+            logout_open: false,
+        }
     }
 
     #[test]
     fn shell_bindings() {
         let mut f = fake();
         f.shell.after_verb(|f: &mut Fake, _| f.after += 1);
-        f.shell.bind(ShellVerb::Overview, |f: &mut Fake| f.calls += 1);
+        f.shell
+            .bind(ShellVerb::Overview, |f: &mut Fake| f.calls += 1);
         assert!(f.shell.bound(ShellVerb::Overview), "a verb binds");
-        assert!(Shell::run(&mut f, ShellVerb::Overview) && f.calls == 1 && f.after == 1, "running calls the module and the hook");
-        assert!(!Shell::run(&mut f, ShellVerb::Logout) && f.after == 1, "an unbound verb does nothing");
+        assert!(
+            Shell::run(&mut f, ShellVerb::Overview) && f.calls == 1 && f.after == 1,
+            "running calls the module and the hook"
+        );
+        assert!(
+            !Shell::run(&mut f, ShellVerb::Logout) && f.after == 1,
+            "an unbound verb does nothing"
+        );
 
-        f.shell.bind(ShellVerb::Logout, |f: &mut Fake| f.calls += 10);
-        assert_eq!(f.shell.bound_verbs(), vec![ShellVerb::Logout, ShellVerb::Overview], "bound verbs come in verb order");
-        assert!(Shell::run(&mut f, ShellVerb::Logout) && f.calls == 11, "a verb runs its binding");
+        f.shell
+            .bind(ShellVerb::Logout, |f: &mut Fake| f.calls += 10);
+        assert_eq!(
+            f.shell.bound_verbs(),
+            vec![ShellVerb::Logout, ShellVerb::Overview],
+            "bound verbs come in verb order"
+        );
+        assert!(
+            Shell::run(&mut f, ShellVerb::Logout) && f.calls == 11,
+            "a verb runs its binding"
+        );
 
         f.shell.track("overview", |f: &Fake| f.logout_open);
         f.shell.track("launcher", |_: &Fake| true);
-        assert!(f.shell.any_open(&f) && f.shell.open_modules(&f) == ["launcher"], "open modules are listed");
+        assert!(
+            f.shell.any_open(&f) && f.shell.open_modules(&f) == ["launcher"],
+            "open modules are listed"
+        );
         f.logout_open = true;
-        assert_eq!(f.shell.open_modules(&f).len(), 2, "a module that opens is listed too");
+        assert_eq!(
+            f.shell.open_modules(&f).len(),
+            2,
+            "a module that opens is listed too"
+        );
     }
 
     #[test]
     fn verbs_close_other_overlays() {
         let mut f = fake();
-        f.shell.bind(ShellVerb::Launcher, |f: &mut Fake| f.launcher_open = !f.launcher_open);
-        f.shell.bind(ShellVerb::Logout, |f: &mut Fake| f.logout_open = !f.logout_open);
+        f.shell.bind(ShellVerb::Launcher, |f: &mut Fake| {
+            f.launcher_open = !f.launcher_open
+        });
+        f.shell.bind(ShellVerb::Logout, |f: &mut Fake| {
+            f.logout_open = !f.logout_open
+        });
         f.shell.after_verb(|f: &mut Fake, verb| {
             if verb != ShellVerb::Launcher {
                 f.launcher_open = false;
@@ -263,9 +338,15 @@ mod tests {
         Shell::run(&mut f, ShellVerb::Launcher);
         assert!(f.launcher_open && !f.logout_open);
         Shell::run(&mut f, ShellVerb::Logout);
-        assert!(f.logout_open && !f.launcher_open, "opening the logout closes the launcher");
+        assert!(
+            f.logout_open && !f.launcher_open,
+            "opening the logout closes the launcher"
+        );
         Shell::run(&mut f, ShellVerb::Logout);
-        assert!(!f.logout_open && !f.launcher_open, "a second verb closes its own overlay");
+        assert!(
+            !f.logout_open && !f.launcher_open,
+            "a second verb closes its own overlay"
+        );
     }
 
     #[test]
@@ -273,11 +354,21 @@ mod tests {
         let mut f = fake();
         f.shell.track("settings", |f: &Fake| f.launcher_open);
         f.shell.track("logout", |f: &Fake| f.logout_open);
-        assert!(f.shell.status(&f).ends_with("open: none\n"), "nothing open, nothing listed");
+        assert!(
+            f.shell.status(&f).ends_with("open: none\n"),
+            "nothing open, nothing listed"
+        );
         f.launcher_open = true;
-        assert!(f.shell.status(&f).ends_with("open: settings\n"), "an open overlay is listed");
+        assert!(
+            f.shell.status(&f).ends_with("open: settings\n"),
+            "an open overlay is listed"
+        );
         f.logout_open = true;
-        assert_eq!(f.shell.status(&f).lines().last(), Some("open: settings logout"), "in the order they were tracked");
+        assert_eq!(
+            f.shell.status(&f).lines().last(),
+            Some("open: settings logout"),
+            "in the order they were tracked"
+        );
     }
 
     #[test]

@@ -6,16 +6,16 @@ use std::rc::Rc;
 use smithay_client_toolkit::compositor::CompositorState;
 use wayland_client::QueueHandle;
 
-use crate::wayland::State;
-use crate::wayland::render::egl::Egl;
-use crate::wayland::render::gl_canvas::GlCanvas;
-use crate::wayland::render::overlay::Overlay;
-use crate::wayland::render::renderer::Renderer;
 use crate::base::input::KeyEvent;
 use crate::config::polkit_config as cfg;
 use crate::modules::polkit::model::{Key, Model, prompt};
 use crate::modules::polkit::view;
 use crate::service::polkit::PolkitService;
+use crate::wayland::State;
+use crate::wayland::render::egl::Egl;
+use crate::wayland::render::gl_canvas::GlCanvas;
+use crate::wayland::render::overlay::Overlay;
+use crate::wayland::render::renderer::Renderer;
 
 pub struct Polkit {
     pub overlay: Overlay,
@@ -36,7 +36,13 @@ impl Polkit {
         model.on_closed = Some(Box::new(move || flag.set(true)));
         let mut canvas = GlCanvas::new();
         canvas.set_on_image_ready(wake);
-        Polkit { overlay: Overlay::new(cfg::LAYER_NAMESPACE), canvas, model, closed, stale: false }
+        Polkit {
+            overlay: Overlay::new(cfg::LAYER_NAMESPACE),
+            canvas,
+            model,
+            closed,
+            stale: false,
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -107,12 +113,20 @@ impl Polkit {
     }
 
     /// Paints one frame; true while the card animates, so the caller asks for another.
-    pub fn draw(&mut self, egl: &Egl, renderer: &mut Renderer, compositor: &CompositorState, service: Option<&PolkitService>) -> bool {
+    pub fn draw(
+        &mut self,
+        egl: &Egl,
+        renderer: &mut Renderer,
+        compositor: &CompositorState,
+        service: Option<&PolkitService>,
+    ) -> bool {
         self.model.tick(self.overlay.frame_time());
         self.settle(compositor);
         self.stale = false;
         let (width, height) = (self.overlay.width() as f32, self.overlay.height() as f32);
-        let Some(window) = self.overlay.window_mut() else { return false };
+        let Some(window) = self.overlay.window_mut() else {
+            return false;
+        };
         if !window.begin(egl, renderer) {
             return false;
         }

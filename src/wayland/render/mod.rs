@@ -7,11 +7,11 @@ pub mod overlay;
 pub mod overlay_panel;
 pub mod popup_window;
 pub mod renderer;
-pub mod texture_cache;
-pub mod wallpaper_column;
 pub mod text;
+pub mod texture_cache;
 pub mod thunder;
 pub mod toplevel_window;
+pub mod wallpaper_column;
 
 /// Device-pixel buffer size for a logical size at an integer scale (below 1 counts as 1).
 pub fn buffer_size(width: i32, height: i32, scale: i32) -> (i32, i32) {

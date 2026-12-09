@@ -6,13 +6,6 @@ use std::time::Duration;
 use smithay_client_toolkit::compositor::CompositorState;
 use wayland_client::QueueHandle;
 
-use crate::wayland::State;
-use crate::wayland::capture::ToplevelExportState;
-use crate::wayland::render::egl::Egl;
-use crate::wayland::render::gl_canvas::{GlCanvas, GlFrame};
-use crate::wayland::render::overlay::Overlay;
-use crate::wayland::render::renderer::Renderer;
-use crate::wayland::toplevel::{ToplevelList, toplevel_handles_for};
 use crate::base::input::KeyEvent;
 use crate::config::overview_config as cfg;
 use crate::modules::overview::model::{Model, Notify, Tile};
@@ -20,6 +13,13 @@ use crate::modules::overview::view;
 use crate::render::canvas::Canvas;
 use crate::render::geometry::Rect;
 use crate::service::compositor::Compositor;
+use crate::wayland::State;
+use crate::wayland::capture::ToplevelExportState;
+use crate::wayland::render::egl::Egl;
+use crate::wayland::render::gl_canvas::{GlCanvas, GlFrame};
+use crate::wayland::render::overlay::Overlay;
+use crate::wayland::render::renderer::Renderer;
+use crate::wayland::toplevel::{ToplevelList, toplevel_handles_for};
 
 pub const LAYER_NAMESPACE: &str = "astralia-shell-overview";
 
@@ -43,7 +43,16 @@ impl Overview {
     pub fn new(compositor: Rc<dyn Compositor>, notify: Notify) -> Overview {
         let mut model = Model::new(compositor.clone());
         model.on_notify = Some(notify);
-        Overview { overlay: Overlay::new(LAYER_NAMESPACE), canvas: GlCanvas::new(), model, compositor, output: String::new(), opened_by_widget: false, stale: false, hover_clickable: false }
+        Overview {
+            overlay: Overlay::new(LAYER_NAMESPACE),
+            canvas: GlCanvas::new(),
+            model,
+            compositor,
+            output: String::new(),
+            opened_by_widget: false,
+            stale: false,
+            hover_clickable: false,
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -71,7 +80,11 @@ impl Overview {
                 self.output = output.to_string();
                 // Before the first configure the open waits in the overlay; `configure` starts the model then.
                 if self.overlay.is_open() {
-                    self.model.open(&self.output, self.overlay.width() as f32, self.overlay.height() as f32);
+                    self.model.open(
+                        &self.output,
+                        self.overlay.width() as f32,
+                        self.overlay.height() as f32,
+                    );
                 }
             }
             return;
@@ -146,7 +159,15 @@ impl Overview {
     /// Paints one frame, asking for fresh thumbnails of the drawn windows; true while a tween or a
     /// drag runs, so the caller asks for another.
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&mut self, egl: &Egl, renderer: &mut Renderer, wl: &CompositorState, capture: &mut ToplevelExportState, toplevels: &ToplevelList, qh: &QueueHandle<State>) -> bool {
+    pub fn draw(
+        &mut self,
+        egl: &Egl,
+        renderer: &mut Renderer,
+        wl: &CompositorState,
+        capture: &mut ToplevelExportState,
+        toplevels: &ToplevelList,
+        qh: &QueueHandle<State>,
+    ) -> bool {
         self.model.tick(self.overlay.frame_time());
         self.settle(wl);
         let open = self.overlay.is_open() && self.available();
@@ -159,7 +180,9 @@ impl Overview {
             }
         }
         let opacity = self.overlay.opacity();
-        let Some(window) = self.overlay.window_mut() else { return false };
+        let Some(window) = self.overlay.window_mut() else {
+            return false;
+        };
         if !window.begin(egl, renderer) {
             return false;
         }
@@ -168,27 +191,51 @@ impl Overview {
         let mut frame = self.canvas.begin(renderer, scale);
         frame.set_opacity(opacity);
         if open {
-            view::paint(&mut frame, &mut self.model, &mut |frame: &mut GlFrame, tile: &Tile, rect: Rect, radius: f32| match capture.texture(&tile.address) {
-                Some(tex) => {
-                    frame.texture(tex, rect, radius);
-                    true
-                }
-                None => false,
-            });
+            view::paint(
+                &mut frame,
+                &mut self.model,
+                &mut |frame: &mut GlFrame, tile: &Tile, rect: Rect, radius: f32| match capture
+                    .texture(&tile.address)
+                {
+                    Some(tex) => {
+                        frame.texture(tex, rect, radius);
+                        true
+                    }
+                    None => false,
+                },
+            );
         }
         frame.flush();
         if let Some(window) = self.overlay.window_mut() {
             window.end(egl);
         }
-        let live: Vec<String> = if open { self.compositor.state().clients.iter().map(|c| c.address.clone()).collect() } else { Vec::new() };
+        let live: Vec<String> = if open {
+            self.compositor
+                .state()
+                .clients
+                .iter()
+                .map(|c| c.address.clone())
+                .collect()
+        } else {
+            Vec::new()
+        };
         capture.prune(renderer, &live);
         self.model.animating() || self.model.dragging()
     }
 
     /// One capture request per tile, through its toplevel handle where the compositor needs one.
-    fn request_captures(&self, capture: &mut ToplevelExportState, toplevels: &ToplevelList, qh: &QueueHandle<State>) {
+    fn request_captures(
+        &self,
+        capture: &mut ToplevelExportState,
+        toplevels: &ToplevelList,
+        qh: &QueueHandle<State>,
+    ) {
         let by_handle = self.compositor.capture_by_toplevel_handle();
-        let handles = if by_handle { toplevel_handles_for(toplevels, &self.compositor.state().clients) } else { Default::default() };
+        let handles = if by_handle {
+            toplevel_handles_for(toplevels, &self.compositor.state().clients)
+        } else {
+            Default::default()
+        };
         for tile in self.model.tiles() {
             let toplevel = handles.get(&tile.address);
             if !by_handle || toplevel.is_some() {

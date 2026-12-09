@@ -11,6 +11,12 @@ use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Proxy, QueueHandle};
 
+use crate::base::input::{Button, KeyEvent};
+use crate::modules::bar::model::Item;
+use crate::modules::bar::model::items::item_for;
+use crate::modules::bar::panel::content::{PanelSources, add_panels};
+use crate::modules::bar::panel::core::panel_set::{PanelAnchor, PanelId, PanelSet};
+use crate::render::geometry::Rect;
 use crate::wayland::monitor::Redraw;
 use crate::wayland::render::egl::Egl;
 use crate::wayland::render::gl_canvas::GlCanvas;
@@ -18,12 +24,6 @@ use crate::wayland::render::overlay_panel::OverlayPanel;
 use crate::wayland::render::popup_window::PopupWindow;
 use crate::wayland::render::renderer::Renderer;
 use crate::wayland::{Ctx, State};
-use crate::base::input::{Button, KeyEvent};
-use crate::modules::bar::model::Item;
-use crate::modules::bar::model::items::item_for;
-use crate::modules::bar::panel::content::{PanelSources, add_panels};
-use crate::modules::bar::panel::core::panel_set::{PanelAnchor, PanelId, PanelSet};
-use crate::render::geometry::Rect;
 
 pub struct PanelSurface {
     set: PanelSet,
@@ -39,7 +39,15 @@ pub struct PanelSurface {
 }
 
 impl PanelSurface {
-    pub fn new(compositor: &WlCompositorState, layer_shell: &LayerShell, qh: &QueueHandle<State>, output: &WlOutput, redraw: &Redraw, card_top: f32, sources: &PanelSources) -> PanelSurface {
+    pub fn new(
+        compositor: &WlCompositorState,
+        layer_shell: &LayerShell,
+        qh: &QueueHandle<State>,
+        output: &WlOutput,
+        redraw: &Redraw,
+        card_top: f32,
+        sources: &PanelSources,
+    ) -> PanelSurface {
         let mut set = PanelSet::new();
         add_panels(&mut set, sources);
         let changed = redraw.clone();
@@ -75,7 +83,11 @@ impl PanelSurface {
     /// Every surface this panel host has, for dropping input focus when they go.
     pub fn surface_ids(&self) -> Vec<ObjectId> {
         let mut ids = vec![self.overlay.window.layer.wl_surface().id()];
-        ids.extend(self.popup.as_ref().map(|p| p.window.layer.wl_surface().id()));
+        ids.extend(
+            self.popup
+                .as_ref()
+                .map(|p| p.window.layer.wl_surface().id()),
+        );
         ids
     }
 
@@ -85,8 +97,14 @@ impl PanelSurface {
 
     /// The bar item whose panel is open (the active one first), and whether a clock panel is open.
     pub fn open_item(&self) -> (Option<Item>, bool) {
-        let open = self.set.active_id().or_else(|| PanelId::ALL.into_iter().find(|&id| self.set.find(id).is_some_and(|p| p.is_open())));
-        let clock = [PanelId::Time, PanelId::Date].into_iter().any(|id| self.set.find(id).is_some_and(|p| p.is_open()));
+        let open = self.set.active_id().or_else(|| {
+            PanelId::ALL
+                .into_iter()
+                .find(|&id| self.set.find(id).is_some_and(|p| p.is_open()))
+        });
+        let clock = [PanelId::Time, PanelId::Date]
+            .into_iter()
+            .any(|id| self.set.find(id).is_some_and(|p| p.is_open()));
         (open.and_then(item_for), clock)
     }
 
@@ -174,13 +192,27 @@ impl PanelSurface {
 
     /// Creates, moves or removes the popup to match what the active panel wants.
     fn sync_popup(&mut self, ctx: &mut Ctx) {
-        let want = self.set.active().filter(|p| p.popup_wanted()).map(|p| (p.popup_anchor(), p.popup_width(), p.popup_height()));
+        let want = self
+            .set
+            .active()
+            .filter(|p| p.popup_wanted())
+            .map(|p| (p.popup_anchor(), p.popup_width(), p.popup_height()));
         let (Some((anchor, w, h)), Some(xdg)) = (want, ctx.xdg) else {
             self.destroy_popup(ctx.egl);
             return;
         };
         let Some(popup) = &mut self.popup else {
-            self.popup = PopupWindow::new(ctx.compositor, xdg, ctx.qh, &self.overlay.window.layer, anchor, w as i32, h as i32, ctx.seat, self.press_serial);
+            self.popup = PopupWindow::new(
+                ctx.compositor,
+                xdg,
+                ctx.qh,
+                &self.overlay.window.layer,
+                anchor,
+                w as i32,
+                h as i32,
+                ctx.seat,
+                self.press_serial,
+            );
             self.popup_box = (anchor, w, h);
             return;
         };
@@ -194,8 +226,12 @@ impl PanelSurface {
     }
 
     fn paint_popup(&mut self, ctx: &mut Ctx) {
-        let Some(popup) = self.popup.as_mut().filter(|p| p.configured) else { return };
-        let Some(panel) = self.set.active().filter(|p| p.popup_wanted()) else { return };
+        let Some(popup) = self.popup.as_mut().filter(|p| p.configured) else {
+            return;
+        };
+        let Some(panel) = self.set.active().filter(|p| p.popup_wanted()) else {
+            return;
+        };
         if !popup.window.begin(ctx.egl, ctx.renderer) {
             return;
         }
@@ -206,8 +242,16 @@ impl PanelSurface {
     }
 
     /// The compositor placed `popup`; true when it is this host's.
-    pub fn popup_configure(&mut self, ctx: &mut Ctx, popup: &Popup, width: i32, height: i32) -> bool {
-        let Some(mine) = self.popup.as_mut().filter(|p| p.is(popup)) else { return false };
+    pub fn popup_configure(
+        &mut self,
+        ctx: &mut Ctx,
+        popup: &Popup,
+        width: i32,
+        height: i32,
+    ) -> bool {
+        let Some(mine) = self.popup.as_mut().filter(|p| p.is(popup)) else {
+            return false;
+        };
         mine.configure(ctx.egl, width, height);
         self.paint_popup(ctx);
         true
@@ -226,7 +270,15 @@ impl PanelSurface {
         true
     }
 
-    pub fn press(&mut self, ctx: &mut Ctx, surface: &WlSurface, button: Button, x: f64, y: f64, serial: u32) {
+    pub fn press(
+        &mut self,
+        ctx: &mut Ctx,
+        surface: &WlSurface,
+        button: Button,
+        x: f64,
+        y: f64,
+        serial: u32,
+    ) {
         self.press_serial = serial;
         if self.popup.as_ref().is_some_and(|p| p.owns(surface)) {
             if let Some(panel) = self.set.active() {
@@ -263,7 +315,9 @@ impl PanelSurface {
 
     pub fn move_to(&mut self, surface: &WlSurface, x: f64, y: f64) {
         let on_popup = self.popup.as_ref().map(|p| p.owns(surface));
-        let Some(panel) = self.set.active() else { return };
+        let Some(panel) = self.set.active() else {
+            return;
+        };
         match on_popup {
             Some(true) => {
                 panel.hover_popup(x, y);
@@ -287,7 +341,11 @@ impl PanelSurface {
 
     pub fn wants_hand(&self, surface: &WlSurface, x: f64, y: f64) -> bool {
         if self.popup.as_ref().is_some_and(|p| p.owns(surface)) {
-            return self.set.active_id().and_then(|id| self.set.find(id)).is_some_and(|p| p.popup_clickable(x, y));
+            return self
+                .set
+                .active_id()
+                .and_then(|id| self.set.find(id))
+                .is_some_and(|p| p.popup_clickable(x, y));
         }
         self.set.clickable(x, y)
     }

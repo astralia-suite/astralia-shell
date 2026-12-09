@@ -1,6 +1,8 @@
 //! Items, the status pill, workspaces, the dock and the dividers, in that order.
 
-use super::chips::{IconCell, chip_fill, paint_badge, paint_icon_label, paint_icon_row, paint_pill, paint_two_lines};
+use super::chips::{
+    IconCell, chip_fill, paint_badge, paint_icon_label, paint_icon_row, paint_pill, paint_two_lines,
+};
 use super::style::StyleSpec;
 use crate::config::bar_layout;
 use crate::modules::bar::model::zones::STATUS_MEMBERS;
@@ -42,14 +44,34 @@ fn paint_item(canvas: &mut dyn Canvas, style: &StyleSpec, view: &ItemView, id: I
     if !view.visible || view.grouped || view.rect.w <= 0.0 {
         return;
     }
-    paint_pill(canvas, style, view.rect, view.tint.unwrap_or_else(|| function_fill(id, style)));
+    paint_pill(
+        canvas,
+        style,
+        view.rect,
+        view.tint.unwrap_or_else(|| function_fill(id, style)),
+    );
     if !view.detail.is_empty() || !view.lead.is_empty() {
-        paint_two_lines(canvas, style, view.rect, glyph, &view.lead, &view.label, &view.detail, view.expand);
+        paint_two_lines(
+            canvas,
+            style,
+            view.rect,
+            glyph,
+            &view.lead,
+            &view.label,
+            &view.detail,
+            view.expand,
+        );
     } else {
         paint_icon_label(canvas, style, view.rect, glyph, &view.label, view.expand);
     }
     if view.alert {
-        canvas.rounded(view.rect, metrics::RADIUS_WIDGET, palette().critical_alpha15, 0.0, Color::default());
+        canvas.rounded(
+            view.rect,
+            metrics::RADIUS_WIDGET,
+            palette().critical_alpha15,
+            0.0,
+            Color::default(),
+        );
     }
 }
 
@@ -62,9 +84,23 @@ fn paint_status(canvas: &mut dyn Canvas, model: &Model) {
         .iter()
         .map(|&id| model.item(id))
         .filter(|v| v.visible)
-        .filter_map(|v| Some(IconCell { glyph: v.glyph?, icon_w: v.icon_w, label: &v.label, label_w: v.label_w, amount: v.expand }))
+        .filter_map(|v| {
+            Some(IconCell {
+                glyph: v.glyph?,
+                icon_w: v.icon_w,
+                label: &v.label,
+                label_w: v.label_w,
+                amount: v.expand,
+            })
+        })
         .collect();
-    paint_icon_row(canvas, model.style(), layout.status, &cells, model.style().icon_gap);
+    paint_icon_row(
+        canvas,
+        model.style(),
+        layout.status,
+        &cells,
+        model.style().icon_gap,
+    );
 }
 
 fn paint_workspaces(canvas: &mut dyn Canvas, model: &Model) {
@@ -76,14 +112,31 @@ fn paint_workspaces(canvas: &mut dyn Canvas, model: &Model) {
     let p = palette();
     if style.workspace_badges {
         for ws in model.workspaces() {
-            paint_badge(canvas, style, ws.rect, &ws.id.to_string(), workspace_fill(ws, p.pop_a, p.pop_b, p.accent));
+            paint_badge(
+                canvas,
+                style,
+                ws.rect,
+                &ws.id.to_string(),
+                workspace_fill(ws, p.pop_a, p.pop_b, p.accent),
+            );
         }
         return;
     }
     paint_pill(canvas, style, layout.workspaces, style.bg);
-    let pill = StickerStyle { outline: p.border_outer, border_width: metrics::BORDER_THIN, shadow: 0.0, ..StickerStyle::default() };
+    let pill = StickerStyle {
+        outline: p.border_outer,
+        border_width: metrics::BORDER_THIN,
+        shadow: 0.0,
+        ..StickerStyle::default()
+    };
     for ws in model.workspaces() {
-        sticker(canvas, ws.rect, ws.rect.h / 2.0, workspace_fill(ws, p.accent, p.pop_b, p.paper), &pill);
+        sticker(
+            canvas,
+            ws.rect,
+            ws.rect.h / 2.0,
+            workspace_fill(ws, p.accent, p.pop_b, p.paper),
+            &pill,
+        );
     }
 }
 
@@ -107,11 +160,24 @@ fn paint_dock(canvas: &mut dyn Canvas, model: &Model) {
             continue;
         }
         let size = canvas.image_size(image);
-        let scale = if size.w > 0.0 && size.h > 0.0 { (icon / size.w).min(icon / size.h) } else { 1.0 };
+        let scale = if size.w > 0.0 && size.h > 0.0 {
+            (icon / size.w).min(icon / size.h)
+        } else {
+            1.0
+        };
         let (w, h) = ((size.w * scale).round(), (size.h * scale).round());
         let x = (layout.dock.x + pad + slot.x).round();
-        let focus = if slot.entry.focused { bar_layout::DOCK_FOCUSED_ALPHA } else { bar_layout::DOCK_UNFOCUSED_ALPHA };
-        let r = Rect { x: x + ((icon - w) / 2.0).round(), y: y + ((icon - h) / 2.0).round(), w, h };
+        let focus = if slot.entry.focused {
+            bar_layout::DOCK_FOCUSED_ALPHA
+        } else {
+            bar_layout::DOCK_UNFOCUSED_ALPHA
+        };
+        let r = Rect {
+            x: x + ((icon - w) / 2.0).round(),
+            y: y + ((icon - h) / 2.0).round(),
+            w,
+            h,
+        };
         canvas.draw_image(image, r, with_alpha(tokens::WHITE, focus * slot.appear));
     }
 }
@@ -128,7 +194,15 @@ pub fn paint(canvas: &mut dyn Canvas, model: &Model) {
     let layout = model.layout_ref();
     let h = layout.height * bar_layout::DIVIDER_HEIGHT_RATIO;
     for &x in &layout.dividers {
-        canvas.rect(Rect { x: x.floor(), y: (layout.height - h) / 2.0, w: bar_layout::DIVIDER_WIDTH, h }, palette().text_alpha20);
+        canvas.rect(
+            Rect {
+                x: x.floor(),
+                y: (layout.height - h) / 2.0,
+                w: bar_layout::DIVIDER_WIDTH,
+                h,
+            },
+            palette().text_alpha20,
+        );
     }
 }
 
@@ -142,14 +216,31 @@ mod tests {
     use crate::modules::bar::model::Sources;
     use crate::modules::bar::paint::style::{BarStyle, style_spec};
     use crate::render::recording_canvas::{OpKind, RecordingCanvas};
-    use crate::service::compositor::{CompositorClient, CompositorState, MonitorWorkspaces, NullCompositor, Workspace};
+    use crate::service::compositor::{
+        CompositorClient, CompositorState, MonitorWorkspaces, NullCompositor, Workspace,
+    };
 
     fn model(style: BarStyle) -> (Model, RecordingCanvas) {
         animation::set_instant(true);
         let mut state = CompositorState::default();
-        let ws = |id| Workspace { id, name: id.to_string(), occupied: true };
-        state.by_monitor.insert("DP-1".into(), MonitorWorkspaces { active_id: 2, workspaces: vec![ws(1), ws(2)] });
-        state.clients.push(CompositorClient { address: "0x1".into(), window_class: "kitty".into(), workspace_id: 2, ..Default::default() });
+        let ws = |id| Workspace {
+            id,
+            name: id.to_string(),
+            occupied: true,
+        };
+        state.by_monitor.insert(
+            "DP-1".into(),
+            MonitorWorkspaces {
+                active_id: 2,
+                workspaces: vec![ws(1), ws(2)],
+            },
+        );
+        state.clients.push(CompositorClient {
+            address: "0x1".into(),
+            window_class: "kitty".into(),
+            workspace_id: 2,
+            ..Default::default()
+        });
         let compositor = Rc::new(NullCompositor::default());
         compositor.set_state(state);
         let sources = Sources {
@@ -213,7 +304,14 @@ mod tests {
     fn bar_interaction_paints() {
         let (m, mut canvas) = model(BarStyle::Continuous);
         paint(&mut canvas, &m);
-        assert!(canvas.count(OpKind::Text) >= 4 && canvas.count(OpKind::Rect) >= 1, "painting draws glyphs and dividers");
-        assert_eq!(canvas.count(OpKind::BeginGroup), canvas.count(OpKind::EndGroup), "groups are balanced");
+        assert!(
+            canvas.count(OpKind::Text) >= 4 && canvas.count(OpKind::Rect) >= 1,
+            "painting draws glyphs and dividers"
+        );
+        assert_eq!(
+            canvas.count(OpKind::BeginGroup),
+            canvas.count(OpKind::EndGroup),
+            "groups are balanced"
+        );
     }
 }

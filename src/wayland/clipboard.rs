@@ -18,17 +18,30 @@ use super::State;
 use crate::base::input;
 
 /// Text types, best first.
-const MIMES: [&str; 5] = ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "TEXT", "STRING"];
+const MIMES: [&str; 5] = [
+    "text/plain;charset=utf-8",
+    "text/plain",
+    "UTF8_STRING",
+    "TEXT",
+    "STRING",
+];
 const MAX_PASTE: usize = 1 << 20;
 
 /// Higher is better; 0 is not text.
 pub fn mime_rank(mime: &str) -> usize {
-    MIMES.iter().position(|m| *m == mime).map_or(0, |i| MIMES.len() - i)
+    MIMES
+        .iter()
+        .position(|m| *m == mime)
+        .map_or(0, |i| MIMES.len() - i)
 }
 
 /// The best text type among `offered`.
 pub fn best_mime(offered: &[String]) -> Option<String> {
-    offered.iter().filter(|m| mime_rank(m) > 0).max_by_key(|m| mime_rank(m)).cloned()
+    offered
+        .iter()
+        .filter(|m| mime_rank(m) > 0)
+        .max_by_key(|m| mime_rank(m))
+        .cloned()
 }
 
 fn set_nonblocking(fd: i32) {
@@ -52,8 +65,20 @@ pub struct Clipboard {
 }
 
 impl Clipboard {
-    pub fn new(manager: DataDeviceManagerState, qh: QueueHandle<State>, handle: LoopHandle<'static, State>) -> Clipboard {
-        Clipboard { manager, device: RefCell::default(), source: RefCell::default(), text: RefCell::new(Rc::from("")), serial: Cell::new(0), qh, handle }
+    pub fn new(
+        manager: DataDeviceManagerState,
+        qh: QueueHandle<State>,
+        handle: LoopHandle<'static, State>,
+    ) -> Clipboard {
+        Clipboard {
+            manager,
+            device: RefCell::default(),
+            source: RefCell::default(),
+            text: RefCell::new(Rc::from("")),
+            serial: Cell::new(0),
+            qh,
+            handle,
+        }
     }
 
     pub fn bind_seat(&self, seat: &WlSeat) {
@@ -64,7 +89,12 @@ impl Clipboard {
 
     /// A paste target asked for our selection: write the text off the loop thread.
     pub fn send(&self, source: &WlDataSource, pipe: WritePipe) {
-        if !self.source.borrow().as_ref().is_some_and(|s| s.inner() == source) {
+        if !self
+            .source
+            .borrow()
+            .as_ref()
+            .is_some_and(|s| s.inner() == source)
+        {
             return;
         }
         let text = self.text.borrow().clone().to_string();
@@ -104,9 +134,17 @@ impl input::Clipboard for Clipboard {
             done(self.text.borrow().to_string());
             return;
         }
-        let offer = self.device.borrow().as_ref().and_then(|d| d.data().selection_offer());
-        let Some(offer) = offer else { return done(String::new()) };
-        let Some(mime) = offer.with_mime_types(best_mime) else { return done(String::new()) };
+        let offer = self
+            .device
+            .borrow()
+            .as_ref()
+            .and_then(|d| d.data().selection_offer());
+        let Some(offer) = offer else {
+            return done(String::new());
+        };
+        let Some(mime) = offer.with_mime_types(best_mime) else {
+            return done(String::new());
+        };
         let pipe = match offer.receive(mime) {
             Ok(pipe) => pipe,
             Err(e) => {
@@ -122,7 +160,9 @@ impl input::Clipboard for Clipboard {
             loop {
                 // SAFETY: the pipe is only read here; `NoIoDrop` keeps it open.
                 match unsafe { file.get_mut() }.read(&mut buf) {
-                    Ok(n) if n > 0 && received.borrow().len() < MAX_PASTE => received.borrow_mut().extend_from_slice(&buf[..n]),
+                    Ok(n) if n > 0 && received.borrow().len() < MAX_PASTE => {
+                        received.borrow_mut().extend_from_slice(&buf[..n])
+                    }
                     Err(e) if e.kind() == ErrorKind::WouldBlock => return PostAction::Continue,
                     Err(e) if e.kind() == ErrorKind::Interrupted => {}
                     _ => break,
@@ -145,12 +185,24 @@ mod tests {
 
     #[test]
     fn clipboard_mime_rank() {
-        assert!(mime_rank("text/plain;charset=utf-8") > mime_rank("text/plain"), "UTF-8 text first");
-        assert!(mime_rank("text/plain") > mime_rank("UTF8_STRING"), "then plain text");
-        assert!(mime_rank("UTF8_STRING") > mime_rank("TEXT") && mime_rank("TEXT") > mime_rank("STRING"));
+        assert!(
+            mime_rank("text/plain;charset=utf-8") > mime_rank("text/plain"),
+            "UTF-8 text first"
+        );
+        assert!(
+            mime_rank("text/plain") > mime_rank("UTF8_STRING"),
+            "then plain text"
+        );
+        assert!(
+            mime_rank("UTF8_STRING") > mime_rank("TEXT") && mime_rank("TEXT") > mime_rank("STRING")
+        );
         assert_eq!(mime_rank("image/png"), 0, "anything else is not text");
         let offered = ["image/png", "UTF8_STRING", "text/plain"].map(String::from);
-        assert_eq!(best_mime(&offered), Some("text/plain".to_string()), "the best text type of an offer");
+        assert_eq!(
+            best_mime(&offered),
+            Some("text/plain".to_string()),
+            "the best text type of an offer"
+        );
         assert_eq!(best_mime(&["image/png".to_string()]), None);
     }
 }

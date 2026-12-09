@@ -14,8 +14,8 @@ use wayland_client::{Proxy, QueueHandle};
 
 use super::egl::Egl;
 use super::layer_window::LayerWindow;
-use crate::wayland::State;
 use crate::base::animation::{AnimationManager, Easing, Value, value, writer};
+use crate::wayland::State;
 
 pub const OVERLAY_FADE_MS: f32 = 220.0;
 pub const OVERLAY_FADE_OWNER: u64 = 1;
@@ -34,7 +34,13 @@ pub struct OverlayState<O> {
 
 impl<O> Default for OverlayState<O> {
     fn default() -> Self {
-        OverlayState { open: false, opacity: value(0.0), animations: AnimationManager::default(), output: None, release_due: Rc::default() }
+        OverlayState {
+            open: false,
+            opacity: value(0.0),
+            animations: AnimationManager::default(),
+            output: None,
+            release_due: Rc::default(),
+        }
     }
 }
 
@@ -55,9 +61,18 @@ impl<O: PartialEq> OverlayState<O> {
             return opening;
         }
         let due = self.release_due.clone();
-        let on_done = (!opening).then(|| Box::new(move |_: &mut AnimationManager| due.set(true)) as _);
+        let on_done =
+            (!opening).then(|| Box::new(move |_: &mut AnimationManager| due.set(true)) as _);
         let target = if opening { 1.0 } else { 0.0 };
-        self.animations.animate(self.opacity.get(), target, OVERLAY_FADE_MS, Easing::EaseOutCubic, writer(&self.opacity), on_done, OVERLAY_FADE_OWNER);
+        self.animations.animate(
+            self.opacity.get(),
+            target,
+            OVERLAY_FADE_MS,
+            Easing::EaseOutCubic,
+            writer(&self.opacity),
+            on_done,
+            OVERLAY_FADE_OWNER,
+        );
         opening
     }
 
@@ -97,7 +112,12 @@ pub struct PanelHeightReveal {
 #[cfg(test)]
 impl Default for PanelHeightReveal {
     fn default() -> Self {
-        PanelHeightReveal { visible: value(-1.0), target: -1.0, closing: false, closed: Rc::default() }
+        PanelHeightReveal {
+            visible: value(-1.0),
+            target: -1.0,
+            closing: false,
+            closed: Rc::default(),
+        }
     }
 }
 
@@ -121,7 +141,15 @@ impl PanelHeightReveal {
             return self.visible.get();
         }
         self.target = target_h;
-        animations.animate(self.visible.get(), target_h, OVERLAY_FADE_MS, Easing::EaseOutCubic, writer(&self.visible), None, PANEL_HEIGHT_ANIM_OWNER);
+        animations.animate(
+            self.visible.get(),
+            target_h,
+            OVERLAY_FADE_MS,
+            Easing::EaseOutCubic,
+            writer(&self.visible),
+            None,
+            PANEL_HEIGHT_ANIM_OWNER,
+        );
         self.visible.get()
     }
 
@@ -130,7 +158,15 @@ impl PanelHeightReveal {
         self.closing = true;
         let closed = self.closed.clone();
         let on_done = Box::new(move |_: &mut AnimationManager| closed.set(true));
-        animations.animate(self.visible.get(), 0.0, OVERLAY_FADE_MS, Easing::EaseOutCubic, writer(&self.visible), Some(on_done), PANEL_HEIGHT_ANIM_OWNER);
+        animations.animate(
+            self.visible.get(),
+            0.0,
+            OVERLAY_FADE_MS,
+            Easing::EaseOutCubic,
+            writer(&self.visible),
+            Some(on_done),
+            PANEL_HEIGHT_ANIM_OWNER,
+        );
     }
 
     /// True once when a close finished; the reveal then starts over.
@@ -166,7 +202,12 @@ pub struct Overlay {
 
 impl Overlay {
     pub fn new(namespace: &'static str) -> Overlay {
-        Overlay { namespace, state: OverlayState::default(), window: None, pending_fade: None }
+        Overlay {
+            namespace,
+            state: OverlayState::default(),
+            window: None,
+            pending_fade: None,
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -184,8 +225,17 @@ impl Overlay {
 
     /// Puts a closed overlay on `output`, destroying its surface on any other output first. An open
     /// overlay stays where it is.
-    pub fn bind(&mut self, egl: &Egl, compositor: &CompositorState, layer_shell: &LayerShell, qh: &QueueHandle<State>, output: &WlOutput, output_name: &str) {
-        if self.state.open || (self.window.is_some() && self.state.output.as_ref() == Some(output)) {
+    pub fn bind(
+        &mut self,
+        egl: &Egl,
+        compositor: &CompositorState,
+        layer_shell: &LayerShell,
+        qh: &QueueHandle<State>,
+        output: &WlOutput,
+        output_name: &str,
+    ) {
+        if self.state.open || (self.window.is_some() && self.state.output.as_ref() == Some(output))
+        {
             return;
         }
         if self.window.is_some() {
@@ -193,19 +243,30 @@ impl Overlay {
         }
         self.destroy_surface(egl);
         let surface = compositor.create_surface(qh);
-        let layer = layer_shell.create_layer_surface(qh, surface, Layer::Overlay, Some(self.namespace.to_string()), Some(output));
+        let layer = layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Overlay,
+            Some(self.namespace.to_string()),
+            Some(output),
+        );
         layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
         layer.set_exclusive_zone(-1);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         set_input_region(layer.wl_surface(), compositor, false);
         layer.commit();
         self.window = Some(LayerWindow::new(layer, 1));
-        self.state = OverlayState { output: Some(output.clone()), ..OverlayState::default() };
+        self.state = OverlayState {
+            output: Some(output.clone()),
+            ..OverlayState::default()
+        };
     }
 
     /// Opens or starts closing; before the first configure the toggle waits for it. True when it opens.
     pub fn toggle(&mut self, compositor: &CompositorState, fade: bool) -> bool {
-        let Some(window) = &self.window else { return false };
+        let Some(window) = &self.window else {
+            return false;
+        };
         if window.egl_surface.is_none() {
             let opening = self.pending_fade.is_none() && !self.state.open;
             self.pending_fade = if opening { Some(fade) } else { None };
@@ -215,7 +276,10 @@ impl Overlay {
         let opening = self.state.toggle(fade);
         if !was_open {
             self.set_input(compositor, true);
-            ::log::info!("panel: {} acquired exclusive keyboard interactivity", self.namespace);
+            ::log::info!(
+                "panel: {} acquired exclusive keyboard interactivity",
+                self.namespace
+            );
         }
         if self.state.tick(Instant::now()) {
             self.set_input(compositor, false);
@@ -225,12 +289,19 @@ impl Overlay {
 
     fn set_input(&self, compositor: &CompositorState, open: bool) {
         let Some(window) = &self.window else { return };
-        let interactivity = if open { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::None };
+        let interactivity = if open {
+            KeyboardInteractivity::Exclusive
+        } else {
+            KeyboardInteractivity::None
+        };
         window.layer.set_keyboard_interactivity(interactivity);
         set_input_region(window.layer.wl_surface(), compositor, open);
         window.layer.wl_surface().commit();
         if !open {
-            ::log::info!("panel: {} released exclusive keyboard interactivity", self.namespace);
+            ::log::info!(
+                "panel: {} released exclusive keyboard interactivity",
+                self.namespace
+            );
         }
     }
 
@@ -243,8 +314,16 @@ impl Overlay {
     }
 
     /// A configure; returns whether a toggle queued before it opened the overlay now.
-    pub fn configure(&mut self, egl: &Egl, compositor: &CompositorState, width: i32, height: i32) -> bool {
-        let Some(window) = &mut self.window else { return false };
+    pub fn configure(
+        &mut self,
+        egl: &Egl,
+        compositor: &CompositorState,
+        width: i32,
+        height: i32,
+    ) -> bool {
+        let Some(window) = &mut self.window else {
+            return false;
+        };
         window.set_height(height);
         window.configure(egl, width);
         match self.pending_fade.take() {
@@ -290,7 +369,9 @@ impl Overlay {
 
     /// See `LayerWindow::frame_time`; now while there is no window.
     pub fn frame_time(&self) -> Instant {
-        self.window.as_ref().map_or_else(Instant::now, LayerWindow::frame_time)
+        self.window
+            .as_ref()
+            .map_or_else(Instant::now, LayerWindow::frame_time)
     }
 
     pub fn window_mut(&mut self) -> Option<&mut LayerWindow> {
@@ -311,7 +392,11 @@ impl Overlay {
 
     /// When bound to `removed`, destroys the surface and resets the overlay; returns the destroyed
     /// surface so input focus on it can be dropped.
-    pub fn release_output(&mut self, egl: &Egl, removed: &WlOutput) -> Option<wayland_client::backend::ObjectId> {
+    pub fn release_output(
+        &mut self,
+        egl: &Egl,
+        removed: &WlOutput,
+    ) -> Option<wayland_client::backend::ObjectId> {
         if !self.state.release_output(removed) {
             return None;
         }
@@ -339,14 +424,31 @@ mod tests {
 
     #[test]
     fn overlay_release_on_output_removed() {
-        let mut state: OverlayState<u32> = OverlayState { output: Some(1), ..OverlayState::default() };
+        let mut state: OverlayState<u32> = OverlayState {
+            output: Some(1),
+            ..OverlayState::default()
+        };
         assert!(state.toggle(false), "the first toggle opens");
         assert!(state.open && state.opacity.get() == 1.0);
-        assert!(!state.release_output(&2), "removing another output changes nothing");
+        assert!(
+            !state.release_output(&2),
+            "removing another output changes nothing"
+        );
         assert!(state.open && state.output == Some(1));
-        assert!(state.release_output(&1), "removing the bound output releases the overlay");
-        assert!(!state.open && state.opacity.get() == 0.0 && state.output.is_none() && !state.animations.has_active());
-        assert!(!state.release_output(&1), "an unbound overlay has nothing to release");
+        assert!(
+            state.release_output(&1),
+            "removing the bound output releases the overlay"
+        );
+        assert!(
+            !state.open
+                && state.opacity.get() == 0.0
+                && state.output.is_none()
+                && !state.animations.has_active()
+        );
+        assert!(
+            !state.release_output(&1),
+            "an unbound overlay has nothing to release"
+        );
     }
 
     #[test]
@@ -358,9 +460,18 @@ mod tests {
         state.tick(t0 + Duration::from_millis(500));
         assert_eq!(state.opacity.get(), 1.0);
         assert!(!state.toggle(true), "the second toggle closes");
-        assert!(state.open, "a closing overlay keeps input until the fade ends");
-        assert!(!state.tick(Instant::now() + Duration::from_millis(10)), "no release mid-fade");
-        assert!(state.tick(Instant::now() + Duration::from_millis(500)), "the fade's end releases it");
+        assert!(
+            state.open,
+            "a closing overlay keeps input until the fade ends"
+        );
+        assert!(
+            !state.tick(Instant::now() + Duration::from_millis(10)),
+            "no release mid-fade"
+        );
+        assert!(
+            state.tick(Instant::now() + Duration::from_millis(500)),
+            "the fade's end releases it"
+        );
         assert!(state.opacity.get() == 0.0);
     }
 
@@ -370,22 +481,45 @@ mod tests {
         let mut r = PanelHeightReveal::default();
         r.open();
         let t0 = Instant::now();
-        assert_eq!(r.tick(&mut anims, 100.0), 0.0, "the first tick starts from nothing");
+        assert_eq!(
+            r.tick(&mut anims, 100.0),
+            0.0,
+            "the first tick starts from nothing"
+        );
         anims.tick(t0 + Duration::from_millis(110));
         let mid = r.tick(&mut anims, 100.0);
-        assert!(mid > 0.0 && mid < 100.0, "half way the height is partly revealed: {mid}");
+        assert!(
+            mid > 0.0 && mid < 100.0,
+            "half way the height is partly revealed: {mid}"
+        );
         anims.tick(t0 + Duration::from_millis(500));
         assert_eq!(r.tick(&mut anims, 100.0), 100.0);
-        assert_eq!(r.tick(&mut anims, 100.3), 100.0, "a change under half a pixel is ignored");
+        assert_eq!(
+            r.tick(&mut anims, 100.3),
+            100.0,
+            "a change under half a pixel is ignored"
+        );
         r.tick(&mut anims, 200.0);
         anims.tick(Instant::now() + Duration::from_millis(500));
-        assert_eq!(r.tick(&mut anims, 200.0), 200.0, "a new target animates to it");
+        assert_eq!(
+            r.tick(&mut anims, 200.0),
+            200.0,
+            "a new target animates to it"
+        );
         r.close(&mut anims);
-        assert_eq!(r.tick(&mut anims, 300.0), 200.0, "a closing reveal ignores new targets");
+        assert_eq!(
+            r.tick(&mut anims, 300.0),
+            200.0,
+            "a closing reveal ignores new targets"
+        );
         assert!(!r.take_closed());
         anims.tick(Instant::now() + Duration::from_millis(500));
         assert!(r.take_closed(), "the close finishes once");
         assert!(!r.take_closed());
-        assert_eq!(r.tick(&mut anims, 50.0), 0.0, "and the next tick starts over");
+        assert_eq!(
+            r.tick(&mut anims, 50.0),
+            0.0,
+            "and the next tick starts over"
+        );
     }
 }

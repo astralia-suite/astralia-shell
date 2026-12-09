@@ -18,13 +18,28 @@ pub struct OverlayPanel {
 }
 
 impl OverlayPanel {
-    pub fn new(compositor: &CompositorState, layer_shell: &LayerShell, qh: &QueueHandle<State>, output: &WlOutput, namespace: &str) -> OverlayPanel {
+    pub fn new(
+        compositor: &CompositorState,
+        layer_shell: &LayerShell,
+        qh: &QueueHandle<State>,
+        output: &WlOutput,
+        namespace: &str,
+    ) -> OverlayPanel {
         let surface = compositor.create_surface(qh);
-        let layer = layer_shell.create_layer_surface(qh, surface, Layer::Overlay, Some(namespace.to_string()), Some(output));
+        let layer = layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Overlay,
+            Some(namespace.to_string()),
+            Some(output),
+        );
         layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
         layer.set_exclusive_zone(-1);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
-        let panel = OverlayPanel { window: LayerWindow::new(layer, 1), open: false };
+        let panel = OverlayPanel {
+            window: LayerWindow::new(layer, 1),
+            open: false,
+        };
         panel.update_input_region(compositor);
         panel.window.layer.commit();
         panel
@@ -49,7 +64,11 @@ impl OverlayPanel {
             return;
         }
         self.open = open;
-        let interactivity = if open { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::None };
+        let interactivity = if open {
+            KeyboardInteractivity::Exclusive
+        } else {
+            KeyboardInteractivity::None
+        };
         self.window.layer.set_keyboard_interactivity(interactivity);
         self.update_input_region(compositor);
         self.window.layer.commit();

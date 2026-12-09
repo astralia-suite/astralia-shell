@@ -14,7 +14,11 @@ use crate::config::overview_config as cfg;
 use crate::render::geometry::Rect;
 use crate::render::scroll::ScrollMetrics;
 use crate::render::scroll_sequence::{ScrollSequence, ScrollTimings};
-use crate::service::compositor::{CloseScope, Compositor, CompositorMonitor, CompositorState, WorkArea, compositor_logical_size, compositor_monitor_by_id, compositor_monitor_by_name, compositor_work_area, active_workspace, window_count};
+use crate::service::compositor::{
+    CloseScope, Compositor, CompositorMonitor, CompositorState, WorkArea, active_workspace,
+    compositor_logical_size, compositor_monitor_by_id, compositor_monitor_by_name,
+    compositor_work_area, window_count,
+};
 use crate::service::icon::window_icon_path;
 
 /// Shows the user a message (summary, body).
@@ -54,12 +58,22 @@ struct Block {
 }
 
 fn make_block(work_w: f64, work_h: f64, group: i32, scale: f32, x: f32, y: f32) -> Block {
-    Block { group, x, y, cell_w: (work_w.max(1.0) as f32 * scale).round(), cell_h: (work_h.max(1.0) as f32 * scale).round() }
+    Block {
+        group,
+        x,
+        y,
+        cell_w: (work_w.max(1.0) as f32 * scale).round(),
+        cell_h: (work_h.max(1.0) as f32 * scale).round(),
+    }
 }
 
 /// How many monitors sit wholly before each one along an axis, so blocks of monitors that do not
 /// overlap on that axis get a gap between them.
-fn separation_steps(monitors: &[CompositorMonitor], position: fn(&CompositorMonitor) -> f64, extent: usize) -> Vec<f32> {
+fn separation_steps(
+    monitors: &[CompositorMonitor],
+    position: fn(&CompositorMonitor) -> f64,
+    extent: usize,
+) -> Vec<f32> {
     let mut order: Vec<usize> = (0..monitors.len()).collect();
     order.sort_by(|&a, &b| position(&monitors[a]).total_cmp(&position(&monitors[b])));
     let mut steps = vec![0.0f32; monitors.len()];
@@ -78,11 +92,18 @@ fn separation_steps(monitors: &[CompositorMonitor], position: fn(&CompositorMoni
 fn tile_owner(address: &str, component: u64) -> u64 {
     let mut hasher = DefaultHasher::new();
     address.hash(&mut hasher);
-    1000u64.wrapping_add(hasher.finish() << 2).wrapping_add(component)
+    1000u64
+        .wrapping_add(hasher.finish() << 2)
+        .wrapping_add(component)
 }
 
 fn rect_of(v: &[Value; 4]) -> Rect {
-    Rect { x: v[0].get(), y: v[1].get(), w: v[2].get(), h: v[3].get() }
+    Rect {
+        x: v[0].get(),
+        y: v[1].get(),
+        w: v[2].get(),
+        h: v[3].get(),
+    }
 }
 
 struct TileAnim {
@@ -179,12 +200,17 @@ impl Model {
 
     fn grid(&self) -> Grid {
         let per_monitor = self.compositor.workspaces_per_monitor().max(1);
-        Grid { columns: cfg::COLUMNS, rows: (per_monitor + cfg::COLUMNS - 1) / cfg::COLUMNS }
+        Grid {
+            columns: cfg::COLUMNS,
+            rows: (per_monitor + cfg::COLUMNS - 1) / cfg::COLUMNS,
+        }
     }
 
     /// The icon file for a window class, looked up once per class.
     pub fn icon_path(&mut self, window_class: &str) -> &str {
-        self.icon_paths.entry(window_class.to_string()).or_insert_with(|| window_icon_path(window_class))
+        self.icon_paths
+            .entry(window_class.to_string())
+            .or_insert_with(|| window_icon_path(window_class))
     }
 
     pub fn open(&mut self, output_name: &str, width: f32, height: f32) {
@@ -210,7 +236,8 @@ impl Model {
         }
         self.dragging = false;
         let done = self.sequence_done.clone();
-        self.sequence.close(&mut self.animations, Some(Box::new(move || done.set(true))));
+        self.sequence
+            .close(&mut self.animations, Some(Box::new(move || done.set(true))));
         self.settle();
     }
 
@@ -304,7 +331,12 @@ impl Model {
     }
 
     pub fn indicator(&self) -> Option<Rect> {
-        self.indicator_visible.then(|| Rect { x: self.indicator_x.get(), y: self.indicator_y.get(), w: self.indicator_size.0, h: self.indicator_size.1 })
+        self.indicator_visible.then(|| Rect {
+            x: self.indicator_x.get(),
+            y: self.indicator_y.get(),
+            w: self.indicator_size.0,
+            h: self.indicator_size.1,
+        })
     }
 
     fn find_cell(&self, workspace: i32) -> Option<&Cell> {
@@ -326,8 +358,14 @@ impl Model {
         let state = self.compositor.state();
 
         if self.global_mode && !state.monitors.is_empty() {
-            let gap_x = spacing * (columns - 1.0) + pad * 2.0 + cfg::GLOBAL_BLOCK_SPACING + scroll_style.reach() * 2.0;
-            let gap_y = spacing * (rows - 1.0) + pad * 2.0 + cfg::GLOBAL_BLOCK_SPACING + scroll_style.overhang * 2.0;
+            let gap_x = spacing * (columns - 1.0)
+                + pad * 2.0
+                + cfg::GLOBAL_BLOCK_SPACING
+                + scroll_style.reach() * 2.0;
+            let gap_y = spacing * (rows - 1.0)
+                + pad * 2.0
+                + cfg::GLOBAL_BLOCK_SPACING
+                + scroll_style.overhang * 2.0;
             let frame_x = 2.0 * (pad + cfg::MARGIN + scroll_style.reach());
             let frame_y = 2.0 * (pad + cfg::MARGIN);
             let ms = &state.monitors;
@@ -342,20 +380,25 @@ impl Model {
                 let fixed_y = steps_y[i] * gap_y + spacing * (rows - 1.0) + frame_y;
                 let per_x = ((m.x - min_x + area.width.max(1.0)) * f64::from(grid.columns)) as f32;
                 let per_y = ((m.y - min_y + area.height.max(1.0)) * f64::from(grid.rows)) as f32;
-                scale = scale.min((width - fixed_x) / per_x).min((height - fixed_y) / per_y);
+                scale = scale
+                    .min((width - fixed_x) / per_x)
+                    .min((height - fixed_y) / per_y);
             }
             let scale = scale.max(0.01);
             layout.scale = scale;
             for (i, m) in ms.iter().enumerate() {
                 let area = compositor_work_area(m);
-                let x = ((m.x - min_x) * f64::from(grid.columns) * f64::from(scale)) as f32 + steps_x[i] * gap_x;
-                let y = ((m.y - min_y) * f64::from(grid.rows) * f64::from(scale)) as f32 + steps_y[i] * gap_y;
+                let x = ((m.x - min_x) * f64::from(grid.columns) * f64::from(scale)) as f32
+                    + steps_x[i] * gap_x;
+                let y = ((m.y - min_y) * f64::from(grid.rows) * f64::from(scale)) as f32
+                    + steps_y[i] * gap_y;
                 let group = page_of(grid, active_workspace(&state, &m.name));
                 blocks.push(make_block(area.width, area.height, group, scale, x, y));
             }
         } else {
             let (mut work_w, mut work_h) = (f64::from(width), f64::from(height));
-            if let Some(area) = compositor_monitor_by_name(&state, &self.output_name).map(compositor_work_area)
+            if let Some(area) =
+                compositor_monitor_by_name(&state, &self.output_name).map(compositor_work_area)
                 && area.width > 0.0
                 && area.height > 0.0
             {
@@ -368,7 +411,14 @@ impl Model {
             let fit_x = (width - frame_x - spacing * (columns - 1.0)) / (work_w as f32 * columns);
             let fit_y = (height - frame_y - spacing * (rows - 1.0)) / (work_h as f32 * rows);
             layout.scale = cfg::SCALE.min(fit_x).min(fit_y).max(0.01);
-            blocks.push(make_block(work_w, work_h, self.group, layout.scale, 0.0, 0.0));
+            blocks.push(make_block(
+                work_w,
+                work_h,
+                self.group,
+                layout.scale,
+                0.0,
+                0.0,
+            ));
         }
         drop(state);
 
@@ -408,27 +458,58 @@ impl Model {
 
     fn rebuild_tiles(&mut self) {
         let state = self.compositor.state();
-        let mut visible: Vec<_> = state.clients.iter().filter(|c| self.find_cell(c.workspace_id).is_some()).collect();
-        visible.sort_by_key(|c| (c.pinned, c.floating, c.fullscreen > 0, c.workspace_id, std::cmp::Reverse(c.focus_history_id)));
+        let mut visible: Vec<_> = state
+            .clients
+            .iter()
+            .filter(|c| self.find_cell(c.workspace_id).is_some())
+            .collect();
+        visible.sort_by_key(|c| {
+            (
+                c.pinned,
+                c.floating,
+                c.fullscreen > 0,
+                c.workspace_id,
+                std::cmp::Reverse(c.focus_history_id),
+            )
+        });
         let fallback = compositor_monitor_by_name(&state, &self.output_name);
         let mut tiles = Vec::with_capacity(visible.len());
         for client in visible {
             let source = compositor_monitor_by_id(&state, client.monitor_id).or(fallback);
-            let mut area = source.map_or(WorkArea { x: 0.0, y: 0.0, width: f64::from(self.width), height: f64::from(self.height) }, compositor_work_area);
+            let mut area = source.map_or(
+                WorkArea {
+                    x: 0.0,
+                    y: 0.0,
+                    width: f64::from(self.width),
+                    height: f64::from(self.height),
+                },
+                compositor_work_area,
+            );
             area.width = area.width.max(1.0);
             area.height = area.height.max(1.0);
-            let Some(cell) = self.find_cell(client.workspace_id).map(|c| c.rect) else { continue };
+            let Some(cell) = self.find_cell(client.workspace_id).map(|c| c.rect) else {
+                continue;
+            };
             let (cell_w, cell_h) = (f64::from(cell.w), f64::from(cell.h));
             let scale = (cell_w / area.width).min(cell_h / area.height);
             let w = (client.size[0] * scale).max(1.0).min(cell_w);
             let h = (client.size[1] * scale).max(1.0).min(cell_h);
-            let x = ((client.at[0] - area.x) * scale).max(0.0).clamp(0.0, (cell_w - w).max(0.0));
-            let y = ((client.at[1] - area.y) * scale).max(0.0).clamp(0.0, (cell_h - h).max(0.0));
+            let x = ((client.at[0] - area.x) * scale)
+                .max(0.0)
+                .clamp(0.0, (cell_w - w).max(0.0));
+            let y = ((client.at[1] - area.y) * scale)
+                .max(0.0)
+                .clamp(0.0, (cell_h - h).max(0.0));
             tiles.push(Tile {
                 address: client.address.clone(),
                 window_class: client.window_class.clone(),
                 workspace: client.workspace_id,
-                rect: Rect { x: (f64::from(cell.x) + x) as f32, y: (f64::from(cell.y) + y) as f32, w: w as f32, h: h as f32 },
+                rect: Rect {
+                    x: (f64::from(cell.x) + x) as f32,
+                    y: (f64::from(cell.y) + y) as f32,
+                    w: w as f32,
+                    h: h as f32,
+                },
             });
         }
         drop(state);
@@ -437,23 +518,45 @@ impl Model {
             match self.tile_anim.get_mut(&tile.address) {
                 None => {
                     let r = tile.rect;
-                    self.tile_anim.insert(tile.address.clone(), TileAnim { current: [value(r.x), value(r.y), value(r.w), value(r.h)], target: r });
+                    self.tile_anim.insert(
+                        tile.address.clone(),
+                        TileAnim {
+                            current: [value(r.x), value(r.y), value(r.w), value(r.h)],
+                            target: r,
+                        },
+                    );
                 }
                 Some(anim) if anim.target != tile.rect => {
                     let (from, to) = (anim.target, tile.rect);
-                    let pairs = [(from.x, to.x), (from.y, to.y), (from.w, to.w), (from.h, to.h)];
+                    let pairs = [
+                        (from.x, to.x),
+                        (from.y, to.y),
+                        (from.w, to.w),
+                        (from.h, to.h),
+                    ];
                     for (component, (a, b)) in pairs.into_iter().enumerate() {
                         let owner = tile_owner(&tile.address, component as u64);
-                        self.animations.animate(a, b, cfg::ANIM_MS, Easing::EaseOutCubic, writer(&anim.current[component]), None, owner);
+                        self.animations.animate(
+                            a,
+                            b,
+                            cfg::ANIM_MS,
+                            Easing::EaseOutCubic,
+                            writer(&anim.current[component]),
+                            None,
+                            owner,
+                        );
                     }
                     anim.target = to;
                 }
                 Some(_) => {}
             }
         }
-        self.tile_anim.retain(|address, _| tiles.iter().any(|t| &t.address == address));
+        self.tile_anim
+            .retain(|address, _| tiles.iter().any(|t| &t.address == address));
         if self.dragging {
-            let (mut rest, dragged): (Vec<_>, Vec<_>) = tiles.into_iter().partition(|t| t.address != self.drag_address);
+            let (mut rest, dragged): (Vec<_>, Vec<_>) = tiles
+                .into_iter()
+                .partition(|t| t.address != self.drag_address);
             rest.extend(dragged);
             tiles = rest;
         }
@@ -462,7 +565,11 @@ impl Model {
 
     fn update_indicator(&mut self) {
         self.indicator_visible = false;
-        let monitor = if self.global_mode { self.state().focused_monitor.clone() } else { self.output_name.clone() };
+        let monitor = if self.global_mode {
+            self.state().focused_monitor.clone()
+        } else {
+            self.output_name.clone()
+        };
         let active = self.active_workspace(&monitor);
         let page = page_of(self.grid(), active);
         let Some(rect) = self.find_cell(active).map(|c| c.rect) else {
@@ -480,8 +587,24 @@ impl Model {
             self.indicator_page = page;
         } else if self.indicator_target.x != rect.x || self.indicator_target.y != rect.y {
             let (x, y) = (self.indicator_x.get(), self.indicator_y.get());
-            self.animations.animate(x, rect.x, cfg::ANIM_MS, Easing::EaseOutCubic, writer(&self.indicator_x), None, OWNER_INDICATOR_X);
-            self.animations.animate(y, rect.y, cfg::ANIM_MS, Easing::EaseOutCubic, writer(&self.indicator_y), None, OWNER_INDICATOR_Y);
+            self.animations.animate(
+                x,
+                rect.x,
+                cfg::ANIM_MS,
+                Easing::EaseOutCubic,
+                writer(&self.indicator_x),
+                None,
+                OWNER_INDICATOR_X,
+            );
+            self.animations.animate(
+                y,
+                rect.y,
+                cfg::ANIM_MS,
+                Easing::EaseOutCubic,
+                writer(&self.indicator_y),
+                None,
+                OWNER_INDICATOR_Y,
+            );
             self.indicator_target = rect;
         }
         self.indicator_size = (rect.w, rect.h);
@@ -502,7 +625,10 @@ impl Model {
 
     /// Where `tile` draws now: mid-tween, or under the pointer while dragged.
     pub fn tile_rect(&self, tile: &Tile) -> Rect {
-        let mut rect = self.tile_anim.get(&tile.address).map_or(tile.rect, |a| rect_of(&a.current));
+        let mut rect = self
+            .tile_anim
+            .get(&tile.address)
+            .map_or(tile.rect, |a| rect_of(&a.current));
         if self.dragging && tile.address == self.drag_address {
             rect.x = (self.drag_pointer.0 - self.drag_offset.0) as f32;
             rect.y = (self.drag_pointer.1 - self.drag_offset.1) as f32;
@@ -516,7 +642,8 @@ impl Model {
         if shift {
             self.compositor.swap_workspace(workspace, self.global_mode);
         } else if alt {
-            self.compositor.move_workspace_in(workspace, self.global_mode);
+            self.compositor
+                .move_workspace_in(workspace, self.global_mode);
         } else {
             self.compositor.focus_workspace(workspace, self.global_mode);
         }
@@ -551,7 +678,11 @@ impl Model {
                     KeyKind::Down => 1,
                     _ => 0,
                 };
-                self.select(step(grid, self.group, self.selected, d_col, d_row), event.shift, event.alt);
+                self.select(
+                    step(grid, self.group, self.selected, d_col, d_row),
+                    event.shift,
+                    event.alt,
+                );
                 true
             }
             KeyKind::Tab => {
@@ -572,9 +703,17 @@ impl Model {
                 true
             }
             KeyKind::Text if (u32::from(b'0')..=u32::from(b'9')).contains(&sym) => {
-                let position = if sym == u32::from(b'0') { 10 } else { (sym - u32::from(b'0')) as i32 };
+                let position = if sym == u32::from(b'0') {
+                    10
+                } else {
+                    (sym - u32::from(b'0')) as i32
+                };
                 if position <= grid.per_page() {
-                    self.select(self.group * grid.per_page() + position, event.shift, event.alt);
+                    self.select(
+                        self.group * grid.per_page() + position,
+                        event.shift,
+                        event.alt,
+                    );
                 }
                 true
             }
@@ -582,12 +721,14 @@ impl Model {
                 if event.ctrl {
                     self.compositor.close_windows(CloseScope::All, -1);
                 } else if event.shift {
-                    let id = compositor_monitor_by_name(&self.state(), &self.output_name).map(|m| m.id);
+                    let id =
+                        compositor_monitor_by_name(&self.state(), &self.output_name).map(|m| m.id);
                     if let Some(id) = id {
                         self.compositor.close_windows(CloseScope::Monitor, id);
                     }
                 } else {
-                    self.compositor.close_windows(CloseScope::Workspace, self.selected);
+                    self.compositor
+                        .close_windows(CloseScope::Workspace, self.selected);
                 }
                 true
             }
@@ -601,7 +742,13 @@ impl Model {
             return;
         }
         self.press_mods = (shift, alt);
-        let hit = self.tiles.iter().rev().map(|t| (t, self.tile_rect(t))).find(|(_, r)| r.contains(x, y)).map(|(t, r)| (t.address.clone(), t.workspace, r));
+        let hit = self
+            .tiles
+            .iter()
+            .rev()
+            .map(|t| (t, self.tile_rect(t)))
+            .find(|(_, r)| r.contains(x, y))
+            .map(|(t, r)| (t.address.clone(), t.workspace, r));
         if let Some((address, workspace, drawn)) = hit {
             self.dragging = true;
             self.drag_address = address;
@@ -620,7 +767,15 @@ impl Model {
             return;
         }
         let m = cfg::MARGIN;
-        let near_panel = self.layout.panels.iter().any(|p| Rect { x: p.x - m, y: p.y - m, w: p.w + 2.0 * m, h: p.h + 2.0 * m }.contains(x, y));
+        let near_panel = self.layout.panels.iter().any(|p| {
+            Rect {
+                x: p.x - m,
+                y: p.y - m,
+                w: p.w + 2.0 * m,
+                h: p.h + 2.0 * m,
+            }
+            .contains(x, y)
+        });
         if !near_panel {
             self.close_requested = true;
         }
@@ -641,9 +796,12 @@ impl Model {
         }
         self.dragging = false;
         let (x, y) = self.drag_pointer;
-        let Some(workspace) = self.cell_at(x, y).map(|c| c.workspace) else { return };
+        let Some(workspace) = self.cell_at(x, y).map(|c| c.workspace) else {
+            return;
+        };
         if workspace != self.drag_from {
-            self.compositor.move_window(&self.drag_address, workspace, self.global_mode);
+            self.compositor
+                .move_window(&self.drag_address, workspace, self.global_mode);
         } else {
             self.select(workspace, self.press_mods.0, self.press_mods.1);
         }
@@ -651,6 +809,8 @@ impl Model {
 
     /// Whether a press at `(x, y)` would act on a tile or a cell.
     pub fn clickable(&self, x: f64, y: f64) -> bool {
-        self.fully_open() && (self.tiles.iter().any(|t| self.tile_rect(t).contains(x, y)) || self.cell_at(x, y).is_some())
+        self.fully_open()
+            && (self.tiles.iter().any(|t| self.tile_rect(t).contains(x, y))
+                || self.cell_at(x, y).is_some())
     }
 }

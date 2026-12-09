@@ -8,7 +8,11 @@ pub fn display_name(gecos: &str, login: &str) -> String {
     if !first.is_empty() {
         return first.to_string();
     }
-    if login.is_empty() { "unknown".into() } else { login.to_string() }
+    if login.is_empty() {
+        "unknown".into()
+    } else {
+        login.to_string()
+    }
 }
 
 /// `(gecos, login)` of the current user.
@@ -20,13 +24,22 @@ fn passwd() -> Option<(String, String)> {
         if entry.is_null() {
             return None;
         }
-        let text = |p: *const libc::c_char| if p.is_null() { String::new() } else { CStr::from_ptr(p).to_string_lossy().into_owned() };
+        let text = |p: *const libc::c_char| {
+            if p.is_null() {
+                String::new()
+            } else {
+                CStr::from_ptr(p).to_string_lossy().into_owned()
+            }
+        };
         Some((text((*entry).pw_gecos), text((*entry).pw_name)))
     }
 }
 
 pub fn user_name() -> String {
-    passwd().map_or_else(|| "unknown".into(), |(gecos, login)| display_name(&gecos, &login))
+    passwd().map_or_else(
+        || "unknown".into(),
+        |(gecos, login)| display_name(&gecos, &login),
+    )
 }
 
 /// The login name PAM authenticates; `unknown` when the passwd entry is missing.
@@ -42,7 +55,16 @@ pub fn login_name_of(uid: u32) -> Option<String> {
     unsafe {
         let mut entry: libc::passwd = std::mem::zeroed();
         let mut result = std::ptr::null_mut();
-        if libc::getpwuid_r(uid, &mut entry, buffer.as_mut_ptr(), buffer.len(), &mut result) != 0 || result.is_null() || entry.pw_name.is_null() {
+        if libc::getpwuid_r(
+            uid,
+            &mut entry,
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &mut result,
+        ) != 0
+            || result.is_null()
+            || entry.pw_name.is_null()
+        {
             return None;
         }
         Some(CStr::from_ptr(entry.pw_name).to_string_lossy().into_owned()).filter(|n| !n.is_empty())
@@ -59,7 +81,10 @@ pub fn face_path() -> String {
     if let Some((_, login)) = passwd().filter(|(_, login)| !login.is_empty()) {
         candidates.push(format!("/var/lib/AccountsService/icons/{login}"));
     }
-    candidates.into_iter().find(|p| std::fs::File::open(p).is_ok()).unwrap_or_default()
+    candidates
+        .into_iter()
+        .find(|p| std::fs::File::open(p).is_ok())
+        .unwrap_or_default()
 }
 
 pub fn uptime_text(seconds: libc::c_long) -> String {
@@ -80,8 +105,14 @@ pub fn uptime() -> String {
 /// `PRETTY_NAME` from an os-release file, unquoted; `Linux` when it is missing.
 pub fn parse_os_name(os_release: &str) -> String {
     for line in os_release.lines() {
-        let Some(value) = line.strip_prefix("PRETTY_NAME=") else { continue };
-        let value = if value.len() >= 2 && value.starts_with('"') && value.ends_with('"') { &value[1..value.len() - 1] } else { value };
+        let Some(value) = line.strip_prefix("PRETTY_NAME=") else {
+            continue;
+        };
+        let value = if value.len() >= 2 && value.starts_with('"') && value.ends_with('"') {
+            &value[1..value.len() - 1]
+        } else {
+            value
+        };
         return value.to_string();
     }
     "Linux".into()
@@ -97,9 +128,21 @@ mod tests {
 
     #[test]
     fn user_os_name() {
-        assert_eq!(parse_os_name("NAME=\"Arch Linux\"\nPRETTY_NAME=\"Arch Linux\"\nID=arch\n"), "Arch Linux", "quoted pretty name");
-        assert_eq!(parse_os_name("PRETTY_NAME=Plain\n"), "Plain", "unquoted pretty name");
-        assert_eq!(parse_os_name("ID=arch\n"), "Linux", "missing pretty name falls back");
+        assert_eq!(
+            parse_os_name("NAME=\"Arch Linux\"\nPRETTY_NAME=\"Arch Linux\"\nID=arch\n"),
+            "Arch Linux",
+            "quoted pretty name"
+        );
+        assert_eq!(
+            parse_os_name("PRETTY_NAME=Plain\n"),
+            "Plain",
+            "unquoted pretty name"
+        );
+        assert_eq!(
+            parse_os_name("ID=arch\n"),
+            "Linux",
+            "missing pretty name falls back"
+        );
     }
 
     #[test]

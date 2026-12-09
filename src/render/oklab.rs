@@ -26,11 +26,19 @@ pub struct LinearRgb {
 use std::f32::consts::PI;
 
 pub fn srgb_to_linear(c: f32) -> f32 {
-    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 pub fn linear_to_srgb(c: f32) -> f32 {
-    if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
+    if c <= 0.003_130_8 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 #[allow(clippy::excessive_precision)]
@@ -46,7 +54,11 @@ pub fn oklab_from_linear(r: f32, g: f32, b: f32) -> Oklab {
 }
 
 pub fn oklab_from_color(c: Color) -> Oklab {
-    oklab_from_linear(srgb_to_linear(c.r), srgb_to_linear(c.g), srgb_to_linear(c.b))
+    oklab_from_linear(
+        srgb_to_linear(c.r),
+        srgb_to_linear(c.g),
+        srgb_to_linear(c.b),
+    )
 }
 
 #[allow(clippy::excessive_precision)]
@@ -64,22 +76,37 @@ pub fn linear_from_oklab(lab: Oklab) -> LinearRgb {
 
 pub fn in_gamut(c: LinearRgb) -> bool {
     const EPS: f32 = 1e-4;
-    [c.r, c.g, c.b].iter().all(|v| (-EPS..=1.0 + EPS).contains(v))
+    [c.r, c.g, c.b]
+        .iter()
+        .all(|v| (-EPS..=1.0 + EPS).contains(v))
 }
 
 pub fn color_from_linear(c: LinearRgb, alpha: f32) -> Color {
     let encode = |v: f32| linear_to_srgb(v.clamp(0.0, 1.0));
-    Color { r: encode(c.r), g: encode(c.g), b: encode(c.b), a: alpha }
+    Color {
+        r: encode(c.r),
+        g: encode(c.g),
+        b: encode(c.b),
+        a: alpha,
+    }
 }
 
 pub fn oklab_from_oklch(lch: Oklch) -> Oklab {
     let rad = lch.h * PI / 180.0;
-    Oklab { l: lch.l, a: lch.c * rad.cos(), b: lch.c * rad.sin() }
+    Oklab {
+        l: lch.l,
+        a: lch.c * rad.cos(),
+        b: lch.c * rad.sin(),
+    }
 }
 
 pub fn oklch_from_oklab(lab: Oklab) -> Oklch {
     let h = lab.b.atan2(lab.a) * 180.0 / PI;
-    Oklch { l: lab.l, c: lab.a.hypot(lab.b), h: if h < 0.0 { h + 360.0 } else { h } }
+    Oklch {
+        l: lab.l,
+        c: lab.a.hypot(lab.b),
+        h: if h < 0.0 { h + 360.0 } else { h },
+    }
 }
 
 pub fn oklch_from_color(c: Color) -> Oklch {
@@ -139,17 +166,35 @@ mod tests {
         for hex in ["#9B57F4", "#DBAA24", "#0A0614", "#40E0D0", "#808080"] {
             let c = color(hex);
             let back = color_from_oklch(oklch_from_color(c), 1.0);
-            assert!(near(back.r, c.r, 2e-3) && near(back.g, c.g, 2e-3) && near(back.b, c.b, 2e-3), "{hex}");
+            assert!(
+                near(back.r, c.r, 2e-3) && near(back.g, c.g, 2e-3) && near(back.b, c.b, 2e-3),
+                "{hex}"
+            );
         }
 
-        let clipped = color_from_oklch(Oklch { l: 0.9, c: 0.4, h: 140.0 }, 1.0);
+        let clipped = color_from_oklch(
+            Oklch {
+                l: 0.9,
+                c: 0.4,
+                h: 140.0,
+            },
+            1.0,
+        );
         for ch in [clipped.r, clipped.g, clipped.b] {
             assert!((0.0..=1.0).contains(&ch));
         }
         assert!(near(oklch_from_color(clipped).h, 140.0, 3.0));
 
-        assert!(near(contrast_ratio(color("#FFFFFF"), color("#000000")), 21.0, 0.05));
-        assert!(near(contrast_ratio(color("#777777"), color("#777777")), 1.0, 1e-4));
+        assert!(near(
+            contrast_ratio(color("#FFFFFF"), color("#000000")),
+            21.0,
+            0.05
+        ));
+        assert!(near(
+            contrast_ratio(color("#777777"), color("#777777")),
+            1.0,
+            1e-4
+        ));
         assert!(near(
             contrast_ratio(color("#FFFFFF"), color("#000000")),
             contrast_ratio(color("#000000"), color("#FFFFFF")),

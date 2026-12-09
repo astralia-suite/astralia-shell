@@ -12,7 +12,10 @@ use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Proxy, QueueHandle};
 
-use super::edit::{Badge, Drag, Edit, ShelfItem, badges, clamp_into, fits, free_spot, paint_over, paint_under, placement_area, shelf, snap};
+use super::edit::{
+    Badge, Drag, Edit, ShelfItem, badges, clamp_into, fits, free_spot, paint_over, paint_under,
+    placement_area, shelf, snap,
+};
 use super::model::{bounds, group, to_local};
 use super::view::Regions;
 use super::{Face, widget_at};
@@ -21,8 +24,8 @@ use crate::base::wall_clock::until_next_second;
 use crate::config::settings::{SCALE_MAX, SCALE_MIN, WidgetKind, WidgetSpec};
 use crate::modules::bar::panel::content::PanelSources;
 use crate::render::canvas::{Canvas, GroupOptions};
-use crate::service::runtime;
 use crate::render::geometry::Rect;
+use crate::service::runtime;
 use crate::wayland::State;
 use crate::wayland::render::egl::Egl;
 use crate::wayland::render::gl_canvas::GlCanvas;
@@ -45,7 +48,9 @@ fn start_ticking(ticker: &Rc<Ticker>, notify: Rc<dyn Fn()>) {
     let weak = Rc::downgrade(ticker);
     runtime::spawn(async move {
         loop {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default();
             async_io::Timer::after(until_next_second(now.subsec_nanos())).await;
             let Some(ticker) = weak.upgrade() else { return };
             if ticker.wanted.get() {
@@ -105,7 +110,14 @@ fn build(index: usize, spec: &WidgetSpec, sources: &PanelSources) -> Option<Widg
         ::log::warn!("desktop: no service for a {} widget", spec.kind.name());
         return None;
     };
-    Some(Widget { index, spec: spec.clone(), placing: false, face, regions: Regions::new(), size: (0.0, 0.0) })
+    Some(Widget {
+        index,
+        spec: spec.clone(),
+        placing: false,
+        face,
+        regions: Regions::new(),
+        size: (0.0, 0.0),
+    })
 }
 
 fn set_region(surface: &WlSurface, compositor: &CompositorState, cards: &[Rect]) {
@@ -122,9 +134,23 @@ fn set_region(surface: &WlSurface, compositor: &CompositorState, cards: &[Rect])
 
 impl Desktop {
     /// `notify` asks for a repaint: each second, when the track changes and when an image decodes.
-    pub fn new(compositor: &CompositorState, layer_shell: &LayerShell, qh: &QueueHandle<State>, output: &WlOutput, specs: &[WidgetSpec], sources: PanelSources, notify: Rc<dyn Fn()>) -> Desktop {
+    pub fn new(
+        compositor: &CompositorState,
+        layer_shell: &LayerShell,
+        qh: &QueueHandle<State>,
+        output: &WlOutput,
+        specs: &[WidgetSpec],
+        sources: PanelSources,
+        notify: Rc<dyn Fn()>,
+    ) -> Desktop {
         let surface = compositor.create_surface(qh);
-        let layer = layer_shell.create_layer_surface(qh, surface, Layer::Bottom, Some(LAYER_NAMESPACE), Some(output));
+        let layer = layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Bottom,
+            Some(LAYER_NAMESPACE),
+            Some(output),
+        );
         layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
         layer.set_exclusive_zone(-1);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
@@ -162,7 +188,9 @@ impl Desktop {
 
     /// Ticks each second only while some widget changes by the second.
     fn sync_ticker(&self) {
-        self.ticker.wanted.set(self.widgets.iter().any(|w| w.face.ticks()));
+        self.ticker
+            .wanted
+            .set(self.widgets.iter().any(|w| w.face.ticks()));
     }
 
     /// Rebuilds the widgets when the list changed.
@@ -171,7 +199,11 @@ impl Desktop {
             return;
         }
         self.specs = specs.to_vec();
-        self.widgets = specs.iter().enumerate().filter_map(|(i, spec)| build(i, spec, &self.sources)).collect();
+        self.widgets = specs
+            .iter()
+            .enumerate()
+            .filter_map(|(i, spec)| build(i, spec, &self.sources))
+            .collect();
         self.sync_ticker();
         // Indexes into the old list mean nothing now.
         if let Some(edit) = &mut self.edit {
@@ -223,7 +255,12 @@ impl Desktop {
     }
 
     fn output(&self) -> Rect {
-        Rect { x: 0.0, y: 0.0, w: self.window.width as f32, h: self.window.height as f32 }
+        Rect {
+            x: 0.0,
+            y: 0.0,
+            w: self.window.width as f32,
+            h: self.window.height as f32,
+        }
     }
 
     /// Replaces widget `i`'s spec, in the widget and in the list that is saved.
@@ -248,7 +285,9 @@ impl Desktop {
     /// Adds a `kind` widget, off screen until its first frame tells its size and it is placed.
     fn add(&mut self, kind: WidgetKind) {
         let spec = WidgetSpec::at(kind, -1e5, -1e5);
-        let Some(mut widget) = build(self.specs.len(), &spec, &self.sources) else { return };
+        let Some(mut widget) = build(self.specs.len(), &spec, &self.sources) else {
+            return;
+        };
         widget.placing = true;
         self.specs.push(spec);
         self.widgets.push(widget);
@@ -264,18 +303,30 @@ impl Desktop {
     fn place_new(&mut self) -> bool {
         let (output, area) = (self.output(), placement_area(self.output()));
         let mut moved = false;
-        while let Some(i) = self.widgets.iter().position(|w| w.placing && w.size.0 > 0.0) {
+        while let Some(i) = self
+            .widgets
+            .iter()
+            .position(|w| w.placing && w.size.0 > 0.0)
+        {
             self.widgets[i].placing = false;
             let boxes = self.cards();
             let b = boxes[i];
-            match free_spot(&boxes, b.w, b.h, area).or_else(|| free_spot(&boxes, b.w, b.h, output)) {
+            match free_spot(&boxes, b.w, b.h, area).or_else(|| free_spot(&boxes, b.w, b.h, output))
+            {
                 Some((x, y)) => {
-                    let spec = WidgetSpec { x, y, ..self.widgets[i].spec.clone() };
+                    let spec = WidgetSpec {
+                        x,
+                        y,
+                        ..self.widgets[i].spec.clone()
+                    };
                     self.set_spec(i, spec);
                     self.dirty = true;
                 }
                 None => {
-                    ::log::info!("desktop: no room for a {} widget", self.widgets[i].spec.kind.name());
+                    ::log::info!(
+                        "desktop: no room for a {} widget",
+                        self.widgets[i].spec.kind.name()
+                    );
                     self.remove(i);
                 }
             }
@@ -303,7 +354,12 @@ impl Desktop {
 
     /// Paints every widget and updates the input region; true when a size changed and another frame
     /// is due to paint it in place.
-    pub fn draw(&mut self, egl: &Egl, renderer: &mut Renderer, compositor: &CompositorState) -> bool {
+    pub fn draw(
+        &mut self,
+        egl: &Egl,
+        renderer: &mut Renderer,
+        compositor: &CompositorState,
+    ) -> bool {
         if self.ticker.due.replace(false) {
             for w in &self.widgets {
                 w.face.refresh();
@@ -321,7 +377,14 @@ impl Desktop {
         for w in &mut self.widgets {
             // The face paints at its group's top-left; the group scales and turns it into place.
             let g = group(&w.spec, w.size);
-            frame.begin_group(g, GroupOptions { scale: w.spec.scale, rotation: w.spec.rotation as f32, ..GroupOptions::default() });
+            frame.begin_group(
+                g,
+                GroupOptions {
+                    scale: w.spec.scale,
+                    rotation: w.spec.rotation as f32,
+                    ..GroupOptions::default()
+                },
+            );
             w.regions.clear();
             let size = w.face.paint(&mut frame, &mut w.regions);
             frame.end_group();
@@ -350,7 +413,11 @@ impl Desktop {
     fn action_at(&self, x: f64, y: f64) -> Option<(usize, super::view::Action)> {
         let i = widget_at(&self.cards(), x, y)?;
         let (lx, ly) = self.widgets[i].local(x, y);
-        self.widgets[i].regions.iter().find(|(r, _)| r.contains(lx, ly)).map(|&(_, a)| (i, a))
+        self.widgets[i]
+            .regions
+            .iter()
+            .find(|(r, _)| r.contains(lx, ly))
+            .map(|&(_, a)| (i, a))
     }
 
     /// The pointer over the surface (`Some`) or gone (`None`): the hand over a button.
@@ -385,7 +452,11 @@ impl Desktop {
         let blocked = std::mem::take(&mut edit.blocked);
         // Dropped on another widget: back to where the drag began.
         if let (Drag::Move { from: (x, y), .. }, true, Some(i)) = (drag, blocked, edit.selected) {
-            let spec = WidgetSpec { x, y, ..self.widgets[i].spec.clone() };
+            let spec = WidgetSpec {
+                x,
+                y,
+                ..self.widgets[i].spec.clone()
+            };
             self.set_spec(i, spec);
         }
         self.dirty = true;
@@ -399,7 +470,9 @@ impl Desktop {
     /// A key in edit mode: `Escape` ends it, `Delete`/`Backspace` removes the selection, `G` flips the
     /// grid. False when not editing or the key means nothing here.
     pub fn key(&mut self, event: &KeyEvent) -> bool {
-        let Some(edit) = &mut self.edit else { return false };
+        let Some(edit) = &mut self.edit else {
+            return false;
+        };
         match event.kind {
             KeyKind::Escape => self.exit = true,
             KeyKind::Delete | KeyKind::Backspace => {
@@ -418,23 +491,39 @@ impl Desktop {
     fn edit_target(&self, x: f64, y: f64) -> bool {
         let boxes = self.cards();
         let output = self.output();
-        let on_badge = self.edit.as_ref().and_then(|e| e.selected).and_then(|i| boxes.get(i)).is_some_and(|b| badges(*b, output).iter().any(|(r, _)| r.contains(x, y)));
-        on_badge || shelf(self.output()).1.iter().any(|(r, _)| r.contains(x, y)) || widget_at(&boxes, x, y).is_some()
+        let on_badge = self
+            .edit
+            .as_ref()
+            .and_then(|e| e.selected)
+            .and_then(|i| boxes.get(i))
+            .is_some_and(|b| badges(*b, output).iter().any(|(r, _)| r.contains(x, y)));
+        on_badge
+            || shelf(self.output()).1.iter().any(|(r, _)| r.contains(x, y))
+            || widget_at(&boxes, x, y).is_some()
     }
 
     fn edit_press(&mut self, x: f64, y: f64) {
         let output = self.output();
         let boxes = self.cards();
         // Badges first: they are drawn over the shelf.
-        let selected = self.edit.as_ref().and_then(|e| e.selected).filter(|&i| boxes.get(i).is_some_and(|b| b.w > 0.0));
+        let selected = self
+            .edit
+            .as_ref()
+            .and_then(|e| e.selected)
+            .filter(|&i| boxes.get(i).is_some_and(|b| b.w > 0.0));
         if let Some(i) = selected
-            && let Some(&(_, badge)) = badges(boxes[i], output).iter().find(|(r, _)| r.contains(x, y))
+            && let Some(&(_, badge)) = badges(boxes[i], output)
+                .iter()
+                .find(|(r, _)| r.contains(x, y))
         {
             match badge {
                 Badge::Remove => self.remove(i),
                 Badge::Turn => {
                     let w = &self.widgets[i];
-                    let spec = WidgetSpec { rotation: (w.spec.rotation + 90) % 360, ..w.spec.clone() };
+                    let spec = WidgetSpec {
+                        rotation: (w.spec.rotation + 90) % 360,
+                        ..w.spec.clone()
+                    };
                     // A turn that would overlap or leave the output is refused.
                     if fits(&boxes, Some(i), bounds(&spec, w.size), output) {
                         self.set_spec(i, spec);
@@ -444,7 +533,10 @@ impl Desktop {
                 Badge::Resize => {
                     let scale = self.widgets[i].spec.scale;
                     if let Some(edit) = &mut self.edit {
-                        edit.drag = Some(Drag::Resize { scale, from: boxes[i] });
+                        edit.drag = Some(Drag::Resize {
+                            scale,
+                            from: boxes[i],
+                        });
                     }
                 }
             }
@@ -463,7 +555,11 @@ impl Desktop {
         if let Some(edit) = &mut self.edit {
             edit.selected = hit;
             edit.blocked = false;
-            edit.drag = hit.map(|i| Drag::Move { dx: x as f32 - boxes[i].x, dy: y as f32 - boxes[i].y, from: (boxes[i].x, boxes[i].y) });
+            edit.drag = hit.map(|i| Drag::Move {
+                dx: x as f32 - boxes[i].x,
+                dy: y as f32 - boxes[i].y,
+                from: (boxes[i].x, boxes[i].y),
+            });
         }
         (self.notify)();
     }
@@ -491,15 +587,27 @@ impl Desktop {
             Drag::Move { dx, dy, .. } => {
                 let (tx, ty) = (x as f32 - dx, y as f32 - dy);
                 // Shift holds snapping off.
-                let (tx, ty) = if shift { (tx, ty) } else { snap(tx, ty, (b.w, b.h), &boxes, Some(i), output, grid) };
+                let (tx, ty) = if shift {
+                    (tx, ty)
+                } else {
+                    snap(tx, ty, (b.w, b.h), &boxes, Some(i), output, grid)
+                };
                 let (tx, ty) = clamp_into(tx, ty, (b.w, b.h), output);
-                Some(WidgetSpec { x: tx, y: ty, ..w.spec.clone() })
+                Some(WidgetSpec {
+                    x: tx,
+                    y: ty,
+                    ..w.spec.clone()
+                })
             }
             Drag::Resize { scale, from } => {
                 let ratio = ((x as f32 - from.x) / from.w).max((y as f32 - from.y) / from.h);
                 let scale = ((scale * ratio / 0.05).round() * 0.05).clamp(SCALE_MIN, SCALE_MAX);
-                let spec = WidgetSpec { scale, ..w.spec.clone() };
-                (scale < w.spec.scale || fits(&boxes, Some(i), bounds(&spec, w.size), output)).then_some(spec)
+                let spec = WidgetSpec {
+                    scale,
+                    ..w.spec.clone()
+                };
+                (scale < w.spec.scale || fits(&boxes, Some(i), bounds(&spec, w.size), output))
+                    .then_some(spec)
             }
         };
         if let Some(spec) = next.filter(|s| *s != w.spec) {

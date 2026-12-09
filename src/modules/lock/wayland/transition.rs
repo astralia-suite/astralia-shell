@@ -3,16 +3,13 @@
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use smithay_client_toolkit::shell::WaylandSurface;
-use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer, LayerSurface};
+use smithay_client_toolkit::shell::wlr_layer::{
+    Anchor, KeyboardInteractivity, Layer, LayerSurface,
+};
 use wayland_client::Proxy;
 use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_surface::WlSurface;
 
-use crate::wayland::State;
-use crate::wayland::render::gl_canvas::{GlCanvas, GlFrame};
-use crate::wayland::render::layer_window::LayerWindow;
-use crate::wayland::render::overlay::set_input_region;
-use crate::wayland::render::thunder::{ThunderBurst, ThunderParams, ThunderShockParams};
 use crate::config::lock_config as cfg;
 use crate::config::settings::{Config, lock_enabled_for};
 use crate::modules::lock::layout::{card_height, card_width};
@@ -24,6 +21,11 @@ use crate::modules::lock::wayland::lock::with_info;
 use crate::modules::lock::wayland::wallpaper::Wallpaper;
 use crate::render::theme::palette;
 use crate::render::tokens::WHITE;
+use crate::wayland::State;
+use crate::wayland::render::gl_canvas::{GlCanvas, GlFrame};
+use crate::wayland::render::layer_window::LayerWindow;
+use crate::wayland::render::overlay::set_input_region;
+use crate::wayland::render::thunder::{ThunderBurst, ThunderParams, ThunderShockParams};
 
 const LAYER_NAMESPACE: &str = "astralia-shell-lock-transition";
 const TRANSITION_READY_MS: u64 = 400;
@@ -46,7 +48,9 @@ pub struct Phase {
 
 impl Phase {
     pub fn wait_ready(&mut self, now: Instant) {
-        self.ready_by = now.checked_add(Duration::from_millis(TRANSITION_READY_MS)).or(Some(now));
+        self.ready_by = now
+            .checked_add(Duration::from_millis(TRANSITION_READY_MS))
+            .or(Some(now));
     }
 
     pub fn play(&mut self, now: Instant) {
@@ -170,7 +174,11 @@ impl Transition {
 }
 
 fn new_seed() -> u32 {
-    (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() & 0xFFFF_FFFF) as u32
+    (SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos()
+        & 0xFFFF_FFFF) as u32
 }
 
 /// Draws the transition's lightning with the thunder shaders.
@@ -215,10 +223,23 @@ impl Thunder<GlFrame<'_>> for Bolts<'_> {
 
 /// The wallpaper the lock shows on `name`: the custom lock wallpaper when loaded, else the desktop one.
 #[allow(clippy::too_many_arguments)]
-fn draw_wallpaper(frame: &mut GlFrame, wallpaper: &mut Wallpaper, monitors: &[crate::wayland::monitor::Monitor], cfg: &Config, name: &str, w: i32, h: i32, scale: i32) {
+fn draw_wallpaper(
+    frame: &mut GlFrame,
+    wallpaper: &mut Wallpaper,
+    monitors: &[crate::wayland::monitor::Monitor],
+    cfg: &Config,
+    name: &str,
+    w: i32,
+    h: i32,
+    scale: i32,
+) {
     if wallpaper.loaded() {
         wallpaper.draw(cfg, frame.renderer(), name, w, h, scale);
-    } else if let Some(desktop) = monitors.iter().find(|m| m.name == name).and_then(|m| m.wallpaper.as_ref()) {
+    } else if let Some(desktop) = monitors
+        .iter()
+        .find(|m| m.name == name)
+        .and_then(|m| m.wallpaper.as_ref())
+    {
         desktop.draw_columns(frame.renderer(), w, h);
     }
 }
@@ -245,7 +266,13 @@ impl State {
         }
         for monitor in &self.monitors {
             let surface = self.compositor.create_surface(&self.qh);
-            let layer = self.layer_shell.create_layer_surface(&self.qh, surface, Layer::Overlay, Some(LAYER_NAMESPACE), Some(&monitor.output));
+            let layer = self.layer_shell.create_layer_surface(
+                &self.qh,
+                surface,
+                Layer::Overlay,
+                Some(LAYER_NAMESPACE),
+                Some(&monitor.output),
+            );
             layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
             layer.set_exclusive_zone(-1);
             layer.set_keyboard_interactivity(KeyboardInteractivity::None);
@@ -286,7 +313,9 @@ impl State {
     pub fn lock_transition_open_unlock(&mut self) -> bool {
         let t = &self.lock.transition;
         let reuse = t.active && !t.playing() && !t.surfaces.is_empty();
-        let animated = !self.config().animations_disabled && !self.lock.surfaces.is_empty() && (reuse || self.lock_transition_open(TransitionMode::Unlock));
+        let animated = !self.config().animations_disabled
+            && !self.lock.surfaces.is_empty()
+            && (reuse || self.lock_transition_open(TransitionMode::Unlock));
         ::log::info!("lock: unlock begin (reuse={reuse} animated={animated})");
         if !animated {
             return false;
@@ -319,7 +348,10 @@ impl State {
             return;
         }
         for surface in &t.surfaces {
-            surface.window.layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+            surface
+                .window
+                .layer
+                .set_keyboard_interactivity(KeyboardInteractivity::None);
             surface.window.layer.commit();
         }
     }
@@ -357,12 +389,19 @@ impl State {
         let (mode, seed) = (t.mode, t.seed);
         let mut draw = Vec::new();
         for (i, surface) in t.surfaces.iter_mut().enumerate() {
-            surface.window.layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+            surface
+                .window
+                .layer
+                .set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
             if mode == TransitionMode::Lock {
                 surface.snapshotted = false;
             }
             if surface.configured {
-                surface.plan = Some(SlashPlan::new(seed, surface.window.width as f32, surface.window.height as f32));
+                surface.plan = Some(SlashPlan::new(
+                    seed,
+                    surface.window.width as f32,
+                    surface.window.height as f32,
+                ));
                 surface.window.frame.drop_callback();
                 if surface.window.request_frame(&self.qh) {
                     draw.push(i);
@@ -404,7 +443,8 @@ impl State {
 
     /// Runs `signal` from the loop's idle queue, never inside a configure or frame handler.
     fn lock_transition_defer(&mut self, signal: Signal) {
-        self.handle.insert_idle(move |state: &mut State| state.lock_transition_signal(signal));
+        self.handle
+            .insert_idle(move |state: &mut State| state.lock_transition_signal(signal));
     }
 
     pub fn lock_transition_check_deadline(&mut self) {
@@ -437,7 +477,9 @@ impl State {
     }
 
     fn lock_transition_destroy_surface(&mut self, surface: TransitionSurface) {
-        let TransitionSurface { window, mut canvas, .. } = surface;
+        let TransitionSurface {
+            window, mut canvas, ..
+        } = surface;
         self.egl.make_current(None);
         canvas.release_snapshot(&self.renderer);
         canvas.destroy(&self.renderer);
@@ -450,7 +492,9 @@ impl State {
         if !t.active {
             return;
         }
-        let Some(i) = t.surfaces.iter().position(|s| s.output == *output) else { return };
+        let Some(i) = t.surfaces.iter().position(|s| s.output == *output) else {
+            return;
+        };
         let surface = t.surfaces.remove(i);
         let signals = t.phase.removed(&t.held(), i == 0);
         self.lock_transition_destroy_surface(surface);
@@ -473,7 +517,9 @@ impl State {
 
     /// A frame callback on a transition surface; true when it was one.
     pub fn lock_transition_frame_done(&mut self, surface: &WlSurface) -> bool {
-        let Some(i) = self.lock.transition.index_of(surface) else { return false };
+        let Some(i) = self.lock.transition.index_of(surface) else {
+            return false;
+        };
         if self.lock.transition.surfaces[i].window.frame_done(&self.qh) {
             self.lock_transition_paint(i);
         }
@@ -481,9 +527,14 @@ impl State {
     }
 
     pub fn lock_transition_scale_changed(&mut self, surface: &WlSurface, scale: i32) -> bool {
-        let Some(i) = self.lock.transition.index_of(surface) else { return false };
+        let Some(i) = self.lock.transition.index_of(surface) else {
+            return false;
+        };
         self.lock.transition.surfaces[i].window.set_scale(scale);
-        if self.lock.transition.surfaces[i].window.request_frame(&self.qh) {
+        if self.lock.transition.surfaces[i]
+            .window
+            .request_frame(&self.qh)
+        {
             self.lock_transition_paint(i);
         }
         true
@@ -491,7 +542,9 @@ impl State {
 
     /// A layer configure for a transition surface; true when it was one.
     pub fn lock_transition_configure(&mut self, layer: &LayerSurface, size: (u32, u32)) -> bool {
-        let Some(i) = self.lock.transition.index_of(layer.wl_surface()) else { return false };
+        let Some(i) = self.lock.transition.index_of(layer.wl_surface()) else {
+            return false;
+        };
         let t = &mut self.lock.transition;
         let seed = t.seed;
         let hold = t.mode == TransitionMode::Unlock && !t.playing();
@@ -499,10 +552,17 @@ impl State {
         surface.window.height = size.1 as i32;
         surface.window.configure(&self.egl, size.0 as i32);
         if surface.window.egl_surface.is_none() {
-            ::log::error!("lock: transition eglCreateWindowSurface failed on '{}'", surface.name);
+            ::log::error!(
+                "lock: transition eglCreateWindowSurface failed on '{}'",
+                surface.name
+            );
             return true;
         }
-        surface.plan = Some(SlashPlan::new(seed, surface.window.width as f32, surface.window.height as f32));
+        surface.plan = Some(SlashPlan::new(
+            seed,
+            surface.window.width as f32,
+            surface.window.height as f32,
+        ));
         surface.snapshotted = false;
         surface.held = false;
         surface.configured = true;
@@ -520,22 +580,57 @@ impl State {
         let cfg = self.config();
         let unlocking = self.lock.unlocking;
         let lock = &mut self.lock;
-        let Some(surface) = lock.transition.surfaces.get_mut(i) else { return };
+        let Some(surface) = lock.transition.surfaces.get_mut(i) else {
+            return;
+        };
         if !surface.window.begin(&self.egl, &mut self.renderer) {
             return;
         }
-        let (w, h, scale) = (surface.window.width, surface.window.height, surface.window.scale);
+        let (w, h, scale) = (
+            surface.window.width,
+            surface.window.height,
+            surface.window.scale,
+        );
         {
             let mut frame = surface.canvas.begin(&mut self.renderer, scale);
-            draw_wallpaper(&mut frame, &mut lock.wallpaper, &self.monitors, &cfg, &surface.name, w, h, scale);
-            let motion = if unlocking { lock.surfaces.iter_mut().find(|s| s.name == surface.name).map(|s| &mut s.motion) } else { None };
+            draw_wallpaper(
+                &mut frame,
+                &mut lock.wallpaper,
+                &self.monitors,
+                &cfg,
+                &surface.name,
+                w,
+                h,
+                scale,
+            );
+            let motion = if unlocking {
+                lock.surfaces
+                    .iter_mut()
+                    .find(|s| s.name == surface.name)
+                    .map(|s| &mut s.motion)
+            } else {
+                None
+            };
             let motion = motion.unwrap_or(&mut surface.motion);
-            draw_card(&mut frame, &mut lock.model, motion, self.core.services.as_ref(), &lock.user, &cfg, &surface.name, w, h);
+            draw_card(
+                &mut frame,
+                &mut lock.model,
+                motion,
+                self.core.services.as_ref(),
+                &lock.user,
+                &cfg,
+                &surface.name,
+                w,
+                h,
+            );
             use crate::render::canvas::Canvas;
             frame.snapshot();
         }
         if !surface.window.end(&self.egl) {
-            ::log::error!("lock: transition hold eglSwapBuffers failed on '{}'", surface.name);
+            ::log::error!(
+                "lock: transition hold eglSwapBuffers failed on '{}'",
+                surface.name
+            );
             return;
         }
         surface.snapshotted = true;
@@ -554,49 +649,125 @@ impl State {
         if !t.playing() {
             return;
         }
-        let Some(surface) = t.surfaces.get_mut(i) else { return };
+        let Some(surface) = t.surfaces.get_mut(i) else {
+            return;
+        };
         if !surface.configured || surface.plan.is_none() {
             return;
         }
         if !t.running {
             t.running = true;
             t.started = surface.window.frame_time();
-            ::log::info!("lock: transition first frame ({})", if t.mode == TransitionMode::Unlock { "unlock" } else { "lock" });
+            ::log::info!(
+                "lock: transition first frame ({})",
+                if t.mode == TransitionMode::Unlock {
+                    "unlock"
+                } else {
+                    "lock"
+                }
+            );
         }
-        let elapsed = surface.window.frame_time().saturating_duration_since(t.started).as_secs_f32() * 1000.0;
+        let elapsed = surface
+            .window
+            .frame_time()
+            .saturating_duration_since(t.started)
+            .as_secs_f32()
+            * 1000.0;
         let progress = slash_run_progress(elapsed);
         if !surface.window.begin(&self.egl, &mut self.renderer) {
             return;
         }
-        let (w, h, scale) = (surface.window.width, surface.window.height, surface.window.scale);
+        let (w, h, scale) = (
+            surface.window.width,
+            surface.window.height,
+            surface.window.scale,
+        );
         let mode = t.mode;
         let name = surface.name.clone();
         let mut frame = surface.canvas.begin(&mut self.renderer, scale);
         if !surface.snapshotted {
             if mode == TransitionMode::Unlock {
-                draw_wallpaper(&mut frame, &mut lock.wallpaper, &self.monitors, &cfg, &name, w, h, scale);
-                let motion = lock.surfaces.iter_mut().find(|s| s.name == name).map(|s| &mut s.motion).unwrap_or(&mut surface.motion);
-                draw_card(&mut frame, &mut lock.model, motion, self.core.services.as_ref(), &lock.user, &cfg, &name, w, h);
+                draw_wallpaper(
+                    &mut frame,
+                    &mut lock.wallpaper,
+                    &self.monitors,
+                    &cfg,
+                    &name,
+                    w,
+                    h,
+                    scale,
+                );
+                let motion = lock
+                    .surfaces
+                    .iter_mut()
+                    .find(|s| s.name == name)
+                    .map(|s| &mut s.motion)
+                    .unwrap_or(&mut surface.motion);
+                draw_card(
+                    &mut frame,
+                    &mut lock.model,
+                    motion,
+                    self.core.services.as_ref(),
+                    &lock.user,
+                    &cfg,
+                    &name,
+                    w,
+                    h,
+                );
             } else {
-                draw_wallpaper(&mut frame, &mut lock.wallpaper, &self.monitors, &cfg, &name, w, h, scale);
+                draw_wallpaper(
+                    &mut frame,
+                    &mut lock.wallpaper,
+                    &self.monitors,
+                    &cfg,
+                    &name,
+                    w,
+                    h,
+                    scale,
+                );
             }
             use crate::render::canvas::Canvas;
             frame.snapshot();
             frame.renderer().clear();
-            let pending = mode == TransitionMode::Lock && progress < cfg::SLASH_FINAL_START && !lock.wallpaper.ready(&name);
+            let pending = mode == TransitionMode::Lock
+                && progress < cfg::SLASH_FINAL_START
+                && !lock.wallpaper.ready(&name);
             surface.snapshotted = !pending;
         }
         let services = self.core.services.as_ref();
-        let (model, user, wallpaper, monitors) = (&mut lock.model, lock.user.as_str(), &mut lock.wallpaper, &self.monitors);
-        let lock_motion = if unlocking { lock.surfaces.iter_mut().find(|s| s.name == name).map(|s| &mut s.motion) } else { None };
+        let (model, user, wallpaper, monitors) = (
+            &mut lock.model,
+            lock.user.as_str(),
+            &mut lock.wallpaper,
+            &self.monitors,
+        );
+        let lock_motion = if unlocking {
+            lock.surfaces
+                .iter_mut()
+                .find(|s| s.name == name)
+                .map(|s| &mut s.motion)
+        } else {
+            None
+        };
         let motion = lock_motion.unwrap_or(&mut surface.motion);
         let mut base = |f: &mut GlFrame| {
             draw_wallpaper(f, wallpaper, monitors, &cfg, &name, w, h, scale);
             draw_card(f, model, motion, services, user, &cfg, &name, w, h);
         };
-        let Some(plan) = surface.plan.as_ref() else { return };
-        let mut bolts = Bolts { burst: &mut t.thunder };
-        paint_transition(&mut frame, plan, progress, Some(&mut base), Some(&mut bolts), mode);
+        let Some(plan) = surface.plan.as_ref() else {
+            return;
+        };
+        let mut bolts = Bolts {
+            burst: &mut t.thunder,
+        };
+        paint_transition(
+            &mut frame,
+            plan,
+            progress,
+            Some(&mut base),
+            Some(&mut bolts),
+            mode,
+        );
         frame.flush();
         surface.window.end(&self.egl);
         if elapsed < cfg::SLASH_MS {
@@ -611,7 +782,17 @@ impl State {
 
 /// The lock card over the wallpaper, unless the card is off on `name`.
 #[allow(clippy::too_many_arguments)]
-fn draw_card(frame: &mut GlFrame, model: &mut Model, motion: &mut Motion, services: Option<&crate::service::Services>, user: &str, cfg: &Config, name: &str, w: i32, h: i32) {
+fn draw_card(
+    frame: &mut GlFrame,
+    model: &mut Model,
+    motion: &mut Motion,
+    services: Option<&crate::service::Services>,
+    user: &str,
+    cfg: &Config,
+    name: &str,
+    w: i32,
+    h: i32,
+) {
     if !lock_enabled_for(cfg, name) {
         return;
     }
@@ -619,7 +800,9 @@ fn draw_card(frame: &mut GlFrame, model: &mut Model, motion: &mut Motion, servic
     motion_fit(motion, card_width(oh), card_height(oh));
     // The transition canvas is fresh and its one-time snapshot can't wait for the background decode.
     frame.load_image(cfg::ECHO_ASSET, cfg::DOT_SIZE as i32);
-    with_info(services, user, |info| view::paint(frame, model, motion, info, w as f32, oh));
+    with_info(services, user, |info| {
+        view::paint(frame, model, motion, info, w as f32, oh)
+    });
 }
 
 #[cfg(test)]
@@ -632,21 +815,50 @@ mod tests {
         let mut phase = Phase::default();
         assert_eq!(phase.take_ready(&[true, true]), None, "nothing waits yet");
         phase.wait_ready(t0);
-        assert_eq!(phase.take_ready(&[true, false]), None, "one surface still unheld");
-        assert_eq!(phase.take_ready(&[true, true]), Some(Signal::Ready(true)), "every surface holds");
+        assert_eq!(
+            phase.take_ready(&[true, false]),
+            None,
+            "one surface still unheld"
+        );
+        assert_eq!(
+            phase.take_ready(&[true, true]),
+            Some(Signal::Ready(true)),
+            "every surface holds"
+        );
         assert_eq!(phase.take_ready(&[true, true]), None, "at most once");
-        assert_eq!(phase.check_deadline(t0 + Duration::from_secs(5)), None, "nothing left to time out");
+        assert_eq!(
+            phase.check_deadline(t0 + Duration::from_secs(5)),
+            None,
+            "nothing left to time out"
+        );
 
         phase.wait_ready(t0);
-        assert_eq!(phase.check_deadline(t0 + Duration::from_millis(TRANSITION_READY_MS / 2)), None, "before the deadline");
-        assert_eq!(phase.check_deadline(t0 + Duration::from_millis(TRANSITION_READY_MS + 1)), Some(Signal::Ready(false)), "the deadline gives up");
+        assert_eq!(
+            phase.check_deadline(t0 + Duration::from_millis(TRANSITION_READY_MS / 2)),
+            None,
+            "before the deadline"
+        );
+        assert_eq!(
+            phase.check_deadline(t0 + Duration::from_millis(TRANSITION_READY_MS + 1)),
+            Some(Signal::Ready(false)),
+            "the deadline gives up"
+        );
         assert_eq!(phase.take_ready(&[true]), None, "and only once");
 
         phase.play(t0);
         assert!(phase.playing());
-        let overdue = t0 + Duration::from_millis(cfg::SLASH_MS as u64 + TRANSITION_DEADLINE_MARGIN_MS + 1);
-        assert_eq!(phase.check_deadline(t0 + Duration::from_millis(cfg::SLASH_MS as u64)), None, "still within the play deadline");
-        assert_eq!(phase.check_deadline(overdue), Some(Signal::Finish), "an overdue play finishes");
+        let overdue =
+            t0 + Duration::from_millis(cfg::SLASH_MS as u64 + TRANSITION_DEADLINE_MARGIN_MS + 1);
+        assert_eq!(
+            phase.check_deadline(t0 + Duration::from_millis(cfg::SLASH_MS as u64)),
+            None,
+            "still within the play deadline"
+        );
+        assert_eq!(
+            phase.check_deadline(overdue),
+            Some(Signal::Finish),
+            "an overdue play finishes"
+        );
         assert!(phase.finish() && !phase.finish(), "the host finishes once");
     }
 
@@ -655,16 +867,36 @@ mod tests {
         let t0 = Instant::now();
         let mut phase = Phase::default();
         phase.wait_ready(t0);
-        assert_eq!(phase.removed(&[true], false), vec![Signal::Ready(true)], "removing the last unheld surface resolves ready");
+        assert_eq!(
+            phase.removed(&[true], false),
+            vec![Signal::Ready(true)],
+            "removing the last unheld surface resolves ready"
+        );
 
         phase.wait_ready(t0);
-        assert_eq!(phase.removed(&[], true), vec![Signal::Ready(false)], "removing every surface gives up");
+        assert_eq!(
+            phase.removed(&[], true),
+            vec![Signal::Ready(false)],
+            "removing every surface gives up"
+        );
 
         phase.play(t0);
-        assert_eq!(phase.removed(&[false, false], false), vec![], "a back surface going away keeps playing");
-        assert_eq!(phase.removed(&[false], true), vec![Signal::Finish], "the front surface going away finishes");
+        assert_eq!(
+            phase.removed(&[false, false], false),
+            vec![],
+            "a back surface going away keeps playing"
+        );
+        assert_eq!(
+            phase.removed(&[false], true),
+            vec![Signal::Finish],
+            "the front surface going away finishes"
+        );
         assert!(phase.finish());
         phase.play(t0);
-        assert_eq!(phase.removed(&[], false), vec![Signal::Finish], "the last surface going away finishes");
+        assert_eq!(
+            phase.removed(&[], false),
+            vec![Signal::Finish],
+            "the last surface going away finishes"
+        );
     }
 }

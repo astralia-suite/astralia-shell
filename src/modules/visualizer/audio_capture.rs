@@ -109,7 +109,10 @@ impl AudioCapture {
                 return false;
             }
         };
-        if let Err(e) = ready.recv().unwrap_or_else(|_| Err("the capture thread exited".into())) {
+        if let Err(e) = ready
+            .recv()
+            .unwrap_or_else(|_| Err("the capture thread exited".into()))
+        {
             ::log::error!("visualizer_audio: {e}");
             let _ = thread.join();
             return false;
@@ -157,9 +160,12 @@ fn format_param() -> Result<Vec<u8>, String> {
         id: spa::param::ParamType::EnumFormat.as_raw(),
         properties: info.into(),
     };
-    spa::pod::serialize::PodSerializer::serialize(std::io::Cursor::new(Vec::new()), &spa::pod::Value::Object(obj))
-        .map(|(cursor, _)| cursor.into_inner())
-        .map_err(|e| format!("failed to build the stream format: {e:?}"))
+    spa::pod::serialize::PodSerializer::serialize(
+        std::io::Cursor::new(Vec::new()),
+        &spa::pod::Value::Object(obj),
+    )
+    .map(|(cursor, _)| cursor.into_inner())
+    .map_err(|e| format!("failed to build the stream format: {e:?}"))
 }
 
 fn capture_thread(
@@ -177,7 +183,9 @@ fn capture_thread(
     };
     let connected = (|| {
         let context = pw::context::ContextRc::new(&main_loop, None).map_err(|e| e.to_string())?;
-        let core = context.connect_rc(None).map_err(|e| format!("failed to connect pipewire core: {e}"))?;
+        let core = context
+            .connect_rc(None)
+            .map_err(|e| format!("failed to connect pipewire core: {e}"))?;
         let props = pw::properties::properties! {
             "media.type" => "Audio",
             "media.category" => "Capture",
@@ -186,9 +194,13 @@ fn capture_thread(
             "node.always-process" => "true",
             "stream.capture.sink" => "true",
         };
-        let stream = pw::stream::StreamRc::new(core.clone(), "astralia-shell-visualizer", props).map_err(|e| e.to_string())?;
+        let stream = pw::stream::StreamRc::new(core.clone(), "astralia-shell-visualizer", props)
+            .map_err(|e| e.to_string())?;
         let listener = stream
-            .add_local_listener_with_user_data(StreamData { channels: CHANNELS, shared })
+            .add_local_listener_with_user_data(StreamData {
+                channels: CHANNELS,
+                shared,
+            })
             .state_changed(|_, _, _, state| {
                 if let pw::stream::StreamState::Error(e) = state {
                     ::log::error!("visualizer_audio: stream error: {e}");
@@ -199,8 +211,13 @@ fn capture_thread(
                 if id != spa::param::ParamType::Format.as_raw() {
                     return;
                 }
-                let Ok((media_type, media_subtype)) = spa::param::format_utils::parse_format(param) else { return };
-                if media_type != spa::param::format::MediaType::Audio || media_subtype != spa::param::format::MediaSubtype::Raw {
+                let Ok((media_type, media_subtype)) = spa::param::format_utils::parse_format(param)
+                else {
+                    return;
+                };
+                if media_type != spa::param::format::MediaType::Audio
+                    || media_subtype != spa::param::format::MediaSubtype::Raw
+                {
                     return;
                 }
                 let mut info = spa::param::audio::AudioInfoRaw::new();
@@ -209,11 +226,17 @@ fn capture_thread(
                 }
             })
             .process(|stream, data| {
-                let Some(mut buffer) = stream.dequeue_buffer() else { return };
-                let Some(d) = buffer.datas_mut().first_mut() else { return };
+                let Some(mut buffer) = stream.dequeue_buffer() else {
+                    return;
+                };
+                let Some(d) = buffer.datas_mut().first_mut() else {
+                    return;
+                };
                 let (offset, size) = (d.chunk().offset() as usize, d.chunk().size() as usize);
                 let Some(bytes) = d.data() else { return };
-                let Some(bytes) = bytes.get(offset..offset.saturating_add(size)) else { return };
+                let Some(bytes) = bytes.get(offset..offset.saturating_add(size)) else {
+                    return;
+                };
                 // SAFETY: f32 has no invalid bit patterns; misaligned edges are skipped.
                 let (head, samples, _) = unsafe { bytes.align_to::<f32>() };
                 if !head.is_empty() {
@@ -231,7 +254,9 @@ fn capture_thread(
             .connect(
                 spa::utils::Direction::Input,
                 None,
-                pw::stream::StreamFlags::AUTOCONNECT | pw::stream::StreamFlags::MAP_BUFFERS | pw::stream::StreamFlags::RT_PROCESS,
+                pw::stream::StreamFlags::AUTOCONNECT
+                    | pw::stream::StreamFlags::MAP_BUFFERS
+                    | pw::stream::StreamFlags::RT_PROCESS,
                 &mut [pod],
             )
             .map_err(|e| format!("failed to connect the stream: {e}"))?;
@@ -270,26 +295,46 @@ mod tests {
         assert_eq!(acc.take(&mut l, &mut r), None, "nothing before any data");
 
         // Stereo: left = 1.0, right = 2.0 interleaved; HALF + 1 samples fill the window.
-        let stereo: Vec<f32> = (0..=HALF).map(|i| if i % 2 == 0 { 1.0 } else { 2.0 }).collect();
+        let stereo: Vec<f32> = (0..=HALF)
+            .map(|i| if i % 2 == 0 { 1.0 } else { 2.0 })
+            .collect();
         acc.push(&stereo, 2);
-        assert_eq!(acc.take(&mut l, &mut r), None, "the window is full but has not slid yet");
+        assert_eq!(
+            acc.take(&mut l, &mut r),
+            None,
+            "the window is full but has not slid yet"
+        );
         acc.push(&[0.0], 2);
         assert_eq!(acc.take(&mut l, &mut r), Some(true));
         assert_eq!((l.len(), r.len()), (FRAGMENT_SIZE, FRAGMENT_SIZE));
         assert!(l[..TAIL].iter().all(|&v| v == 0.0) && r[..TAIL].iter().all(|&v| v == 0.0));
         for k in (0..HALF).step_by(2) {
             assert_eq!((l[TAIL + k], r[TAIL + k]), (1.0, 2.0));
-            assert_eq!((l[TAIL + k + 1], r[TAIL + k + 1]), (0.0, 0.0), "odd entries are zero imaginary parts");
+            assert_eq!(
+                (l[TAIL + k + 1], r[TAIL + k + 1]),
+                (0.0, 0.0),
+                "odd entries are zero imaginary parts"
+            );
         }
-        assert_eq!(acc.take(&mut l, &mut r), Some(false), "a fragment is handed out once");
+        assert_eq!(
+            acc.take(&mut l, &mut r),
+            Some(false),
+            "a fragment is handed out once"
+        );
 
         // Mono averages each sample pair into both channels; the old tail slides left.
-        let mono: Vec<f32> = (0..=HALF).map(|i| if i % 2 == 0 { 3.0 } else { 5.0 }).collect();
+        let mono: Vec<f32> = (0..=HALF)
+            .map(|i| if i % 2 == 0 { 3.0 } else { 5.0 })
+            .collect();
         acc.push(&mono, 1);
         acc.push(&[0.0], 1);
         assert_eq!(acc.take(&mut l, &mut r), Some(true));
         assert_eq!((l[TAIL], r[TAIL], l[TAIL + 1]), (4.0, 4.0, 0.0));
-        assert_eq!((l[TAIL - HALF], r[TAIL - HALF]), (1.0, 2.0), "the previous block slid by half a sample");
+        assert_eq!(
+            (l[TAIL - HALF], r[TAIL - HALF]),
+            (1.0, 2.0),
+            "the previous block slid by half a sample"
+        );
     }
 
     /// Needs a running PipeWire; `cargo test audio_capture_live -- --ignored`.
@@ -301,6 +346,9 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(capture.source().is_some());
         capture.stop();
-        assert!(capture.source().is_none(), "stop joins and drops the window");
+        assert!(
+            capture.source().is_none(),
+            "stop joins and drops the window"
+        );
     }
 }

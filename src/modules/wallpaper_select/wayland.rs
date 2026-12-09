@@ -5,15 +5,15 @@ use std::rc::Rc;
 use smithay_client_toolkit::compositor::CompositorState;
 use wayland_client::QueueHandle;
 
+use crate::base::input::KeyEvent;
+use crate::config::wallpaper_select_config as cfg;
+use crate::modules::wallpaper_select::model::{Hooks, Model};
+use crate::modules::wallpaper_select::view;
 use crate::wayland::State;
 use crate::wayland::render::egl::Egl;
 use crate::wayland::render::gl_canvas::GlCanvas;
 use crate::wayland::render::overlay::Overlay;
 use crate::wayland::render::renderer::Renderer;
-use crate::base::input::KeyEvent;
-use crate::config::wallpaper_select_config as cfg;
-use crate::modules::wallpaper_select::model::{Hooks, Model};
-use crate::modules::wallpaper_select::view;
 
 pub const LAYER_NAMESPACE: &str = "astralia-shell-wallpaper-select";
 
@@ -35,7 +35,14 @@ impl WallpaperSelect {
         model.set_wake(wake.clone());
         let mut canvas = GlCanvas::new();
         canvas.set_on_image_ready(wake);
-        WallpaperSelect { overlay: Overlay::new(LAYER_NAMESPACE), canvas, model, stale: false, release_thumbnails: false, hover_clickable: false }
+        WallpaperSelect {
+            overlay: Overlay::new(LAYER_NAMESPACE),
+            canvas,
+            model,
+            stale: false,
+            release_thumbnails: false,
+            hover_clickable: false,
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -119,7 +126,8 @@ impl WallpaperSelect {
 
     /// The pointer over the overlay (`Some`) or gone (`None`).
     pub fn pointer(&mut self, at: Option<(f64, f64)>) {
-        self.hover_clickable = at.is_some_and(|(x, y)| self.overlay.is_open() && self.model.clickable(x, y));
+        self.hover_clickable =
+            at.is_some_and(|(x, y)| self.overlay.is_open() && self.model.clickable(x, y));
     }
 
     pub fn wants_hand(&self) -> bool {
@@ -138,7 +146,9 @@ impl WallpaperSelect {
         let open = self.overlay.is_open() && self.model.is_open();
         self.stale = false;
         let (width, height) = (self.overlay.width() as f32, self.overlay.height() as f32);
-        let Some(window) = self.overlay.window_mut() else { return false };
+        let Some(window) = self.overlay.window_mut() else {
+            return false;
+        };
         if !window.begin(egl, renderer) {
             return false;
         }

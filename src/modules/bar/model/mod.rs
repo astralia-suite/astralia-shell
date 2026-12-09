@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use crate::base::animation::{self, AnimationManager, Easing, Value};
 use crate::base::wall_clock;
 use crate::config::bar_layout;
+pub use crate::config::settings::BarStyle;
 use crate::modules::bar::paint::style::{Frame, IslandSpan, StyleSpec, frame, style_spec};
 use crate::modules::bar::panel::core::panel_set::PanelAnchor;
 use crate::render::geometry::Rect;
@@ -27,7 +28,6 @@ use crate::service::brightness::BrightnessService;
 use crate::service::compositor::{Compositor, window_count};
 use crate::service::dock::DockEntry;
 use crate::service::network::{NetworkKind, NetworkService};
-pub use crate::config::settings::BarStyle;
 pub use item::{ITEM_COUNT, Item};
 
 /// The services the bar reads; a missing one hides its items.
@@ -172,7 +172,11 @@ pub fn bluetooth_label(status: &BluetoothStatus) -> String {
 /// Free text (SSID, device name) capped so expanded labels stay a similar width.
 pub fn clip(s: &str) -> String {
     const MAX: usize = 14;
-    if s.chars().count() <= MAX { s.to_string() } else { s.chars().take(MAX - 1).chain(['\u{2026}']).collect() }
+    if s.chars().count() <= MAX {
+        s.to_string()
+    } else {
+        s.chars().take(MAX - 1).chain(['\u{2026}']).collect()
+    }
 }
 
 pub fn battery_glyph(status: &BatteryStatus) -> &'static str {
@@ -192,7 +196,11 @@ pub fn battery_glyph(status: &BatteryStatus) -> &'static str {
 }
 
 pub fn battery_label(status: &BatteryStatus) -> String {
-    if status.full { "Plugged in".into() } else { format!("{}%", status.percent) }
+    if status.full {
+        "Plugged in".into()
+    } else {
+        format!("{}%", status.percent)
+    }
 }
 
 struct DockMotion {
@@ -291,7 +299,14 @@ impl Model {
         &mut self.items[id as usize]
     }
 
-    fn set(&mut self, id: Item, glyph: Option<&'static str>, label: String, visible: bool, retracts: bool) {
+    fn set(
+        &mut self,
+        id: Item,
+        glyph: Option<&'static str>,
+        label: String,
+        visible: bool,
+        retracts: bool,
+    ) {
         let view = self.item_mut(id);
         view.retracts = retracts;
         view.glyph = if visible { glyph } else { None };
@@ -305,14 +320,44 @@ impl Model {
     /// Re-reads every source.
     pub fn refresh(&mut self, now: Instant) {
         let p = palette();
-        self.set(Item::Logout, Some(icons::POWER), "Logout".into(), true, true);
+        self.set(
+            Item::Logout,
+            Some(icons::POWER),
+            "Logout".into(),
+            true,
+            true,
+        );
         let tray = self.sources.tray_occupied.as_ref().is_some_and(|f| f());
         self.set(Item::Tray, Some(icons::TRAY), "Tray".into(), tray, true);
-        self.set(Item::Resource, Some(icons::CPU), "Resource".into(), self.sources.resource, true);
-        self.set(Item::Media, Some(icons::MUSIC_NOTE), "Media".into(), true, true);
+        self.set(
+            Item::Resource,
+            Some(icons::CPU),
+            "Resource".into(),
+            self.sources.resource,
+            true,
+        );
+        self.set(
+            Item::Media,
+            Some(icons::MUSIC_NOTE),
+            "Media".into(),
+            true,
+            true,
+        );
         let local = wall_clock::now_tm();
-        self.set(Item::Time, Some(icons::CLOCK), wall_clock::format_tm(&local, "%H:%M:%S"), true, false);
-        self.set(Item::Date, Some(icons::CALENDAR), wall_clock::format_tm(&local, "%a %d %b"), true, true);
+        self.set(
+            Item::Time,
+            Some(icons::CLOCK),
+            wall_clock::format_tm(&local, "%H:%M:%S"),
+            true,
+            false,
+        );
+        self.set(
+            Item::Date,
+            Some(icons::CALENDAR),
+            wall_clock::format_tm(&local, "%a %d %b"),
+            true,
+            true,
+        );
         self.refresh_workspace_info();
 
         match self.sources.network.clone() {
@@ -330,30 +375,71 @@ impl Model {
                 } else {
                     (icons::WIFI_OFF, String::new())
                 };
-                self.set(Item::Network, Some(glyph), if label.is_empty() { "Offline".into() } else { label }, true, true);
+                self.set(
+                    Item::Network,
+                    Some(glyph),
+                    if label.is_empty() {
+                        "Offline".into()
+                    } else {
+                        label
+                    },
+                    true,
+                    true,
+                );
             }
             None => self.set(Item::Network, None, String::new(), false, true),
         }
 
-        let bluetooth = self.sources.bluetooth.as_ref().map(|b| b.status().clone()).filter(|s| s.present);
+        let bluetooth = self
+            .sources
+            .bluetooth
+            .as_ref()
+            .map(|b| b.status().clone())
+            .filter(|s| s.present);
         match bluetooth {
-            Some(status) => self.set(Item::Bluetooth, Some(bluetooth_glyph(&status)), bluetooth_label(&status), true, true),
+            Some(status) => self.set(
+                Item::Bluetooth,
+                Some(bluetooth_glyph(&status)),
+                bluetooth_label(&status),
+                true,
+                true,
+            ),
             None => self.set(Item::Bluetooth, None, String::new(), false, true),
         }
 
-        let sink = self.sources.audio.as_ref().map(|a| a.sink()).filter(|l| l.present);
+        let sink = self
+            .sources
+            .audio
+            .as_ref()
+            .map(|a| a.sink())
+            .filter(|l| l.present);
         match sink {
             Some(level) => {
-                let label = if level.muted { "Muted".into() } else { format!("{}%", level.percent) };
-                self.set(Item::Volume, Some(glyphs::volume_threshold(level.muted, level.percent)), label, true, true);
-                if !self.peek_ready && now.saturating_duration_since(self.started) >= bar_layout::PEEK_READY_DELAY {
+                let label = if level.muted {
+                    "Muted".into()
+                } else {
+                    format!("{}%", level.percent)
+                };
+                self.set(
+                    Item::Volume,
+                    Some(glyphs::volume_threshold(level.muted, level.percent)),
+                    label,
+                    true,
+                    true,
+                );
+                if !self.peek_ready
+                    && now.saturating_duration_since(self.started) >= bar_layout::PEEK_READY_DELAY
+                {
                     self.peek_ready = true;
                 }
                 if self.peek_ready {
-                    let changed = self.peek_level < 0 || self.peek_level != level.percent || self.peek_muted != level.muted;
+                    let changed = self.peek_level < 0
+                        || self.peek_level != level.percent
+                        || self.peek_muted != level.muted;
                     if changed {
                         self.peek_active = true;
-                        self.peek_deadline = now.checked_add(bar_layout::PEEK_DURATION).unwrap_or(now);
+                        self.peek_deadline =
+                            now.checked_add(bar_layout::PEEK_DURATION).unwrap_or(now);
                     }
                 }
                 self.peek_level = level.percent;
@@ -363,16 +449,38 @@ impl Model {
         }
 
         let output = self.sources.output.clone();
-        let brightness = self.sources.brightness.as_ref().filter(|b| b.available_on(&output)).map(|b| b.percent_on(&output));
+        let brightness = self
+            .sources
+            .brightness
+            .as_ref()
+            .filter(|b| b.available_on(&output))
+            .map(|b| b.percent_on(&output));
         match brightness {
-            Some(percent) => self.set(Item::Brightness, Some(glyphs::brightness_threshold(percent)), format!("{percent}%"), true, true),
+            Some(percent) => self.set(
+                Item::Brightness,
+                Some(glyphs::brightness_threshold(percent)),
+                format!("{percent}%"),
+                true,
+                true,
+            ),
             None => self.set(Item::Brightness, None, String::new(), false, true),
         }
 
-        let battery = self.sources.battery.as_ref().map(|b| b.status()).filter(|s| s.present);
+        let battery = self
+            .sources
+            .battery
+            .as_ref()
+            .map(|b| b.status())
+            .filter(|s| s.present);
         match battery {
             Some(status) => {
-                self.set(Item::Battery, Some(battery_glyph(&status)), battery_label(&status), true, true);
+                self.set(
+                    Item::Battery,
+                    Some(battery_glyph(&status)),
+                    battery_label(&status),
+                    true,
+                    true,
+                );
                 let view = self.item_mut(Item::Battery);
                 view.tint = if status.full {
                     None
@@ -383,7 +491,9 @@ impl Model {
                 } else {
                     Some(p.accent)
                 };
-                view.alert = !status.charging && !status.full && status.percent <= bar_layout::BATTERY_CRITICAL_PERCENT;
+                view.alert = !status.charging
+                    && !status.full
+                    && status.percent <= bar_layout::BATTERY_CRITICAL_PERCENT;
             }
             None => self.set(Item::Battery, None, String::new(), false, true),
         }
@@ -402,8 +512,16 @@ impl Model {
         view.visible = true;
         view.detail.clear();
         let mut name = format!("Workspace {active}");
-        if let Some(client) = state.clients.iter().find(|c| c.focus_history_id == 0 && c.workspace_id == active) {
-            name = if client.initial_title.is_empty() { client.window_class.clone() } else { client.initial_title.clone() };
+        if let Some(client) = state
+            .clients
+            .iter()
+            .find(|c| c.focus_history_id == 0 && c.workspace_id == active)
+        {
+            name = if client.initial_title.is_empty() {
+                client.window_class.clone()
+            } else {
+                client.initial_title.clone()
+            };
             view.detail = client.title.clone();
         }
         // The active workspace's window count leads, set apart by a dot.
@@ -419,7 +537,15 @@ impl Model {
         self.items[i].hovered = target;
         let ms = if instant { 0.0 } else { bar_layout::EXPAND_MS };
         let from = self.expand[i].get();
-        self.animations.animate(from, if target { 1.0 } else { 0.0 }, ms, Easing::EaseOutCubic, animation::writer(&self.expand[i]), None, bar_layout::OWNER_EXPAND + i as u64);
+        self.animations.animate(
+            from,
+            if target { 1.0 } else { 0.0 },
+            ms,
+            Easing::EaseOutCubic,
+            animation::writer(&self.expand[i]),
+            None,
+            bar_layout::OWNER_EXPAND + i as u64,
+        );
         true
     }
 
@@ -451,7 +577,9 @@ impl Model {
             let view = &self.items[id as usize];
             // Name-only labels ("Logout", "Tray"…) stay a hover hint; expand-all shows only labels that carry a value.
             let name_only = matches!(id, Item::Logout | Item::Tray | Item::Resource | Item::Media);
-            let want = view.visible && (target == Some(id) || !view.retracts || (self.expand_all && !name_only)) && !view.label.is_empty();
+            let want = view.visible
+                && (target == Some(id) || !view.retracts || (self.expand_all && !name_only))
+                && !view.label.is_empty();
             changed |= self.update_expand(id, want, want && self.open == Some(id));
         }
         self.sync();
@@ -512,7 +640,13 @@ impl Model {
     }
 
     pub fn frame(&self) -> Frame {
-        frame(&self.style, self.layout.left_end, self.layout.center, self.layout.right_start, self.layout.width)
+        frame(
+            &self.style,
+            self.layout.left_end,
+            self.layout.center,
+            self.layout.right_start,
+            self.layout.width,
+        )
     }
 
     pub fn press(&self, x: f64, y: f64) -> Action {
@@ -522,15 +656,31 @@ impl Model {
                 continue;
             }
             if id == Item::WorkspaceInfo {
-                return Action { kind: ActionKind::Overview, ..Default::default() };
+                return Action {
+                    kind: ActionKind::Overview,
+                    ..Default::default()
+                };
             }
-            return Action { kind: ActionKind::Toggle, item: Some(id), workspace: 0 };
+            return Action {
+                kind: ActionKind::Toggle,
+                item: Some(id),
+                workspace: 0,
+            };
         }
         let gap = self.style.workspace_gap;
         for ws in &self.workspaces {
-            let hit = Rect { x: ws.rect.x - gap / 2.0, y: 0.0, w: ws.rect.w + gap, h: self.layout.height };
+            let hit = Rect {
+                x: ws.rect.x - gap / 2.0,
+                y: 0.0,
+                w: ws.rect.w + gap,
+                h: self.layout.height,
+            };
             if hit.contains(x, y) {
-                return Action { kind: ActionKind::Workspace, item: None, workspace: ws.id };
+                return Action {
+                    kind: ActionKind::Workspace,
+                    item: None,
+                    workspace: ws.id,
+                };
             }
         }
         Action::default()

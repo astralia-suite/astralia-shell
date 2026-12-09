@@ -26,7 +26,12 @@ const RESCAN_AFTER_CONNECT: Duration = Duration::from_millis(5000);
 const RESCAN_AFTER_CHANGE: Duration = Duration::from_millis(3000);
 const RESCAN_AFTER_STATE: Duration = Duration::from_millis(1000);
 
-const PORTAL_URLS: [&str; 4] = ["http://httpforever.com", "http://captive.apple.com/hotspot-detect.html", "http://example.com", "http://neverssl.net"];
+const PORTAL_URLS: [&str; 4] = [
+    "http://httpforever.com",
+    "http://captive.apple.com/hotspot-detect.html",
+    "http://example.com",
+    "http://neverssl.net",
+];
 const PORTAL_PROBE_SECONDS: i32 = 3;
 const BROWSER: &str = "astralia-open browser";
 
@@ -56,7 +61,11 @@ pub struct StatusMessage {
 
 impl StatusMessage {
     pub fn new(summary: &str, body: String) -> StatusMessage {
-        StatusMessage { summary: summary.into(), body, click_command: String::new() }
+        StatusMessage {
+            summary: summary.into(),
+            body,
+            click_command: String::new(),
+        }
     }
 }
 
@@ -81,7 +90,11 @@ pub struct NetworkDeviceStatus {
 }
 
 fn wifi_ssid(status: &NetworkStatus) -> &str {
-    if status.kind == NetworkKind::Wifi { &status.ssid } else { "" }
+    if status.kind == NetworkKind::Wifi {
+        &status.ssid
+    } else {
+        ""
+    }
 }
 
 /// `nmcli -t` fields: `:` separates, `\` escapes the next character.
@@ -101,13 +114,24 @@ fn split_fields(line: &str) -> Vec<String> {
 }
 
 fn lines(text: &str) -> impl Iterator<Item = &str> {
-    text.lines().map(|l| l.trim_matches([' ', '\t', '\r', '\n'])).filter(|l| !l.is_empty())
+    text.lines()
+        .map(|l| l.trim_matches([' ', '\t', '\r', '\n']))
+        .filter(|l| !l.is_empty())
 }
 
 fn leading_int(text: &str) -> i32 {
-    let digits = text.strip_prefix('-').unwrap_or(text).bytes().take_while(u8::is_ascii_digit).count();
+    let digits = text
+        .strip_prefix('-')
+        .unwrap_or(text)
+        .bytes()
+        .take_while(u8::is_ascii_digit)
+        .count();
     let end = digits + usize::from(text.starts_with('-'));
-    if digits == 0 { 0 } else { text[..end].parse().unwrap_or(0) }
+    if digits == 0 {
+        0
+    } else {
+        text[..end].parse().unwrap_or(0)
+    }
 }
 
 fn connect_error(output: &str) -> &'static str {
@@ -144,13 +168,27 @@ pub fn network_changes(prev: &NetworkStatus, next: &NetworkStatus) -> Vec<Status
     let was_ethernet = prev.kind == NetworkKind::Ethernet;
     let now_ethernet = next.kind == NetworkKind::Ethernet;
     if now_ethernet && !was_ethernet {
-        messages.push(StatusMessage::new("Connected", "Connected via Ethernet".into()));
+        messages.push(StatusMessage::new(
+            "Connected",
+            "Connected via Ethernet".into(),
+        ));
     } else if was_ethernet && !now_ethernet {
-        messages.push(StatusMessage::new("Disconnected", "Ethernet disconnected".into()));
+        messages.push(StatusMessage::new(
+            "Disconnected",
+            "Ethernet disconnected".into(),
+        ));
     }
     if next.portal && !prev.portal {
-        let body = if now.is_empty() { "Sign in required".to_string() } else { format!("Sign in required for {now}") };
-        messages.push(StatusMessage { summary: "Captive Portal".into(), body, click_command: network_portal_command() });
+        let body = if now.is_empty() {
+            "Sign in required".to_string()
+        } else {
+            format!("Sign in required for {now}")
+        };
+        messages.push(StatusMessage {
+            summary: "Captive Portal".into(),
+            body,
+            click_command: network_portal_command(),
+        });
     }
     messages
 }
@@ -163,26 +201,49 @@ pub fn network_parse_networks(text: &str, profiles: &BTreeSet<String>) -> Networ
             continue;
         }
         let ssid = &parts[0];
-        let security = parts[1].replacen("WPA2 WPA3", "WPA2/WPA3", 1).replacen("WPA1 WPA2", "WPA1/WPA2", 1);
+        let security =
+            parts[1]
+                .replacen("WPA2 WPA3", "WPA2/WPA3", 1)
+                .replacen("WPA1 WPA2", "WPA1/WPA2", 1);
         let connected = parts[3] == "*";
         match result.get_mut(ssid) {
             Some(existing) => existing.connected |= connected,
             None => {
-                let security = if security.is_empty() { "--".to_string() } else { security };
-                let info = NetworkInfo { ssid: ssid.clone(), security, signal: leading_int(&parts[2]), connected, existing: profiles.contains(ssid), in_range: true };
+                let security = if security.is_empty() {
+                    "--".to_string()
+                } else {
+                    security
+                };
+                let info = NetworkInfo {
+                    ssid: ssid.clone(),
+                    security,
+                    signal: leading_int(&parts[2]),
+                    connected,
+                    existing: profiles.contains(ssid),
+                    in_range: true,
+                };
                 result.insert(ssid.clone(), info);
             }
         }
     }
     for name in profiles {
-        result.entry(name.clone()).or_insert_with(|| profile_stub(name));
+        result
+            .entry(name.clone())
+            .or_insert_with(|| profile_stub(name));
     }
     result
 }
 
 /// A saved profile not seen in a scan.
 fn profile_stub(name: &str) -> NetworkInfo {
-    NetworkInfo { ssid: name.into(), security: "--".into(), signal: 0, connected: false, existing: true, in_range: false }
+    NetworkInfo {
+        ssid: name.into(),
+        security: "--".into(),
+        signal: 0,
+        connected: false,
+        existing: true,
+        in_range: false,
+    }
 }
 
 pub fn network_parse_device_status(text: &str) -> NetworkDeviceStatus {
@@ -233,7 +294,10 @@ pub fn network_parse_profiles(text: &str) -> BTreeSet<String> {
 }
 
 pub fn network_visible_count(networks: &NetworkMap) -> i32 {
-    networks.values().filter(|n| n.connected || n.in_range || !n.existing).count() as i32
+    networks
+        .values()
+        .filter(|n| n.connected || n.in_range || !n.existing)
+        .count() as i32
 }
 
 /// A rescan that sees only the connected network while more were listed is a driver hiccup.
@@ -243,11 +307,28 @@ pub fn network_scan_collapses(current: &NetworkMap, parsed: &NetworkMap) -> bool
 }
 
 fn device_argv() -> Vec<String> {
-    to_args(&["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"])
+    to_args(&[
+        "nmcli",
+        "-t",
+        "-f",
+        "DEVICE,TYPE,STATE,CONNECTION",
+        "device",
+        "status",
+    ])
 }
 
 fn list_argv(rescan: bool) -> Vec<String> {
-    to_args(&["nmcli", "-t", "-f", "SSID,SECURITY,SIGNAL,IN-USE", "device", "wifi", "list", "--rescan", if rescan { "yes" } else { "no" }])
+    to_args(&[
+        "nmcli",
+        "-t",
+        "-f",
+        "SSID,SECURITY,SIGNAL,IN-USE",
+        "device",
+        "wifi",
+        "list",
+        "--rescan",
+        if rescan { "yes" } else { "no" },
+    ])
 }
 
 fn connect_argv(ssid: &str, password: &str, saved: bool) -> Vec<String> {
@@ -376,7 +457,13 @@ impl NetworkService {
     }
 
     /// Starts `argv` in `slot` and hands its output to `then`; false when it could not start.
-    fn run(&self, slot: Slot, argv: &[String], merge_stderr: bool, then: impl FnOnce(&NetworkService, String) + 'static) -> bool {
+    fn run(
+        &self,
+        slot: Slot,
+        argv: &[String],
+        merge_stderr: bool,
+        then: impl FnOnce(&NetworkService, String) + 'static,
+    ) -> bool {
         let args: Vec<&str> = argv.iter().map(String::as_str).collect();
         let run = slot(self).borrow_mut().start(&args, merge_stderr);
         let started = slot(self).borrow().running();
@@ -392,14 +479,21 @@ impl NetworkService {
 
     fn on_manager_changed(&self, properties: &HashMap<String, OwnedValue>) {
         let watching = self.watching.get();
-        if watching && (properties.contains_key("State") || properties.contains_key("ActiveConnections")) {
-            self.run(|s| &s.device_proc, &device_argv(), false, |service, output| {
-                let next = network_parse_device_status(&output);
-                if *service.device.borrow() != next {
-                    *service.device.borrow_mut() = next;
-                    service.emit_changed();
-                }
-            });
+        if watching
+            && (properties.contains_key("State") || properties.contains_key("ActiveConnections"))
+        {
+            self.run(
+                |s| &s.device_proc,
+                &device_argv(),
+                false,
+                |service, output| {
+                    let next = network_parse_device_status(&output);
+                    if *service.device.borrow() != next {
+                        *service.device.borrow_mut() = next;
+                        service.emit_changed();
+                    }
+                },
+            );
             self.schedule_rescan(RESCAN_AFTER_STATE);
         }
         if watching && properties.contains_key("Connectivity") {
@@ -413,7 +507,10 @@ impl NetworkService {
         self.refresh_generation.set(generation);
         let (weak, bus) = (self.this.clone(), self.bus.clone());
         runtime::spawn(async move {
-            let current = |weak: &Weak<NetworkService>| weak.upgrade().filter(|s| s.refresh_generation.get() == generation);
+            let current = |weak: &Weak<NetworkService>| {
+                weak.upgrade()
+                    .filter(|s| s.refresh_generation.get() == generation)
+            };
             let properties = match get_all(&bus, NM_SERVICE, NM_PATH, NM_SERVICE).await {
                 Ok(p) => p,
                 Err(e) => {
@@ -421,16 +518,35 @@ impl NetworkService {
                     return;
                 }
             };
-            let Some(service) = current(&weak) else { return };
-            let Some(mut next) = service.apply_manager(&properties) else { return };
+            let Some(service) = current(&weak) else {
+                return;
+            };
+            let Some(mut next) = service.apply_manager(&properties) else {
+                return;
+            };
             let active = value::<OwnedObjectPath>(&properties, "PrimaryConnection");
-            let Some(active) = active.filter(|p| p.as_str() != "/") else { return service.finish_refresh(next) };
+            let Some(active) = active.filter(|p| p.as_str() != "/") else {
+                return service.finish_refresh(next);
+            };
             drop(service);
             // A failed read abandons the refresh: half a status would announce a disconnect.
-            let Ok(active) = get_all(&bus, NM_SERVICE, active.as_str(), NM_ACTIVE_INTERFACE).await else { return };
-            let access_point = value::<OwnedObjectPath>(&active, "SpecificObject").filter(|p| p.as_str() != "/");
+            let Ok(active) = get_all(&bus, NM_SERVICE, active.as_str(), NM_ACTIVE_INTERFACE).await
+            else {
+                return;
+            };
+            let access_point =
+                value::<OwnedObjectPath>(&active, "SpecificObject").filter(|p| p.as_str() != "/");
             if let Some(access_point) = access_point {
-                let Ok(ap) = get_all(&bus, NM_SERVICE, access_point.as_str(), NM_ACCESS_POINT_INTERFACE).await else { return };
+                let Ok(ap) = get_all(
+                    &bus,
+                    NM_SERVICE,
+                    access_point.as_str(),
+                    NM_ACCESS_POINT_INTERFACE,
+                )
+                .await
+                else {
+                    return;
+                };
                 next.strength = i32::from(value::<u8>(&ap, "Strength").unwrap_or(0));
                 if let Some(ssid) = value::<Vec<u8>>(&ap, "Ssid") {
                     next.ssid = String::from_utf8_lossy(&ssid).into_owned();
@@ -456,8 +572,12 @@ impl NetworkService {
             self.emit_changed();
         }
         let kind = value::<String>(properties, "PrimaryConnectionType").unwrap_or_default();
-        *self.connectivity.borrow_mut() = connectivity_name(value::<u32>(properties, "Connectivity").unwrap_or(0)).into();
-        let mut next = NetworkStatus { portal: *self.connectivity.borrow() == "portal", ..Default::default() };
+        *self.connectivity.borrow_mut() =
+            connectivity_name(value::<u32>(properties, "Connectivity").unwrap_or(0)).into();
+        let mut next = NetworkStatus {
+            portal: *self.connectivity.borrow() == "portal",
+            ..Default::default()
+        };
         if kind == "802-3-ethernet" {
             next.kind = NetworkKind::Ethernet;
             self.finish_refresh(next);
@@ -484,7 +604,9 @@ impl NetworkService {
                 self.schedule_rescan(RESCAN_AFTER_STATE);
             }
         }
-        if next.kind != NetworkKind::None && (first || prev.kind != next.kind || prev.ssid != next.ssid) {
+        if next.kind != NetworkKind::None
+            && (first || prev.kind != next.kind || prev.ssid != next.ssid)
+        {
             self.check_connectivity();
         }
         self.emit_changed();
@@ -499,35 +621,57 @@ impl NetworkService {
 
     fn check_connectivity(&self) {
         let argv = to_args(&["nmcli", "networking", "connectivity", "check"]);
-        self.run(|s| &s.connectivity_proc, &argv, false, |service, output| {
-            let text = output.trim().to_lowercase();
-            *service.connectivity.borrow_mut() = if text == "none" || text.is_empty() { "unknown".into() } else { text };
-            let portal = *service.connectivity.borrow() == "portal";
-            let prev = service.status.borrow().clone();
-            if prev.portal == portal {
-                return;
-            }
-            let next = NetworkStatus { portal, ..prev.clone() };
-            *service.status.borrow_mut() = next.clone();
-            ::log::info!("network: {next:?}");
-            service.post(network_changes(&prev, &next));
-            service.emit_changed();
-        });
+        self.run(
+            |s| &s.connectivity_proc,
+            &argv,
+            false,
+            |service, output| {
+                let text = output.trim().to_lowercase();
+                *service.connectivity.borrow_mut() = if text == "none" || text.is_empty() {
+                    "unknown".into()
+                } else {
+                    text
+                };
+                let portal = *service.connectivity.borrow() == "portal";
+                let prev = service.status.borrow().clone();
+                if prev.portal == portal {
+                    return;
+                }
+                let next = NetworkStatus {
+                    portal,
+                    ..prev.clone()
+                };
+                *service.status.borrow_mut() = next.clone();
+                ::log::info!("network: {next:?}");
+                service.post(network_changes(&prev, &next));
+                service.emit_changed();
+            },
+        );
     }
 
     pub fn start_watch(&self) {
         self.watching.set(true);
-        self.run(|s| &s.device_proc, &device_argv(), false, |service, output| {
-            *service.device.borrow_mut() = network_parse_device_status(&output);
-            service.emit_changed();
-        });
+        self.run(
+            |s| &s.device_proc,
+            &device_argv(),
+            false,
+            |service, output| {
+                *service.device.borrow_mut() = network_parse_device_status(&output);
+                service.emit_changed();
+            },
+        );
         let generation = self.check_generation.get() + 1;
         self.check_generation.set(generation);
         let weak = self.this.clone();
         runtime::spawn(async move {
             loop {
                 Timer::after(CONNECTIVITY_INTERVAL).await;
-                let Some(service) = weak.upgrade().filter(|s| s.check_generation.get() == generation) else { return };
+                let Some(service) = weak
+                    .upgrade()
+                    .filter(|s| s.check_generation.get() == generation)
+                else {
+                    return;
+                };
                 if service.status.borrow().kind != NetworkKind::None {
                     service.check_connectivity();
                 }
@@ -547,12 +691,20 @@ impl NetworkService {
             return;
         }
         self.last_error.borrow_mut().clear();
-        if self.profile_proc.borrow().running() || self.quick_scan_proc.borrow().running() || self.scan_proc.borrow().running() {
+        if self.profile_proc.borrow().running()
+            || self.quick_scan_proc.borrow().running()
+            || self.scan_proc.borrow().running()
+        {
             self.scan_pending.set(true);
             return;
         }
         let argv = to_args(&["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"]);
-        let started = self.run(|s| &s.profile_proc, &argv, false, |service, output| service.on_profiles(&output));
+        let started = self.run(
+            |s| &s.profile_proc,
+            &argv,
+            false,
+            |service, output| service.on_profiles(&output),
+        );
         self.scanning.set(started);
         self.emit_changed();
     }
@@ -572,7 +724,12 @@ impl NetworkService {
                 }
             }
         }
-        self.run(|s| &s.quick_scan_proc, &list_argv(false), false, |service, output| service.on_quick_scan(&output));
+        self.run(
+            |s| &s.quick_scan_proc,
+            &list_argv(false),
+            false,
+            |service, output| service.on_quick_scan(&output),
+        );
         self.emit_changed();
     }
 
@@ -587,7 +744,12 @@ impl NetworkService {
             *self.networks.borrow_mut() = quick;
             self.emit_changed();
         }
-        self.run(|s| &s.scan_proc, &list_argv(true), false, |service, output| service.on_scan(&output));
+        self.run(
+            |s| &s.scan_proc,
+            &list_argv(true),
+            false,
+            |service, output| service.on_scan(&output),
+        );
     }
 
     fn on_scan(&self, output: &str) {
@@ -616,7 +778,12 @@ impl NetworkService {
         *self.connecting_to.borrow_mut() = ssid.into();
         self.last_error.borrow_mut().clear();
         let mut argv = connect_argv(ssid, password, self.profiles.borrow().contains(ssid));
-        self.run(|s| &s.connect_proc, &argv, true, |service, output| service.on_connect(&output));
+        self.run(
+            |s| &s.connect_proc,
+            &argv,
+            true,
+            |service, output| service.on_connect(&output),
+        );
         for arg in &mut argv {
             // SAFETY: zero bytes keep the string valid UTF-8.
             unsafe { arg.as_mut_vec().fill(0) };
@@ -646,35 +813,55 @@ impl NetworkService {
     pub fn disconnect(&self, ssid: &str) {
         let argv = to_args(&["nmcli", "connection", "down", "id", ssid]);
         let ssid = ssid.to_string();
-        self.run(|s| &s.disconnect_proc, &argv, false, move |service, _| {
-            if let Some(network) = service.networks.borrow_mut().get_mut(&ssid) {
-                network.connected = false;
-            }
-            service.schedule_rescan(RESCAN_AFTER_CHANGE);
-            service.emit_changed();
-        });
+        self.run(
+            |s| &s.disconnect_proc,
+            &argv,
+            false,
+            move |service, _| {
+                if let Some(network) = service.networks.borrow_mut().get_mut(&ssid) {
+                    network.connected = false;
+                }
+                service.schedule_rescan(RESCAN_AFTER_CHANGE);
+                service.emit_changed();
+            },
+        );
     }
 
     pub fn forget(&self, ssid: &str) {
         let argv = to_args(&["sh", "-c", FORGET_SCRIPT, "--", ssid]);
         let ssid = ssid.to_string();
-        self.run(|s| &s.forget_proc, &argv, false, move |service, _| {
-            service.profiles.borrow_mut().remove(&ssid);
-            if let Some(network) = service.networks.borrow_mut().get_mut(&ssid) {
-                network.existing = false;
-            }
-            service.schedule_rescan(RESCAN_AFTER_CHANGE);
-            service.emit_changed();
-        });
+        self.run(
+            |s| &s.forget_proc,
+            &argv,
+            false,
+            move |service, _| {
+                service.profiles.borrow_mut().remove(&ssid);
+                if let Some(network) = service.networks.borrow_mut().get_mut(&ssid) {
+                    network.existing = false;
+                }
+                service.schedule_rescan(RESCAN_AFTER_CHANGE);
+                service.emit_changed();
+            },
+        );
     }
 
     pub fn set_wifi_enabled(&self, enabled: bool) {
         let bus = self.bus.clone();
         runtime::spawn(async move {
             let result = async {
-                let proxy = zbus::fdo::PropertiesProxy::builder(&bus).destination(NM_SERVICE)?.path(NM_PATH)?.build().await?;
+                let proxy = zbus::fdo::PropertiesProxy::builder(&bus)
+                    .destination(NM_SERVICE)?
+                    .path(NM_PATH)?
+                    .build()
+                    .await?;
                 let interface = zbus::names::InterfaceName::try_from(NM_SERVICE)?;
-                proxy.set(interface, "WirelessEnabled", zbus::zvariant::Value::from(enabled)).await?;
+                proxy
+                    .set(
+                        interface,
+                        "WirelessEnabled",
+                        zbus::zvariant::Value::from(enabled),
+                    )
+                    .await?;
                 Ok::<(), zbus::Error>(())
             };
             if let Err(e) = result.await {
@@ -701,7 +888,10 @@ impl NetworkService {
         let weak = self.this.clone();
         runtime::spawn(async move {
             Timer::after(delay).await;
-            if let Some(service) = weak.upgrade().filter(|s| s.rescan_generation.get() == generation) {
+            if let Some(service) = weak
+                .upgrade()
+                .filter(|s| s.rescan_generation.get() == generation)
+            {
                 service.scan();
             }
         });
@@ -741,9 +931,17 @@ async fn listen(bus: zbus::Connection, service: Weak<NetworkService>) {
         None => return,
     }
     while let Some(message) = stream.next().await {
-        let Some(service) = service.upgrade() else { return };
+        let Some(service) = service.upgrade() else {
+            return;
+        };
         let Ok(message) = message else { continue };
-        let Ok((interface, properties, _)) = message.body().deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>() else { continue };
+        let Ok((interface, properties, _)) =
+            message
+                .body()
+                .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+        else {
+            continue;
+        };
         if interface == NM_SERVICE {
             service.on_manager_changed(&properties);
         }
@@ -759,100 +957,274 @@ mod tests {
     }
 
     fn info(connected: bool, existing: bool, in_range: bool) -> NetworkInfo {
-        NetworkInfo { connected, existing, in_range, ..Default::default() }
+        NetworkInfo {
+            connected,
+            existing,
+            in_range,
+            ..Default::default()
+        }
     }
 
     fn map(entries: &[(&str, NetworkInfo)]) -> NetworkMap {
-        entries.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()
+        entries
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.clone()))
+            .collect()
     }
 
     #[test]
     fn network_parse() {
-        let profiles = network_parse_profiles("home:802-11-wireless\nWired connection 1:802-3-ethernet\nlab\\:5G:802-11-wireless\n");
-        assert_eq!(profiles, set(&["home", "lab:5G"]), "profiles keep Wi-Fi only and unescape colons");
-        let networks = network_parse_networks("home:WPA2 WPA3:82:*\ncafe::40: \nlab\\:5G:WPA2:60: \ncafe:WPA2:90: \n:WPA2:30: \n", &profiles);
+        let profiles = network_parse_profiles(
+            "home:802-11-wireless\nWired connection 1:802-3-ethernet\nlab\\:5G:802-11-wireless\n",
+        );
+        assert_eq!(
+            profiles,
+            set(&["home", "lab:5G"]),
+            "profiles keep Wi-Fi only and unescape colons"
+        );
+        let networks = network_parse_networks(
+            "home:WPA2 WPA3:82:*\ncafe::40: \nlab\\:5G:WPA2:60: \ncafe:WPA2:90: \n:WPA2:30: \n",
+            &profiles,
+        );
         assert_eq!(networks.len(), 3, "hidden SSIDs drop and duplicates merge");
-        assert!(networks["home"].connected && networks["home"].existing && networks["home"].security == "WPA2/WPA3", "connected saved network");
-        assert!(networks["cafe"].security == "--" && networks["cafe"].signal == 40 && !networks["cafe"].existing, "first duplicate wins; open network shows --");
-        assert!(networks["lab:5G"].in_range && networks["lab:5G"].existing, "escaped SSID matches its profile");
+        assert!(
+            networks["home"].connected
+                && networks["home"].existing
+                && networks["home"].security == "WPA2/WPA3",
+            "connected saved network"
+        );
+        assert!(
+            networks["cafe"].security == "--"
+                && networks["cafe"].signal == 40
+                && !networks["cafe"].existing,
+            "first duplicate wins; open network shows --"
+        );
+        assert!(
+            networks["lab:5G"].in_range && networks["lab:5G"].existing,
+            "escaped SSID matches its profile"
+        );
         let out_of_range = network_parse_networks("", &set(&["office"]));
-        assert!(out_of_range.len() == 1 && !out_of_range["office"].in_range, "profiles out of range stay listed");
-        assert_eq!(network_visible_count(&out_of_range), 0, "out-of-range profiles are not visible");
-        assert!(network_parse_wifi_device("wlan0:wifi:connected\nlo:loopback:unmanaged\n"), "wifi device found");
-        assert!(!network_parse_wifi_device("wlan0:wifi:unmanaged\neth0:ethernet:connected\n"), "unmanaged wifi ignored");
+        assert!(
+            out_of_range.len() == 1 && !out_of_range["office"].in_range,
+            "profiles out of range stay listed"
+        );
+        assert_eq!(
+            network_visible_count(&out_of_range),
+            0,
+            "out-of-range profiles are not visible"
+        );
+        assert!(
+            network_parse_wifi_device("wlan0:wifi:connected\nlo:loopback:unmanaged\n"),
+            "wifi device found"
+        );
+        assert!(
+            !network_parse_wifi_device("wlan0:wifi:unmanaged\neth0:ethernet:connected\n"),
+            "unmanaged wifi ignored"
+        );
         let self_only = network_parse_networks("home:WPA2:80:*\n", &BTreeSet::new());
-        assert!(network_scan_collapses(&networks, &self_only), "a self-only rescan is discarded");
-        assert!(!network_scan_collapses(&self_only, &networks), "a fuller rescan is kept");
+        assert!(
+            network_scan_collapses(&networks, &self_only),
+            "a self-only rescan is discarded"
+        );
+        assert!(
+            !network_scan_collapses(&self_only, &networks),
+            "a fuller rescan is kept"
+        );
     }
 
     #[test]
     fn network_more() {
         let none = BTreeSet::new();
-        let nets = network_parse_networks("HomeNet:WPA2:80:*\nGuest:WPA2 WPA3:40:\nOpen:--:20:\n", &none);
-        assert!(nets.len() == 3 && nets["HomeNet"].connected && nets["HomeNet"].signal == 80 && nets["HomeNet"].security == "WPA2", "scan lines parse");
-        assert!(nets["Guest"].security == "WPA2/WPA3" && !nets["Guest"].connected && nets["Open"].security == "--", "security names");
-        assert!(nets.values().all(|n| n.in_range), "scanned networks are in range");
-        assert!(network_parse_networks("Dup:WPA2:30:\nDup:WPA2:90:*\n", &none)["Dup"].connected, "a connected duplicate marks the network");
-        assert!(network_parse_networks("My\\:Network:WPA2:50:\n", &none).contains_key("My:Network"), "escaped colon in an SSID");
+        let nets = network_parse_networks(
+            "HomeNet:WPA2:80:*\nGuest:WPA2 WPA3:40:\nOpen:--:20:\n",
+            &none,
+        );
+        assert!(
+            nets.len() == 3
+                && nets["HomeNet"].connected
+                && nets["HomeNet"].signal == 80
+                && nets["HomeNet"].security == "WPA2",
+            "scan lines parse"
+        );
+        assert!(
+            nets["Guest"].security == "WPA2/WPA3"
+                && !nets["Guest"].connected
+                && nets["Open"].security == "--",
+            "security names"
+        );
+        assert!(
+            nets.values().all(|n| n.in_range),
+            "scanned networks are in range"
+        );
+        assert!(
+            network_parse_networks("Dup:WPA2:30:\nDup:WPA2:90:*\n", &none)["Dup"].connected,
+            "a connected duplicate marks the network"
+        );
+        assert!(
+            network_parse_networks("My\\:Network:WPA2:50:\n", &none).contains_key("My:Network"),
+            "escaped colon in an SSID"
+        );
         let saved = network_parse_networks("", &set(&["SavedNet"]));
-        assert!(saved.len() == 1 && saved["SavedNet"].existing && !saved["SavedNet"].in_range && !saved["SavedNet"].connected, "saved profile out of range");
-        assert!(network_parse_networks("garbage:noenoughfields\n", &none).is_empty(), "short lines are dropped");
+        assert!(
+            saved.len() == 1
+                && saved["SavedNet"].existing
+                && !saved["SavedNet"].in_range
+                && !saved["SavedNet"].connected,
+            "saved profile out of range"
+        );
+        assert!(
+            network_parse_networks("garbage:noenoughfields\n", &none).is_empty(),
+            "short lines are dropped"
+        );
 
-        let both = network_parse_device_status("wlan0:wifi:connected:MyWifi\neth0:ethernet:connected:Wired connection 1\nlo:loopback:unmanaged:--\n");
-        assert!(both.wifi && both.ethernet && both.ethernet_connected && both.ethernet_name == "Wired connection 1", "wifi and ethernet device status");
+        let both = network_parse_device_status(
+            "wlan0:wifi:connected:MyWifi\neth0:ethernet:connected:Wired connection 1\nlo:loopback:unmanaged:--\n",
+        );
+        assert!(
+            both.wifi
+                && both.ethernet
+                && both.ethernet_connected
+                && both.ethernet_name == "Wired connection 1",
+            "wifi and ethernet device status"
+        );
         let connecting = network_parse_device_status("eth0:ethernet:connecting:--\n");
-        assert!(connecting.ethernet && !connecting.ethernet_connected, "ethernet still connecting");
+        assert!(
+            connecting.ethernet && !connecting.ethernet_connected,
+            "ethernet still connecting"
+        );
         let unavailable = network_parse_device_status("wlan0:wifi:unavailable:--\n");
-        assert!(unavailable.wifi && !unavailable.ethernet, "wifi unavailable still counts as present");
-        assert_eq!(network_parse_device_status("eth0:ethernet:connected:Lab\\:Wired\n").ethernet_name, "Lab:Wired", "escaped colon in a connection name");
+        assert!(
+            unavailable.wifi && !unavailable.ethernet,
+            "wifi unavailable still counts as present"
+        );
+        assert_eq!(
+            network_parse_device_status("eth0:ethernet:connected:Lab\\:Wired\n").ethernet_name,
+            "Lab:Wired",
+            "escaped colon in a connection name"
+        );
 
         assert!(
-            connectivity_name(2) == "portal" && connectivity_name(4) == "full" && connectivity_name(3) == "limited" && connectivity_name(1) == "none" && connectivity_name(0) == "unknown",
+            connectivity_name(2) == "portal"
+                && connectivity_name(4) == "full"
+                && connectivity_name(3) == "limited"
+                && connectivity_name(1) == "none"
+                && connectivity_name(0) == "unknown",
             "connectivity names"
         );
 
-        let visible = map(&[("A", info(true, false, false)), ("B", info(false, true, true)), ("C", info(false, false, false)), ("D", info(false, true, false))]);
+        let visible = map(&[
+            ("A", info(true, false, false)),
+            ("B", info(false, true, true)),
+            ("C", info(false, false, false)),
+            ("D", info(false, true, false)),
+        ]);
         assert_eq!(network_visible_count(&visible), 3, "stubs are not visible");
 
-        let (a, b, c) = (info(true, false, true), info(false, true, true), info(false, false, true));
+        let (a, b, c) = (
+            info(true, false, true),
+            info(false, true, true),
+            info(false, false, true),
+        );
         let populated = map(&[("A", a.clone()), ("B", b.clone()), ("C", c.clone())]);
-        assert!(network_scan_collapses(&populated, &map(&[("A", a.clone())])), "self-only scan collapses");
-        assert!(!network_scan_collapses(&populated, &map(&[("Z", c)])), "neighbour-only scan is kept");
-        assert!(!network_scan_collapses(&populated, &map(&[("A", a.clone()), ("B", b)])), "fuller scan is kept");
-        assert!(!network_scan_collapses(&map(&[("Only", a.clone())]), &map(&[("A", a)])), "a sparse list never collapses");
+        assert!(
+            network_scan_collapses(&populated, &map(&[("A", a.clone())])),
+            "self-only scan collapses"
+        );
+        assert!(
+            !network_scan_collapses(&populated, &map(&[("Z", c)])),
+            "neighbour-only scan is kept"
+        );
+        assert!(
+            !network_scan_collapses(&populated, &map(&[("A", a.clone()), ("B", b)])),
+            "fuller scan is kept"
+        );
+        assert!(
+            !network_scan_collapses(&map(&[("Only", a.clone())]), &map(&[("A", a)])),
+            "a sparse list never collapses"
+        );
     }
 
     fn msg(summary: &str, body: &str) -> StatusMessage {
-        StatusMessage { summary: summary.into(), body: body.into(), click_command: String::new() }
+        StatusMessage {
+            summary: summary.into(),
+            body: body.into(),
+            click_command: String::new(),
+        }
     }
 
     #[test]
     fn network_status_changes() {
-        let wifi = |strength, ssid: &str, portal| NetworkStatus { kind: NetworkKind::Wifi, strength, ssid: ssid.into(), portal };
+        let wifi = |strength, ssid: &str, portal| NetworkStatus {
+            kind: NetworkKind::Wifi,
+            strength,
+            ssid: ssid.into(),
+            portal,
+        };
         let none = NetworkStatus::default();
         let home = wifi(80, "home", false);
         let cafe = wifi(60, "cafe", false);
         let portal = wifi(60, "cafe", true);
-        let wired = NetworkStatus { kind: NetworkKind::Ethernet, ..Default::default() };
-        assert!(network_changes(&home, &home).is_empty(), "unchanged network sends nothing");
-        assert!(network_changes(&home, &wifi(30, "home", false)).is_empty(), "signal change sends nothing");
-        assert_eq!(network_changes(&none, &home), vec![msg("Connected", "Connected to home")], "Wi-Fi connect");
-        assert_eq!(network_changes(&home, &none), vec![msg("Disconnected", "Disconnected from home")], "Wi-Fi disconnect");
-        assert_eq!(network_changes(&home, &cafe), vec![msg("Connected", "Connected to cafe")], "Wi-Fi switch");
-        assert_eq!(network_changes(&none, &wired), vec![msg("Connected", "Connected via Ethernet")], "Ethernet up");
-        assert_eq!(network_changes(&wired, &none), vec![msg("Disconnected", "Ethernet disconnected")], "Ethernet down");
+        let wired = NetworkStatus {
+            kind: NetworkKind::Ethernet,
+            ..Default::default()
+        };
+        assert!(
+            network_changes(&home, &home).is_empty(),
+            "unchanged network sends nothing"
+        );
+        assert!(
+            network_changes(&home, &wifi(30, "home", false)).is_empty(),
+            "signal change sends nothing"
+        );
+        assert_eq!(
+            network_changes(&none, &home),
+            vec![msg("Connected", "Connected to home")],
+            "Wi-Fi connect"
+        );
+        assert_eq!(
+            network_changes(&home, &none),
+            vec![msg("Disconnected", "Disconnected from home")],
+            "Wi-Fi disconnect"
+        );
+        assert_eq!(
+            network_changes(&home, &cafe),
+            vec![msg("Connected", "Connected to cafe")],
+            "Wi-Fi switch"
+        );
+        assert_eq!(
+            network_changes(&none, &wired),
+            vec![msg("Connected", "Connected via Ethernet")],
+            "Ethernet up"
+        );
+        assert_eq!(
+            network_changes(&wired, &none),
+            vec![msg("Disconnected", "Ethernet disconnected")],
+            "Ethernet down"
+        );
         assert_eq!(
             network_changes(&cafe, &portal),
-            vec![StatusMessage { summary: "Captive Portal".into(), body: "Sign in required for cafe".into(), click_command: network_portal_command() }],
+            vec![StatusMessage {
+                summary: "Captive Portal".into(),
+                body: "Sign in required for cafe".into(),
+                click_command: network_portal_command()
+            }],
             "captive portal"
         );
         let command = network_portal_command();
         let at = |s: &str| command.find(s).unwrap();
         assert!(
-            at("http://httpforever.com") < at("http://captive.apple.com/hotspot-detect.html") && at("http://captive.apple.com/hotspot-detect.html") < at("http://example.com") && at("http://example.com") < at("http://neverssl.net"),
+            at("http://httpforever.com") < at("http://captive.apple.com/hotspot-detect.html")
+                && at("http://captive.apple.com/hotspot-detect.html") < at("http://example.com")
+                && at("http://example.com") < at("http://neverssl.net"),
             "portal URLs are tried in order"
         );
-        assert!(!command.contains("curl -f") && !command.contains(" -f "), "any HTTP reply counts as reachable");
-        assert!(command.ends_with("astralia-open browser http://httpforever.com"), "the primary URL opens when every probe fails");
+        assert!(
+            !command.contains("curl -f") && !command.contains(" -f "),
+            "any HTTP reply counts as reachable"
+        );
+        assert!(
+            command.ends_with("astralia-open browser http://httpforever.com"),
+            "the primary URL opens when every probe fails"
+        );
     }
 }

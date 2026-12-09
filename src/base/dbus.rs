@@ -23,7 +23,12 @@ pub async fn connect(kind: BusKind) -> zbus::Result<zbus::Connection> {
 }
 
 /// `org.freedesktop.DBus.Properties.GetAll`, awaited, never blocking the caller's thread.
-pub async fn get_all(conn: &zbus::Connection, dest: &str, path: &str, interface: &str) -> zbus::Result<Properties> {
+pub async fn get_all(
+    conn: &zbus::Connection,
+    dest: &str,
+    path: &str,
+    interface: &str,
+) -> zbus::Result<Properties> {
     let proxy = zbus::fdo::PropertiesProxy::builder(conn)
         .destination(dest.to_owned())?
         .path(path.to_owned())?
@@ -50,9 +55,14 @@ pub enum Ownership {
 /// Requests `name` without queueing or replacing; a refusal because of another owner is `Taken`.
 pub async fn own_name(conn: &zbus::Connection, name: &str) -> Ownership {
     use zbus::fdo::{RequestNameFlags, RequestNameReply};
-    match conn.request_name_with_flags(name, RequestNameFlags::DoNotQueue.into()).await {
+    match conn
+        .request_name_with_flags(name, RequestNameFlags::DoNotQueue.into())
+        .await
+    {
         Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner) => Ownership::Owned,
-        Ok(RequestNameReply::Exists | RequestNameReply::InQueue) | Err(zbus::Error::NameTaken) => Ownership::Taken,
+        Ok(RequestNameReply::Exists | RequestNameReply::InQueue) | Err(zbus::Error::NameTaken) => {
+            Ownership::Taken
+        }
         Err(e) => {
             ::log::error!("dbus: cannot own {name}: {e}");
             Ownership::Failed
@@ -119,13 +129,22 @@ pub fn test_bus() -> Option<TestBus> {
         .spawn()
         .ok()?;
     let mut address = String::new();
-    std::io::BufReader::new(child.stdout.take()?).read_line(&mut address).ok()?;
-    Some(TestBus { child, address: address.trim().to_string() })
+    std::io::BufReader::new(child.stdout.take()?)
+        .read_line(&mut address)
+        .ok()?;
+    Some(TestBus {
+        child,
+        address: address.trim().to_string(),
+    })
 }
 
 #[cfg(test)]
 pub async fn connect_to(address: &str) -> zbus::Connection {
-    zbus::connection::Builder::address(address).unwrap().build().await.unwrap()
+    zbus::connection::Builder::address(address)
+        .unwrap()
+        .build()
+        .await
+        .unwrap()
 }
 
 #[cfg(test)]
@@ -170,7 +189,13 @@ mod tests {
     fn get_all_reads_properties() {
         let Some(bus) = test_bus() else { return };
         let (_server, client) = served(&bus);
-        let props = block_on(get_all(&client, "org.astralia.Test", "/test", "org.astralia.Test1")).unwrap();
+        let props = block_on(get_all(
+            &client,
+            "org.astralia.Test",
+            "/test",
+            "org.astralia.Test1",
+        ))
+        .unwrap();
         assert_eq!(value::<String>(&props, "Label").as_deref(), Some("hello"));
         assert_eq!(value::<u32>(&props, "Count"), Some(7));
     }
@@ -179,7 +204,13 @@ mod tests {
     fn value_wrong_type_is_none() {
         let Some(bus) = test_bus() else { return };
         let (_server, client) = served(&bus);
-        let props = block_on(get_all(&client, "org.astralia.Test", "/test", "org.astralia.Test1")).unwrap();
+        let props = block_on(get_all(
+            &client,
+            "org.astralia.Test",
+            "/test",
+            "org.astralia.Test1",
+        ))
+        .unwrap();
         assert_eq!(value::<String>(&props, "Count"), None);
         assert_eq!(value::<u32>(&props, "Missing"), None);
     }
@@ -187,14 +218,27 @@ mod tests {
     #[test]
     fn own_name_tells_taken_from_failed() {
         let Some(bus) = test_bus() else { return };
-        let (a, b) = block_on(async { (connect_to(bus.address()).await, connect_to(bus.address()).await) });
-        assert_eq!(block_on(own_name(&a, "org.astralia.Owned")), Ownership::Owned);
-        assert_eq!(block_on(own_name(&b, "org.astralia.Owned")), Ownership::Taken, "another owner reads as taken, not as a failure");
+        let (a, b) = block_on(async {
+            (
+                connect_to(bus.address()).await,
+                connect_to(bus.address()).await,
+            )
+        });
+        assert_eq!(
+            block_on(own_name(&a, "org.astralia.Owned")),
+            Ownership::Owned
+        );
+        assert_eq!(
+            block_on(own_name(&b, "org.astralia.Owned")),
+            Ownership::Taken,
+            "another owner reads as taken, not as a failure"
+        );
     }
 
     #[test]
     fn coalesce_runs_at_most_twice() {
-        let mut event_loop: calloop::EventLoop<'static, ()> = calloop::EventLoop::try_new().unwrap();
+        let mut event_loop: calloop::EventLoop<'static, ()> =
+            calloop::EventLoop::try_new().unwrap();
         crate::service::runtime::attach(&event_loop.handle()).unwrap();
         let coalesce = Coalesce::default();
         let runs = Rc::new(Cell::new(0));
@@ -210,7 +254,9 @@ mod tests {
         }
         let deadline = Instant::now() + Duration::from_secs(1);
         while Instant::now() < deadline {
-            event_loop.dispatch(Duration::from_millis(10), &mut ()).unwrap();
+            event_loop
+                .dispatch(Duration::from_millis(10), &mut ())
+                .unwrap();
         }
         assert_eq!(runs.get(), 2);
         let r = runs.clone();
@@ -218,7 +264,9 @@ mod tests {
             let r = r.clone();
             Box::pin(async move { r.set(r.get() + 1) })
         });
-        event_loop.dispatch(Duration::from_millis(50), &mut ()).unwrap();
+        event_loop
+            .dispatch(Duration::from_millis(50), &mut ())
+            .unwrap();
         assert_eq!(runs.get(), 3, "a request after the burst runs again");
     }
 }

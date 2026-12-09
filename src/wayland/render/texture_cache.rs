@@ -15,7 +15,10 @@ pub struct TextureCache<T = Texture> {
 
 impl<T> Default for TextureCache<T> {
     fn default() -> Self {
-        TextureCache { entries: HashMap::new(), clock: 0 }
+        TextureCache {
+            entries: HashMap::new(),
+            clock: 0,
+        }
     }
 }
 
@@ -26,7 +29,12 @@ impl<T> TextureCache<T> {
     }
 
     /// The cached entry, else the one `create` makes (not cached when `None`); `evicted` receives what falls out.
-    pub fn get_with(&mut self, key: &str, create: impl FnOnce() -> Option<T>, mut evicted: impl FnMut(T)) -> Option<&T> {
+    pub fn get_with(
+        &mut self,
+        key: &str,
+        create: impl FnOnce() -> Option<T>,
+        mut evicted: impl FnMut(T),
+    ) -> Option<&T> {
         self.clock += 1;
         let now = self.clock;
         if !self.entries.contains_key(key) {
@@ -34,7 +42,14 @@ impl<T> TextureCache<T> {
             self.entries.insert(key.to_string(), (made, now));
             // O(n) scan per eviction over 512 entries; an ordered index if the cache grows.
             while self.entries.len() > MAX_ENTRIES {
-                let Some(oldest) = self.entries.iter().min_by_key(|(_, (_, used))| *used).map(|(k, _)| k.clone()) else { break };
+                let Some(oldest) = self
+                    .entries
+                    .iter()
+                    .min_by_key(|(_, (_, used))| *used)
+                    .map(|(k, _)| k.clone())
+                else {
+                    break;
+                };
                 if let Some((t, _)) = self.entries.remove(&oldest) {
                     evicted(t);
                 }
@@ -53,7 +68,12 @@ impl<T> TextureCache<T> {
 }
 
 impl TextureCache<Texture> {
-    pub fn get(&mut self, renderer: &Renderer, key: &str, rasterize: impl FnOnce() -> Raster) -> Option<&Texture> {
+    pub fn get(
+        &mut self,
+        renderer: &Renderer,
+        key: &str,
+        rasterize: impl FnOnce() -> Raster,
+    ) -> Option<&Texture> {
         self.get_with(
             key,
             || {
@@ -79,15 +99,40 @@ mod tests {
         let mut made = 0;
         let mut evicted = Vec::new();
         for i in 0..MAX_ENTRIES as u32 {
-            assert_eq!(cache.get_with(&format!("k{i}"), || { made += 1; Some(i) }, |t| evicted.push(t)), Some(&i));
+            assert_eq!(
+                cache.get_with(
+                    &format!("k{i}"),
+                    || {
+                        made += 1;
+                        Some(i)
+                    },
+                    |t| evicted.push(t)
+                ),
+                Some(&i)
+            );
         }
         assert_eq!(made, MAX_ENTRIES);
-        assert_eq!(cache.get_with("k0", || panic!("cached"), |t| evicted.push(t)), Some(&0), "a hit never rasterises");
+        assert_eq!(
+            cache.get_with("k0", || panic!("cached"), |t| evicted.push(t)),
+            Some(&0),
+            "a hit never rasterises"
+        );
         assert!(evicted.is_empty());
-        assert_eq!(cache.get_with("new", || Some(999), |t| evicted.push(t)), Some(&999));
-        assert_eq!(evicted, [1], "the least recently used entry goes, not the one just read");
+        assert_eq!(
+            cache.get_with("new", || Some(999), |t| evicted.push(t)),
+            Some(&999)
+        );
+        assert_eq!(
+            evicted,
+            [1],
+            "the least recently used entry goes, not the one just read"
+        );
         assert_eq!(cache.len(), MAX_ENTRIES);
-        assert_eq!(cache.get_with("empty", || None, |t| evicted.push(t)), None, "an empty raster is not cached");
+        assert_eq!(
+            cache.get_with("empty", || None, |t| evicted.push(t)),
+            None,
+            "an empty raster is not cached"
+        );
         assert_eq!(cache.len(), MAX_ENTRIES);
         let mut cleared = Vec::new();
         cache.clear_with(|t| cleared.push(t));

@@ -1,8 +1,8 @@
 //! CPU reference of the GL gravity, averaging and smoothing stages.
 
 use crate::config::visualizer_config::{
-    ADJACENT_SAMPLE_NUMS, GRAVITY_AVERAGE_FRAMES, GRAVITY_STEP, SAMPLE_HYBRID_WEIGHT, SAMPLE_MODE, SAMPLE_RANGE,
-    SAMPLE_SCALE, SMOOTH_FACTOR,
+    ADJACENT_SAMPLE_NUMS, GRAVITY_AVERAGE_FRAMES, GRAVITY_STEP, SAMPLE_HYBRID_WEIGHT, SAMPLE_MODE,
+    SAMPLE_RANGE, SAMPLE_SCALE, SMOOTH_FACTOR,
 };
 use std::f32::consts::PI;
 
@@ -44,7 +44,11 @@ fn smooth_at(source: &[f32], u: f32) -> f32 {
         if s > smax {
             break;
         }
-        let weight_of_distance = if half > 0.0 { sinusoidal(clamp01((half - (middle - s).abs()) / half)) } else { 0.0 };
+        let weight_of_distance = if half > 0.0 {
+            sinusoidal(clamp01((half - (middle - s).abs()) / half))
+        } else {
+            0.0
+        };
         let value = fetch(source, s);
         weight += weight_of_distance;
         total += value * weight_of_distance;
@@ -136,18 +140,36 @@ mod tests {
     #[test]
     fn check_visualizer_cpu_stages() {
         let mut stages = CpuStages::default();
-        assert!(!stages.ready() && !stages.run(0, &[], &[], 60), "nothing runs without samples");
+        assert!(
+            !stages.ready() && !stages.run(0, &[], &[], 60),
+            "nothing runs without samples"
+        );
         let small = vec![0.5f32; 8];
-        assert!(!stages.run(16, &small, &small, 60), "a short input is refused");
+        assert!(
+            !stages.run(16, &small, &small, 60),
+            "a short input is refused"
+        );
 
         let size = 256;
         let loud = vec![0.8f32; size];
         let quiet = vec![0.0f32; size];
-        assert!(stages.run(size as i32, &loud, &quiet, 60) && stages.ready() && stages.size() == size as i32, "a full input runs");
+        assert!(
+            stages.run(size as i32, &loud, &quiet, 60)
+                && stages.ready()
+                && stages.size() == size as i32,
+            "a full input runs"
+        );
         let q = size as i32 / 4;
         let first = stages.smooth_texel(0, q);
-        assert!(first > 0.0 && first < 0.8, "the newest frame carries the smallest weight");
-        assert_eq!(stages.smooth_texel(1, q), 0.0, "a silent channel stays at zero");
+        assert!(
+            first > 0.0 && first < 0.8,
+            "the newest frame carries the smallest weight"
+        );
+        assert_eq!(
+            stages.smooth_texel(1, q),
+            0.0,
+            "a silent channel stays at zero"
+        );
 
         let mut previous = first;
         let mut rose = false;
@@ -163,12 +185,16 @@ mod tests {
         for _ in 0..80 {
             stages.run(size as i32, &quiet, &quiet, 60);
         }
-        assert!(stages.smooth_texel(0, q) == 0.0 && peak > 0.0, "gravity pulls a silent input back to zero");
+        assert!(
+            stages.smooth_texel(0, q) == 0.0 && peak > 0.0,
+            "gravity pulls a silent input back to zero"
+        );
 
         stages.run(size as i32, &loud, &loud, 60);
         assert!(
             stages.smooth_texel(-5, 0) == stages.smooth_texel(0, 0)
-                && stages.smooth_texel(9, size as i32 + 10) == stages.smooth_texel(1, size as i32 - 1),
+                && stages.smooth_texel(9, size as i32 + 10)
+                    == stages.smooth_texel(1, size as i32 - 1),
             "channel and index clamp into range"
         );
     }

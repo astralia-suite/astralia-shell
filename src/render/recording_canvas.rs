@@ -57,12 +57,20 @@ pub struct RecordingCanvas {
 
 impl Default for RecordingCanvas {
     fn default() -> Self {
-        RecordingCanvas { ops: Vec::new(), glyph_w: 9.0, glyph_h: 20.0, image_id: 0, thumbnails: Vec::new() }
+        RecordingCanvas {
+            ops: Vec::new(),
+            glyph_w: 9.0,
+            glyph_h: 20.0,
+            image_id: 0,
+            thumbnails: Vec::new(),
+        }
     }
 }
 
 fn bounds(points: &[Point]) -> Rect {
-    let Some(first) = points.first() else { return Rect::default() };
+    let Some(first) = points.first() else {
+        return Rect::default();
+    };
     let (mut x0, mut y0, mut x1, mut y1) = (first.x, first.y, first.x, first.y);
     for p in points {
         x0 = x0.min(p.x);
@@ -70,7 +78,12 @@ fn bounds(points: &[Point]) -> Rect {
         x1 = x1.max(p.x);
         y1 = y1.max(p.y);
     }
-    Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+    Rect {
+        x: x0,
+        y: y0,
+        w: x1 - x0,
+        h: y1 - y0,
+    }
 }
 
 impl RecordingCanvas {
@@ -85,33 +98,67 @@ impl RecordingCanvas {
 
 impl Canvas for RecordingCanvas {
     fn rect(&mut self, r: Rect, fill: Color) {
-        self.push(Op { rect: r, color: fill, ..Op::new(OpKind::Rect) });
+        self.push(Op {
+            rect: r,
+            color: fill,
+            ..Op::new(OpKind::Rect)
+        });
     }
     fn rounded(&mut self, r: Rect, radius: f32, fill: Color, border_width: f32, _border: Color) {
-        self.push(Op { rect: r, radius, border_width, color: fill, ..Op::new(OpKind::Rounded) });
+        self.push(Op {
+            rect: r,
+            radius,
+            border_width,
+            color: fill,
+            ..Op::new(OpKind::Rounded)
+        });
     }
     fn fillet(&mut self, r: Rect, circle_on_right: bool, color: Color) {
         let value = if circle_on_right { 1.0 } else { 0.0 };
-        self.push(Op { rect: r, color, value, ..Op::new(OpKind::Fillet) });
+        self.push(Op {
+            rect: r,
+            color,
+            value,
+            ..Op::new(OpKind::Fillet)
+        });
     }
     fn set_erase(&mut self, on: bool) {
-        self.push(Op { value: if on { 1.0 } else { 0.0 }, ..Op::new(OpKind::Erase) });
+        self.push(Op {
+            value: if on { 1.0 } else { 0.0 },
+            ..Op::new(OpKind::Erase)
+        });
     }
     fn measure(&mut self, text: &str, style: &TextStyle) -> TextSize {
         if text.is_empty() {
             return TextSize::default();
         }
         if style.family == FontFamily::Icon {
-            return TextSize { w: style.px as f32, h: style.px as f32 };
+            return TextSize {
+                w: style.px as f32,
+                h: style.px as f32,
+            };
         }
-        TextSize { w: self.glyph_w * text.len() as f32, h: self.glyph_h }
+        TextSize {
+            w: self.glyph_w * text.len() as f32,
+            h: self.glyph_h,
+        }
     }
     fn advance(&mut self, _style: &TextStyle) -> f32 {
         self.glyph_w
     }
     fn text(&mut self, text: &str, _style: &TextStyle, x: f32, y: f32, color: Color) {
-        let rect = Rect { x, y, w: 0.0, h: 0.0 };
-        self.push(Op { rect, text: text.to_owned(), color, ..Op::new(OpKind::Text) });
+        let rect = Rect {
+            x,
+            y,
+            w: 0.0,
+            h: 0.0,
+        };
+        self.push(Op {
+            rect,
+            text: text.to_owned(),
+            color,
+            ..Op::new(OpKind::Text)
+        });
     }
     fn image(&mut self, _asset: &str, _target_px: i32) -> ImageId {
         self.image_id
@@ -124,36 +171,71 @@ impl Canvas for RecordingCanvas {
         TextSize { w: 64.0, h: 64.0 }
     }
     fn draw_image(&mut self, _id: ImageId, r: Rect, tint: Color) {
-        self.push(Op { rect: r, color: tint, ..Op::new(OpKind::Image) });
+        self.push(Op {
+            rect: r,
+            color: tint,
+            ..Op::new(OpKind::Image)
+        });
     }
     fn begin_group(&mut self, r: Rect, options: GroupOptions) {
-        self.push(Op { rect: r, value: options.scale, ..Op::new(OpKind::BeginGroup) });
+        self.push(Op {
+            rect: r,
+            value: options.scale,
+            ..Op::new(OpKind::BeginGroup)
+        });
     }
     fn end_group(&mut self) {
         self.push(Op::new(OpKind::EndGroup));
     }
     fn set_opacity(&mut self, opacity: f32) {
-        self.push(Op { value: opacity, ..Op::new(OpKind::Opacity) });
+        self.push(Op {
+            value: opacity,
+            ..Op::new(OpKind::Opacity)
+        });
     }
     fn ring(&mut self, r: Rect, stroke: f32, value: f32, color: Color, _track: Color) {
-        self.push(Op { rect: r, color, value, border_width: stroke, ..Op::new(OpKind::Ring) });
+        self.push(Op {
+            rect: r,
+            color,
+            value,
+            border_width: stroke,
+            ..Op::new(OpKind::Ring)
+        });
     }
     fn draw_image_rounded(&mut self, _id: ImageId, r: Rect, radius: f32) {
-        self.push(Op { rect: r, radius, color: crate::render::tokens::WHITE, ..Op::new(OpKind::Image) });
+        self.push(Op {
+            rect: r,
+            radius,
+            color: crate::render::tokens::WHITE,
+            ..Op::new(OpKind::Image)
+        });
     }
     fn polygon(&mut self, points: &[Point], color: Color) {
         let (rect, value) = (bounds(points), points.len() as f32);
-        self.push(Op { rect, color, value, ..Op::new(OpKind::Polygon) });
+        self.push(Op {
+            rect,
+            color,
+            value,
+            ..Op::new(OpKind::Polygon)
+        });
     }
     fn cut_polygon(&mut self, points: &[Point]) {
         let (rect, value) = (bounds(points), points.len() as f32);
-        self.push(Op { rect, value, ..Op::new(OpKind::CutPolygon) });
+        self.push(Op {
+            rect,
+            value,
+            ..Op::new(OpKind::CutPolygon)
+        });
     }
     fn snapshot(&mut self) {
         self.push(Op::new(OpKind::Snapshot));
     }
     fn snapshot_polygon(&mut self, _from: &[Point], to: &[Point], alpha: f32) {
-        self.push(Op { rect: bounds(to), value: alpha, ..Op::new(OpKind::SnapshotPolygon) });
+        self.push(Op {
+            rect: bounds(to),
+            value: alpha,
+            ..Op::new(OpKind::SnapshotPolygon)
+        });
     }
 }
 
@@ -165,12 +247,25 @@ mod tests {
     fn recording_measures_like_a_grid() {
         let mut c = RecordingCanvas::default();
         let text = TextStyle::default();
-        let icon = TextStyle { family: FontFamily::Icon, px: 18, ..TextStyle::default() };
-        assert_eq!((c.measure("abc", &text).w, c.measure("abc", &text).h), (27.0, 20.0));
+        let icon = TextStyle {
+            family: FontFamily::Icon,
+            px: 18,
+            ..TextStyle::default()
+        };
+        assert_eq!(
+            (c.measure("abc", &text).w, c.measure("abc", &text).h),
+            (27.0, 20.0)
+        );
         assert_eq!(c.measure("", &text).w, 0.0);
         assert_eq!(c.measure("x", &icon).w, 18.0);
         c.rect(Rect::default(), Color::default());
-        c.rounded(Rect::default(), 4.0, Color::default(), 0.0, Color::default());
+        c.rounded(
+            Rect::default(),
+            4.0,
+            Color::default(),
+            0.0,
+            Color::default(),
+        );
         assert_eq!((c.count(OpKind::Rect), c.count(OpKind::Rounded)), (1, 1));
     }
 }

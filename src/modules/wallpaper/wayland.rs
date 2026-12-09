@@ -9,22 +9,28 @@ use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Proxy, QueueHandle};
 
+use crate::base::input::Button;
+use crate::config::settings::Config;
+use crate::modules::wallpaper::model::{DesktopMenuAction, DesktopMenuModel};
+use crate::modules::wallpaper::view;
+use crate::render::theme::palette;
+use crate::service::wallpaper::{
+    WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_fill_mode,
+    wallpaper_rotation,
+};
 use crate::wayland::State;
 use crate::wayland::render::egl::Egl;
 use crate::wayland::render::gl_canvas::GlCanvas;
 use crate::wayland::render::layer_window::LayerWindow;
 use crate::wayland::render::renderer::Renderer;
 use crate::wayland::render::wallpaper_column::{FillMode, WallpaperColumn};
-use crate::base::input::Button;
-use crate::config::settings::Config;
-use crate::modules::wallpaper::model::{DesktopMenuAction, DesktopMenuModel};
-use crate::modules::wallpaper::view;
-use crate::render::theme::palette;
-use crate::service::wallpaper::{WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_fill_mode, wallpaper_rotation};
 
 pub const LAYER_NAMESPACE: &str = "astralia-shell-wallpaper";
 
-const SPREAD_FRAG: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/shaders/wallpaper/spread.frag"));
+const SPREAD_FRAG: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/assets/shaders/wallpaper/spread.frag"
+));
 
 /// What a click on the desktop menu asks the shell to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,9 +53,22 @@ pub struct Wallpaper {
 
 impl Wallpaper {
     /// `notify` asks for a repaint when a decode finishes.
-    pub fn new(compositor: &CompositorState, layer_shell: &LayerShell, qh: &QueueHandle<State>, output: &WlOutput, name: &str, notify: Rc<dyn Fn()>) -> Wallpaper {
+    pub fn new(
+        compositor: &CompositorState,
+        layer_shell: &LayerShell,
+        qh: &QueueHandle<State>,
+        output: &WlOutput,
+        name: &str,
+        notify: Rc<dyn Fn()>,
+    ) -> Wallpaper {
         let surface = compositor.create_surface(qh);
-        let layer = layer_shell.create_layer_surface(qh, surface, Layer::Background, Some(LAYER_NAMESPACE), Some(output));
+        let layer = layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Background,
+            Some(LAYER_NAMESPACE),
+            Some(output),
+        );
         layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
         layer.set_exclusive_zone(-1);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
@@ -74,7 +93,14 @@ impl Wallpaper {
     }
 
     /// A configure; a new size re-decodes every column for it.
-    pub fn configure(&mut self, egl: &Egl, renderer: &Renderer, cfg: &Config, width: i32, height: i32) {
+    pub fn configure(
+        &mut self,
+        egl: &Egl,
+        renderer: &Renderer,
+        cfg: &Config,
+        width: i32,
+        height: i32,
+    ) {
         let changed = (width, height) != (self.window.width, self.window.height);
         self.window.set_height(height);
         self.window.configure(egl, width);
@@ -107,18 +133,34 @@ impl Wallpaper {
         let target_h = self.window.height * scale;
         for (i, column) in self.columns.iter_mut().enumerate() {
             let path = wallpaper_column_path(cfg, monitor, i as i32, WallpaperSlot::Still);
-            let mode = if wallpaper_fill_mode(cfg, monitor, i as i32, WallpaperSlot::Still) == "fit" { FillMode::Fit } else { FillMode::Crop };
+            let mode = if wallpaper_fill_mode(cfg, monitor, i as i32, WallpaperSlot::Still) == "fit"
+            {
+                FillMode::Fit
+            } else {
+                FillMode::Crop
+            };
             if path.is_empty() {
                 column.clear(renderer);
                 continue;
             }
             let rotation = wallpaper_rotation(cfg, monitor, i as i32, WallpaperSlot::Still);
-            column.set_static(&path, target_w, target_h, mode, rotation, self.notify.clone());
+            column.set_static(
+                &path,
+                target_w,
+                target_h,
+                mode,
+                rotation,
+                self.notify.clone(),
+            );
         }
     }
 
     fn spread_program(&mut self, renderer: &Renderer) -> Option<glow::Program> {
-        *self.spread.get_or_insert_with(|| renderer.compile_program(SPREAD_FRAG, "wallpaper_spread").ok())
+        *self.spread.get_or_insert_with(|| {
+            renderer
+                .compile_program(SPREAD_FRAG, "wallpaper_spread")
+                .ok()
+        })
     }
 
     /// A column has a decode to upload.
@@ -136,7 +178,11 @@ impl Wallpaper {
 
     /// Uploads finished decodes; the context must be current. True when a column changed.
     pub fn upload(&mut self, renderer: &Renderer) -> bool {
-        let program = if self.columns.iter().any(|c| !c.is_empty()) { self.spread_program(renderer) } else { None };
+        let program = if self.columns.iter().any(|c| !c.is_empty()) {
+            self.spread_program(renderer)
+        } else {
+            None
+        };
         let mut uploaded = false;
         for column in &mut self.columns {
             uploaded |= column.upload_pending(renderer, program);
@@ -147,7 +193,11 @@ impl Wallpaper {
     /// Paints one frame; true while a spread runs, so the caller asks for another.
     pub fn draw(&mut self, egl: &Egl, renderer: &mut Renderer) -> bool {
         let uploaded = self.upload(renderer);
-        let program = if self.columns.iter().any(|c| !c.is_empty()) { self.spread_program(renderer) } else { None };
+        let program = if self.columns.iter().any(|c| !c.is_empty()) {
+            self.spread_program(renderer)
+        } else {
+            None
+        };
         if !self.window.begin(egl, renderer) {
             return uploaded;
         }
@@ -158,7 +208,14 @@ impl Wallpaper {
         let column_w = w as f32 / self.columns.len().max(1) as f32;
         let mut animating = false;
         for (i, column) in self.columns.iter_mut().enumerate() {
-            animating |= column.draw_transition(renderer, program, i as f32 * column_w, 0.0, column_w, h as f32);
+            animating |= column.draw_transition(
+                renderer,
+                program,
+                i as f32 * column_w,
+                0.0,
+                column_w,
+                h as f32,
+            );
         }
         if self.menu.is_open() {
             let rect = self.menu.rect();

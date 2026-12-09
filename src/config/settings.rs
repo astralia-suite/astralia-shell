@@ -142,7 +142,13 @@ pub enum WidgetKind {
 }
 
 impl WidgetKind {
-    pub const ALL: [WidgetKind; 5] = [WidgetKind::Clock, WidgetKind::Calendar, WidgetKind::Media, WidgetKind::Sysmon, WidgetKind::Sticker];
+    pub const ALL: [WidgetKind; 5] = [
+        WidgetKind::Clock,
+        WidgetKind::Calendar,
+        WidgetKind::Media,
+        WidgetKind::Sysmon,
+        WidgetKind::Sticker,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -182,14 +188,17 @@ const PROFILES_KEY: &str = "profiles";
 pub fn widget_profile_save(cfg: &mut Config, name: &str) {
     let name = name.trim();
     if !name.is_empty() {
-        cfg.widget_profiles.insert(name.into(), cfg.desktop_widgets.clone());
+        cfg.widget_profiles
+            .insert(name.into(), cfg.desktop_widgets.clone());
     }
 }
 
 /// Puts back the lists of the outputs profile `name` holds; other outputs keep theirs. False when
 /// there is no such profile.
 pub fn widget_profile_load(cfg: &mut Config, name: &str) -> bool {
-    let Some(layout) = cfg.widget_profiles.get(name).cloned() else { return false };
+    let Some(layout) = cfg.widget_profiles.get(name).cloned() else {
+        return false;
+    };
     cfg.desktop_widgets.extend(layout);
     true
 }
@@ -210,7 +219,16 @@ pub fn quarter_turn(deg: f64) -> i32 {
 impl WidgetSpec {
     /// A widget of `kind` at `(x, y)` with every other field at its default.
     pub fn at(kind: WidgetKind, x: f32, y: f32) -> WidgetSpec {
-        WidgetSpec { kind, x, y, w: STICKER_SIZE, h: STICKER_SIZE, path: String::new(), scale: 1.0, rotation: 0 }
+        WidgetSpec {
+            kind,
+            x,
+            y,
+            w: STICKER_SIZE,
+            h: STICKER_SIZE,
+            path: String::new(),
+            scale: 1.0,
+            rotation: 0,
+        }
     }
 }
 
@@ -343,7 +361,11 @@ impl ConfigFiles {
     pub fn read(dir: &str) -> ConfigFiles {
         let read = |name: &str| crate::config::file::read_text_file(&format!("{dir}/{name}"));
         let [settings, wallpapers, widgets] = ConfigFiles::NAMES.map(read);
-        ConfigFiles { settings, wallpapers, widgets }
+        ConfigFiles {
+            settings,
+            wallpapers,
+            widgets,
+        }
     }
 
     pub fn any(&self) -> bool {
@@ -353,7 +375,11 @@ impl ConfigFiles {
     /// Writes every text that differs from `on_disk`; false when a write failed.
     pub fn write_changed(&self, dir: &str, on_disk: &ConfigFiles) -> bool {
         let mut ok = true;
-        for ((name, text), old) in ConfigFiles::NAMES.iter().zip(self.slots()).zip(on_disk.slots()) {
+        for ((name, text), old) in ConfigFiles::NAMES
+            .iter()
+            .zip(self.slots())
+            .zip(on_disk.slots())
+        {
             if let Some(text) = text.as_ref().filter(|t| Some(*t) != old.as_ref()) {
                 ok &= crate::config::file::write_text_file(&format!("{dir}/{name}"), text);
             }
@@ -403,7 +429,9 @@ pub fn notifications_enabled_for(cfg: &Config, monitor: &str) -> bool {
 }
 
 fn bar_override<'a>(cfg: &'a Config, monitor: &str) -> Option<&'a MonitorOverride> {
-    cfg.monitor_overrides.get(monitor).filter(|o| o.bar_override)
+    cfg.monitor_overrides
+        .get(monitor)
+        .filter(|o| o.bar_override)
 }
 
 pub fn autohide_enabled_for(cfg: &Config, monitor: &str) -> bool {
@@ -425,7 +453,9 @@ pub fn lock_enabled_for(cfg: &Config, monitor: &str) -> bool {
 type Object = Map<String, Value>;
 
 fn section<'a>(root: &'a Object, key: &str, legacy_key: &str) -> Option<&'a Object> {
-    root.get(key).and_then(Value::as_object).or_else(|| root.get(legacy_key).and_then(Value::as_object))
+    root.get(key)
+        .and_then(Value::as_object)
+        .or_else(|| root.get(legacy_key).and_then(Value::as_object))
 }
 
 fn object_in<'a>(parent: Option<&'a Object>, key: &str) -> Option<&'a Object> {
@@ -435,7 +465,9 @@ fn object_in<'a>(parent: Option<&'a Object>, key: &str) -> Option<&'a Object> {
 /// A present key decides even when wrongly typed (then the fallback); the legacy key is read only
 /// when the new one is absent.
 fn flag_or_legacy(object: Option<&Object>, key: &str, legacy_key: &str, fallback: bool) -> bool {
-    let Some(object) = object else { return fallback };
+    let Some(object) = object else {
+        return fallback;
+    };
     let found = object.get(key).or_else(|| object.get(legacy_key));
     found.and_then(Value::as_bool).unwrap_or(fallback)
 }
@@ -457,18 +489,30 @@ fn real(object: Option<&Object>, key: &str, fallback: f32) -> f32 {
 }
 
 fn text(object: Option<&Object>, key: &str, fallback: &str) -> String {
-    object.and_then(|o| o.get(key)).and_then(Value::as_str).unwrap_or(fallback).to_string()
+    object
+        .and_then(|o| o.get(key))
+        .and_then(Value::as_str)
+        .unwrap_or(fallback)
+        .to_string()
 }
 
 /// `~` expansion that leaves the path alone when `HOME` is unset.
 fn expand(path: String, home: &str) -> String {
-    if home.is_empty() { path } else { expand_home(&path, home) }
+    if home.is_empty() {
+        path
+    } else {
+        expand_home(&path, home)
+    }
 }
 
 fn read_columns(wallpaper: Option<&Object>, key: &str, out: &mut Columns, home: Option<&str>) {
-    let Some(map) = object_in(wallpaper, key) else { return };
+    let Some(map) = object_in(wallpaper, key) else {
+        return;
+    };
     for (name, value) in map {
-        let Some(items) = value.as_array() else { continue };
+        let Some(items) = value.as_array() else {
+            continue;
+        };
         let values = items.iter().filter_map(Value::as_str).map(|s| match home {
             Some(home) => expand(s.to_string(), home),
             None => s.to_string(),
@@ -478,7 +522,9 @@ fn read_columns(wallpaper: Option<&Object>, key: &str, out: &mut Columns, home: 
 }
 
 fn read_counts(wallpaper: Option<&Object>, key: &str, out: &mut Counts) {
-    let Some(map) = object_in(wallpaper, key) else { return };
+    let Some(map) = object_in(wallpaper, key) else {
+        return;
+    };
     for (name, value) in map {
         if let Some(n) = value.as_f64() {
             out.insert(name.clone(), n as i32);
@@ -487,11 +533,18 @@ fn read_counts(wallpaper: Option<&Object>, key: &str, out: &mut Counts) {
 }
 
 fn read_profiles(wallpaper: Option<&Object>, key: &str, out: &mut Profiles, home: &str) {
-    let Some(map) = object_in(wallpaper, key) else { return };
+    let Some(map) = object_in(wallpaper, key) else {
+        return;
+    };
     for (name, value) in map {
-        let Some(value) = value.as_object() else { continue };
+        let Some(value) = value.as_object() else {
+            continue;
+        };
         let value = Some(value);
-        let mut p = WallpaperProfile { dir: expand(text(value, "dir", ""), home), ..WallpaperProfile::default() };
+        let mut p = WallpaperProfile {
+            dir: expand(text(value, "dir", ""), home),
+            ..WallpaperProfile::default()
+        };
         read_columns(value, "columns", &mut p.columns, Some(home));
         read_counts(value, "columnCounts", &mut p.column_counts);
         read_columns(value, "fillModes", &mut p.fill_modes, None);
@@ -518,7 +571,9 @@ const RESERVED_DISPLAYS_KEYS: [&str; 10] = [
 fn read_layout(object: Option<&Object>, home: &str) -> WidgetLayout {
     let mut layout = WidgetLayout::new();
     for (name, list) in object.into_iter().flatten() {
-        let Some(list) = list.as_array().filter(|_| name != PROFILES_KEY) else { continue };
+        let Some(list) = list.as_array().filter(|_| name != PROFILES_KEY) else {
+            continue;
+        };
         let specs = list.iter().filter_map(Value::as_object).filter_map(|w| {
             let w = Some(w);
             let kind = text(w, "kind", "");
@@ -573,12 +628,36 @@ fn parse_root(root: &Object, home: &str) -> Config {
     read_columns(wallpaper, "rotations", &mut cfg.wallpaper_rotations, None);
     cfg.lock_wallpaper_custom = flag(wallpaper, "lockCustom", cfg.lock_wallpaper_custom);
     cfg.lock_wallpaper_dir = expand(text(wallpaper, "lockDir", &cfg.lock_wallpaper_dir), home);
-    read_columns(wallpaper, "lockColumns", &mut cfg.lock_wallpaper_columns, Some(home));
-    read_counts(wallpaper, "lockColumnCounts", &mut cfg.lock_wallpaper_column_counts);
-    read_columns(wallpaper, "lockFillModes", &mut cfg.lock_wallpaper_fill_modes, None);
-    read_columns(wallpaper, "lockRotations", &mut cfg.lock_wallpaper_rotations, None);
+    read_columns(
+        wallpaper,
+        "lockColumns",
+        &mut cfg.lock_wallpaper_columns,
+        Some(home),
+    );
+    read_counts(
+        wallpaper,
+        "lockColumnCounts",
+        &mut cfg.lock_wallpaper_column_counts,
+    );
+    read_columns(
+        wallpaper,
+        "lockFillModes",
+        &mut cfg.lock_wallpaper_fill_modes,
+        None,
+    );
+    read_columns(
+        wallpaper,
+        "lockRotations",
+        &mut cfg.lock_wallpaper_rotations,
+        None,
+    );
     read_profiles(wallpaper, "profiles", &mut cfg.wallpaper_profiles, home);
-    read_profiles(wallpaper, "lockProfiles", &mut cfg.lock_wallpaper_profiles, home);
+    read_profiles(
+        wallpaper,
+        "lockProfiles",
+        &mut cfg.lock_wallpaper_profiles,
+        home,
+    );
     cfg.palette_source = if text(object_in(Some(root), "palette"), "source", "") == "region" {
         PaletteSource::RegionCapture
     } else {
@@ -589,11 +668,26 @@ fn parse_root(root: &Object, home: &str) -> Config {
 
     let displays = object_in(Some(root), "displays");
     cfg.default_osd = flag_or_legacy(displays, "defaultOsd", "defaultSpark", cfg.default_osd);
-    cfg.default_notifications = flag_or_legacy(displays, "defaultNotifications", "defaultHeralds", cfg.default_notifications);
-    cfg.default_wallpaper = flag_or_legacy(displays, "defaultWallpaper", "defaultExpanse", cfg.default_wallpaper);
+    cfg.default_notifications = flag_or_legacy(
+        displays,
+        "defaultNotifications",
+        "defaultHeralds",
+        cfg.default_notifications,
+    );
+    cfg.default_wallpaper = flag_or_legacy(
+        displays,
+        "defaultWallpaper",
+        "defaultExpanse",
+        cfg.default_wallpaper,
+    );
     cfg.default_lock = flag_or_legacy(displays, "defaultLock", "defaultPenance", cfg.default_lock);
     for (name, value) in displays.into_iter().flatten() {
-        let Some(value) = value.as_object().filter(|_| !RESERVED_DISPLAYS_KEYS.contains(&name.as_str())) else { continue };
+        let Some(value) = value
+            .as_object()
+            .filter(|_| !RESERVED_DISPLAYS_KEYS.contains(&name.as_str()))
+        else {
+            continue;
+        };
         let value = Some(value);
         let d = MonitorOverride::default();
         let enabled = flag(value, "_enabled", d.enabled);
@@ -614,31 +708,52 @@ fn parse_root(root: &Object, home: &str) -> Config {
     let widgets = object_in(object_in(Some(root), "desktop"), "widgets");
     cfg.desktop_widgets = read_layout(widgets, home);
     for (name, layout) in object_in(widgets, PROFILES_KEY).into_iter().flatten() {
-        cfg.widget_profiles.insert(name.clone(), read_layout(layout.as_object(), home));
+        cfg.widget_profiles
+            .insert(name.clone(), read_layout(layout.as_object(), home));
     }
 
     let general = object_in(Some(root), "general");
-    let legacy_disabled = flag(section(root, "animation", "animation"), "disabled", cfg.animations_disabled);
+    let legacy_disabled = flag(
+        section(root, "animation", "animation"),
+        "disabled",
+        cfg.animations_disabled,
+    );
     cfg.animations_disabled = flag(general, "animationsDisabled", legacy_disabled);
 
     cfg.logout_logo_path = expand(text(general, "logoutLogoPath", &cfg.logout_logo_path), home);
-    cfg.sync_compositor_borders = flag(general, "syncCompositorBorders", cfg.sync_compositor_borders);
+    cfg.sync_compositor_borders = flag(
+        general,
+        "syncCompositorBorders",
+        cfg.sync_compositor_borders,
+    );
 
     use visualizer_config as vc;
     let ambient = object_in(Some(root), "ambient");
-    let visualizer = object_in(ambient, "visualizer").or_else(|| section(root, "visualizer", "resonance"));
+    let visualizer =
+        object_in(ambient, "visualizer").or_else(|| section(root, "visualizer", "resonance"));
     let v = &mut cfg.visualizer;
     v.fps = integer(visualizer, "fps", v.fps).clamp(vc::FPS_MIN, vc::FPS_MAX);
-    v.particle_thin = real(visualizer, "particleThin", v.particle_thin).clamp(vc::PARTICLE_THIN_MIN, vc::PARTICLE_THIN_MAX);
+    v.particle_thin = real(visualizer, "particleThin", v.particle_thin)
+        .clamp(vc::PARTICLE_THIN_MIN, vc::PARTICLE_THIN_MAX);
     v.particle_size = vc::PARTICLE_SIZE;
-    v.fractal_complexity = integer(visualizer, "fractalComplexity", v.fractal_complexity).clamp(vc::COMPLEXITY_MIN, vc::COMPLEXITY_MAX);
-    v.glow_directions = real(visualizer, "glowDirections", v.glow_directions).clamp(vc::GLOW_DIRECTIONS_MIN, vc::GLOW_DIRECTIONS_MAX);
-    v.glow_quality = real(visualizer, "glowQuality", v.glow_quality).clamp(vc::GLOW_QUALITY_MIN, vc::GLOW_QUALITY_MAX);
-    v.visualizer_shape =
-        if text(visualizer, "visualizerShape", "bar") == "sphere" { VisualizerShape::Sphere } else { VisualizerShape::Bar };
+    v.fractal_complexity = integer(visualizer, "fractalComplexity", v.fractal_complexity)
+        .clamp(vc::COMPLEXITY_MIN, vc::COMPLEXITY_MAX);
+    v.glow_directions = real(visualizer, "glowDirections", v.glow_directions)
+        .clamp(vc::GLOW_DIRECTIONS_MIN, vc::GLOW_DIRECTIONS_MAX);
+    v.glow_quality = real(visualizer, "glowQuality", v.glow_quality)
+        .clamp(vc::GLOW_QUALITY_MIN, vc::GLOW_QUALITY_MAX);
+    v.visualizer_shape = if text(visualizer, "visualizerShape", "bar") == "sphere" {
+        VisualizerShape::Sphere
+    } else {
+        VisualizerShape::Bar
+    };
 
     let rain = object_in(ambient, "rain").or_else(|| object_in(Some(root), "rain"));
-    cfg.rain.mode = if text(rain, "mode", "matrix") == "stiletto" { RainMode::Stiletto } else { RainMode::Matrix };
+    cfg.rain.mode = if text(rain, "mode", "matrix") == "stiletto" {
+        RainMode::Stiletto
+    } else {
+        RainMode::Matrix
+    };
     cfg.rain.async_speed = flag(rain, "asyncSpeed", false);
     cfg
 }
@@ -674,7 +789,11 @@ fn write_string(out: &mut String, s: &str) {
 
 /// Shortest round-trip digits, as `std::to_chars`, for the magnitudes a config holds.
 fn write_number(out: &mut String, value: f64) {
-    if value.is_finite() { out.push_str(&value.to_string()) } else { out.push_str("null") }
+    if value.is_finite() {
+        out.push_str(&value.to_string())
+    } else {
+        out.push_str("null")
+    }
 }
 
 fn write_value(out: &mut String, value: &Json, depth: usize) {
@@ -724,7 +843,10 @@ pub fn serialize_config_in(cfg: &Config, home: &str) -> String {
     let widgets = take(&mut items, "widgets");
     // Written only when present, so a config without widgets keeps its old shape.
     if !cfg.desktop_widgets.is_empty() || !cfg.widget_profiles.is_empty() {
-        let at = items.iter().position(|(k, _)| *k == "displays").unwrap_or(items.len());
+        let at = items
+            .iter()
+            .position(|(k, _)| *k == "displays")
+            .unwrap_or(items.len());
         items.insert(at, ("desktop", object(vec![("widgets", widgets)])));
     }
     text_of(&object(items))
@@ -739,11 +861,18 @@ pub fn serialize_files_in(cfg: &Config, home: &str) -> ConfigFiles {
     let mut items = root_items(cfg, home);
     let widgets = take(&mut items, "widgets");
     let wallpaper = take(&mut items, "wallpaper");
-    ConfigFiles { settings: Some(text_of(&object(items))), wallpapers: Some(text_of(&wallpaper)), widgets: Some(text_of(&widgets)) }
+    ConfigFiles {
+        settings: Some(text_of(&object(items))),
+        wallpapers: Some(text_of(&wallpaper)),
+        widgets: Some(text_of(&widgets)),
+    }
 }
 
 fn take(items: &mut Vec<(&'static str, Json)>, key: &str) -> Json {
-    let i = items.iter().position(|(k, _)| *k == key).expect("every root key is built");
+    let i = items
+        .iter()
+        .position(|(k, _)| *k == key)
+        .expect("every root key is built");
     items.remove(i).1
 }
 
@@ -762,13 +891,21 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
         Json::Object(
             c.iter()
                 .map(|(name, values)| {
-                    let items = values.iter().map(|v| if collapse { path(v) } else { Str(v.clone()) });
+                    let items = values
+                        .iter()
+                        .map(|v| if collapse { path(v) } else { Str(v.clone()) });
                     (name.clone(), Json::Array(items.collect()))
                 })
                 .collect(),
         )
     };
-    let counts = |c: &Counts| Json::Object(c.iter().map(|(name, n)| (name.clone(), Number(f64::from(*n)))).collect());
+    let counts = |c: &Counts| {
+        Json::Object(
+            c.iter()
+                .map(|(name, n)| (name.clone(), Number(f64::from(*n))))
+                .collect(),
+        )
+    };
     // A float goes through its shortest decimal text, so 0.12f is written as 0.12.
     let float = |f: f32| Number(f.to_string().parse().unwrap_or(f64::from(f)));
     let int = |n: i32| Number(f64::from(n));
@@ -801,8 +938,14 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
         ("lockCustom", Bool(cfg.lock_wallpaper_custom)),
         ("lockDir", path(&cfg.lock_wallpaper_dir)),
         ("lockColumns", columns(&cfg.lock_wallpaper_columns, true)),
-        ("lockColumnCounts", counts(&cfg.lock_wallpaper_column_counts)),
-        ("lockFillModes", columns(&cfg.lock_wallpaper_fill_modes, false)),
+        (
+            "lockColumnCounts",
+            counts(&cfg.lock_wallpaper_column_counts),
+        ),
+        (
+            "lockFillModes",
+            columns(&cfg.lock_wallpaper_fill_modes, false),
+        ),
         ("captureMonitor", Str(cfg.capture_monitor.clone())),
         ("captureColumn", int(cfg.capture_column)),
     ];
@@ -811,7 +954,10 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
         wallpaper.push(("rotations", columns(&cfg.wallpaper_rotations, false)));
     }
     if !cfg.lock_wallpaper_rotations.is_empty() {
-        wallpaper.push(("lockRotations", columns(&cfg.lock_wallpaper_rotations, false)));
+        wallpaper.push((
+            "lockRotations",
+            columns(&cfg.lock_wallpaper_rotations, false),
+        ));
     }
     if !cfg.wallpaper_profiles.is_empty() {
         wallpaper.push(("profiles", profiles(&cfg.wallpaper_profiles)));
@@ -820,11 +966,18 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
         wallpaper.push(("lockProfiles", profiles(&cfg.lock_wallpaper_profiles)));
     }
     let wallpaper = object(wallpaper);
-    let source = if cfg.palette_source == PaletteSource::RegionCapture { "region" } else { "default" };
+    let source = if cfg.palette_source == PaletteSource::RegionCapture {
+        "region"
+    } else {
+        "default"
+    };
     let palette = object(vec![("source", Str(source.into()))]);
     let mut displays = vec![
         ("defaultOsd".to_string(), Bool(cfg.default_osd)),
-        ("defaultNotifications".to_string(), Bool(cfg.default_notifications)),
+        (
+            "defaultNotifications".to_string(),
+            Bool(cfg.default_notifications),
+        ),
         ("defaultWallpaper".to_string(), Bool(cfg.default_wallpaper)),
         ("defaultLock".to_string(), Bool(cfg.default_lock)),
     ];
@@ -846,7 +999,11 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
         }
     }
     let v = &cfg.visualizer;
-    let shape = if v.visualizer_shape == VisualizerShape::Sphere { "sphere" } else { "bar" };
+    let shape = if v.visualizer_shape == VisualizerShape::Sphere {
+        "sphere"
+    } else {
+        "bar"
+    };
     let visualizer = object(vec![
         ("fps", int(v.fps)),
         ("particleThin", float(v.particle_thin)),
@@ -856,8 +1013,15 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
         ("glowQuality", float(v.glow_quality)),
         ("visualizerShape", Str(shape.into())),
     ]);
-    let mode = if cfg.rain.mode == RainMode::Stiletto { "stiletto" } else { "matrix" };
-    let rain = object(vec![("mode", Str(mode.into())), ("asyncSpeed", Bool(cfg.rain.async_speed))]);
+    let mode = if cfg.rain.mode == RainMode::Stiletto {
+        "stiletto"
+    } else {
+        "matrix"
+    };
+    let rain = object(vec![
+        ("mode", Str(mode.into())),
+        ("asyncSpeed", Bool(cfg.rain.async_speed)),
+    ]);
     let bar = object(vec![
         ("autohideEnabled", Bool(cfg.autohide)),
         ("disabled", Bool(cfg.bar_disabled)),
@@ -874,9 +1038,17 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
             .iter()
             .map(|(name, specs)| {
                 let specs = specs.iter().map(|s| {
-                    let mut items = vec![("kind", Str(s.kind.name().into())), ("x", float(s.x)), ("y", float(s.y))];
+                    let mut items = vec![
+                        ("kind", Str(s.kind.name().into())),
+                        ("x", float(s.x)),
+                        ("y", float(s.y)),
+                    ];
                     if s.kind == WidgetKind::Sticker {
-                        items.extend([("w", float(s.w)), ("h", float(s.h)), ("path", path(&s.path))]);
+                        items.extend([
+                            ("w", float(s.w)),
+                            ("h", float(s.h)),
+                            ("path", path(&s.path)),
+                        ]);
                     }
                     // Written only when not the default, so untouched widgets keep their short shape.
                     if s.scale != 1.0 {
@@ -894,12 +1066,19 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
     let mut widgets = layout(&cfg.desktop_widgets);
     // Written only when there are some, so a file without profiles keeps its old shape.
     if !cfg.widget_profiles.is_empty() {
-        let profiles = cfg.widget_profiles.iter().map(|(name, l)| (name.clone(), Json::Object(layout(l)))).collect();
+        let profiles = cfg
+            .widget_profiles
+            .iter()
+            .map(|(name, l)| (name.clone(), Json::Object(layout(l))))
+            .collect();
         widgets.push((PROFILES_KEY.to_string(), Json::Object(profiles)));
     }
     let widgets = Json::Object(widgets);
     vec![
-        ("ambient", object(vec![("rain", rain), ("visualizer", visualizer)])),
+        (
+            "ambient",
+            object(vec![("rain", rain), ("visualizer", visualizer)]),
+        ),
         ("bar", bar),
         ("widgets", widgets),
         ("displays", Json::Object(displays)),
@@ -953,27 +1132,61 @@ mod tests {
     #[test]
     fn config_parse() {
         let defaults = parse("");
-        assert_eq!(defaults, Config::with_home(HOME), "empty text gives the defaults");
-        assert_eq!(parse("not json"), Config::with_home(HOME), "invalid json gives the defaults");
-        assert_eq!(parse("[1,2]"), Config::with_home(HOME), "a non-object gives the defaults");
+        assert_eq!(
+            defaults,
+            Config::with_home(HOME),
+            "empty text gives the defaults"
+        );
+        assert_eq!(
+            parse("not json"),
+            Config::with_home(HOME),
+            "invalid json gives the defaults"
+        );
+        assert_eq!(
+            parse("[1,2]"),
+            Config::with_home(HOME),
+            "a non-object gives the defaults"
+        );
 
         let cfg = parse(sample_config());
-        assert!(cfg.autohide && cfg.expand_widgets && cfg.bar_style == BarStyle::Continuous, "bar section");
+        assert!(
+            cfg.autohide && cfg.expand_widgets && cfg.bar_style == BarStyle::Continuous,
+            "bar section"
+        );
         assert!(!defaults.expand_widgets, "expand widgets defaults off");
-        assert!(!cfg.default_osd && !cfg.default_wallpaper && cfg.default_lock, "display defaults");
+        assert!(
+            !cfg.default_osd && !cfg.default_wallpaper && cfg.default_lock,
+            "display defaults"
+        );
         let edp = &cfg.monitor_overrides["eDP-1"];
-        assert!(edp.enabled && edp.osd && !edp.lock, "monitor override fields");
+        assert!(
+            edp.enabled && edp.osd && !edp.lock,
+            "monitor override fields"
+        );
         assert!(
             edp.bar_override && !edp.bar_disabled && edp.expand_widgets,
             "an override without bar keys follows `_enabled` and the global expand"
         );
-        let split = parse(r#"{"bar": {"disabled": true}, "displays": {"DP-1": {"_enabled": true, "barOverride": false, "expandWidgets": false}}}"#);
+        let split = parse(
+            r#"{"bar": {"disabled": true}, "displays": {"DP-1": {"_enabled": true, "barOverride": false, "expandWidgets": false}}}"#,
+        );
         let dp = &split.monitor_overrides["DP-1"];
-        assert!(split.bar_disabled && !dp.bar_override && !dp.expand_widgets, "explicit bar keys win");
-        assert_eq!(cfg.wallpaper_columns["eDP-1"], strings(&["/home/tester/Pictures/a.jpg", "/abs/b.png"]), "home is expanded in columns");
-        assert_eq!(cfg.wallpaper_dir, "/home/tester/Pictures", "home is expanded in directories");
         assert!(
-            cfg.wallpaper_column_counts["eDP-1"] == 2 && cfg.wallpaper_fill_modes["eDP-1"] == strings(&["fit", "crop"]),
+            split.bar_disabled && !dp.bar_override && !dp.expand_widgets,
+            "explicit bar keys win"
+        );
+        assert_eq!(
+            cfg.wallpaper_columns["eDP-1"],
+            strings(&["/home/tester/Pictures/a.jpg", "/abs/b.png"]),
+            "home is expanded in columns"
+        );
+        assert_eq!(
+            cfg.wallpaper_dir, "/home/tester/Pictures",
+            "home is expanded in directories"
+        );
+        assert!(
+            cfg.wallpaper_column_counts["eDP-1"] == 2
+                && cfg.wallpaper_fill_modes["eDP-1"] == strings(&["fit", "crop"]),
             "counts and fill modes"
         );
         assert!(
@@ -985,17 +1198,37 @@ mod tests {
             "lock wallpaper keys load beside the desktop ones"
         );
         assert!(
-            !defaults.lock_wallpaper_custom && defaults.lock_wallpaper_dir == defaults.wallpaper_dir && defaults.lock_wallpaper_columns.is_empty(),
+            !defaults.lock_wallpaper_custom
+                && defaults.lock_wallpaper_dir == defaults.wallpaper_dir
+                && defaults.lock_wallpaper_columns.is_empty(),
             "the lock wallpaper defaults to Auto with the pictures directory"
         );
 
         let legacy = parse(r#"{"palette": {"source": "region", "scheme": "dark"}}"#);
-        assert_eq!(legacy.palette_source, PaletteSource::RegionCapture, "a config with the retired scheme key still loads");
+        assert_eq!(
+            legacy.palette_source,
+            PaletteSource::RegionCapture,
+            "a config with the retired scheme key still loads"
+        );
 
-        assert_eq!(parse(r#"{"bar": {"style": "pop"}}"#).bar_style, BarStyle::Pop, "the pop style parses");
-        assert_eq!(parse(r#"{"bar": {"style": "classic"}}"#).bar_style, BarStyle::Continuous, "an unknown style falls back");
-        assert!(parse(r#"{"qixing": {"autohideEnabled": true}}"#).autohide, "legacy section names still load");
-        assert!(!parse(r#"{"displays": {"defaultSpark": false}}"#).default_osd, "legacy display keys still load");
+        assert_eq!(
+            parse(r#"{"bar": {"style": "pop"}}"#).bar_style,
+            BarStyle::Pop,
+            "the pop style parses"
+        );
+        assert_eq!(
+            parse(r#"{"bar": {"style": "classic"}}"#).bar_style,
+            BarStyle::Continuous,
+            "an unknown style falls back"
+        );
+        assert!(
+            parse(r#"{"qixing": {"autohideEnabled": true}}"#).autohide,
+            "legacy section names still load"
+        );
+        assert!(
+            !parse(r#"{"displays": {"defaultSpark": false}}"#).default_osd,
+            "legacy display keys still load"
+        );
         let grouped = parse(
             r#"{
         "general": {"animationsDisabled": true},
@@ -1003,23 +1236,42 @@ mod tests {
         "ambient": {"rain": {"mode": "stiletto"}, "visualizer": {"fps": 30}}}"#,
         );
         assert!(grouped.animations_disabled, "the general section loads");
-        assert!(!grouped.monitor_overrides.contains_key("idle"), "a retired idle block is not read as a monitor");
         assert!(
-            parse(r#"{"animation": {"disabled": true}, "rain": {"mode": "stiletto"}}"#).animations_disabled,
+            !grouped.monitor_overrides.contains_key("idle"),
+            "a retired idle block is not read as a monitor"
+        );
+        assert!(
+            parse(r#"{"animation": {"disabled": true}, "rain": {"mode": "stiletto"}}"#)
+                .animations_disabled,
             "the previous top-level sections still load"
         );
-        assert!(!parse(r#"{"bar": {"autohideEnabled": "yes"}}"#).autohide, "a wrongly typed value keeps the default");
+        assert!(
+            !parse(r#"{"bar": {"autohideEnabled": "yes"}}"#).autohide,
+            "a wrongly typed value keeps the default"
+        );
         let capture = parse(r#"{"wallpaper": {"captureMonitor": "eDP-1", "captureColumn": 1}}"#);
         assert!(capture.capture_monitor == "eDP-1" && capture.capture_column == 1);
-        assert!(cfg.rain.mode == RainMode::Stiletto && cfg.rain.async_speed, "rain");
-        assert!(cfg.visualizer.visualizer_shape == VisualizerShape::Sphere && cfg.visualizer.fps == 30, "visualizer");
+        assert!(
+            cfg.rain.mode == RainMode::Stiletto && cfg.rain.async_speed,
+            "rain"
+        );
+        assert!(
+            cfg.visualizer.visualizer_shape == VisualizerShape::Sphere && cfg.visualizer.fps == 30,
+            "visualizer"
+        );
         assert!(
             grouped.rain.mode == RainMode::Stiletto && grouped.visualizer.fps == 30,
             "rain and visualizer load from the ambient section"
         );
-        assert_eq!(parse(r#"{"rain": {"mode": "stiletto"}}"#).rain.mode, RainMode::Stiletto, "the previous top-level rain section still loads");
         assert_eq!(
-            parse(r#"{"visualizer": {"fps": 9999, "glowQuality": 100}}"#).visualizer.fps,
+            parse(r#"{"rain": {"mode": "stiletto"}}"#).rain.mode,
+            RainMode::Stiletto,
+            "the previous top-level rain section still loads"
+        );
+        assert_eq!(
+            parse(r#"{"visualizer": {"fps": 9999, "glowQuality": 100}}"#)
+                .visualizer
+                .fps,
             visualizer_config::FPS_MAX,
             "visualizer values are clamped"
         );
@@ -1036,42 +1288,107 @@ mod tests {
         cfg.capture_monitor = "eDP-1".into();
         cfg.capture_column = 1;
         let plain = serialize(&cfg);
-        assert!(!plain.contains("profiles") && !plain.contains("lockProfiles"), "empty profile lists are not written");
-        assert!(!plain.contains("otations"), "empty rotations are not written");
+        assert!(
+            !plain.contains("profiles") && !plain.contains("lockProfiles"),
+            "empty profile lists are not written"
+        );
+        assert!(
+            !plain.contains("otations"),
+            "empty rotations are not written"
+        );
         let saved = WallpaperProfile {
             dir: format!("{HOME}/Pictures/Night"),
-            columns: [("eDP-1".to_string(), strings(&[&format!("{HOME}/Pictures/Night/a.png")]))].into(),
+            columns: [(
+                "eDP-1".to_string(),
+                strings(&[&format!("{HOME}/Pictures/Night/a.png")]),
+            )]
+            .into(),
             column_counts: [("eDP-1".to_string(), 2)].into(),
             fill_modes: [("eDP-1".to_string(), strings(&["fit"]))].into(),
             rotations: [("eDP-1".to_string(), strings(&["270"]))].into(),
         };
         cfg.wallpaper_profiles.insert("Night".into(), saved.clone());
-        cfg.lock_wallpaper_profiles.insert("Calm".into(), WallpaperProfile { dir: "/locks".into(), ..WallpaperProfile::default() });
-        assert!(serialize(&cfg).contains("~/Pictures/Night/a.png"), "profile paths collapse home");
+        cfg.lock_wallpaper_profiles.insert(
+            "Calm".into(),
+            WallpaperProfile {
+                dir: "/locks".into(),
+                ..WallpaperProfile::default()
+            },
+        );
+        assert!(
+            serialize(&cfg).contains("~/Pictures/Night/a.png"),
+            "profile paths collapse home"
+        );
         let mut rotated = cfg.clone();
-        rotated.wallpaper_rotations.insert("eDP-1".into(), strings(&["90", "0"]));
-        rotated.lock_wallpaper_rotations.insert("eDP-1".into(), strings(&["180"]));
+        rotated
+            .wallpaper_rotations
+            .insert("eDP-1".into(), strings(&["90", "0"]));
+        rotated
+            .lock_wallpaper_rotations
+            .insert("eDP-1".into(), strings(&["180"]));
         assert_eq!(parse(&serialize(&rotated)), rotated, "rotations round-trip");
         let round = parse(&serialize(&cfg));
-        assert!(round.wallpaper_profiles["Night"] == saved && round.lock_wallpaper_profiles["Calm"].dir == "/locks", "profiles round-trip");
+        assert!(
+            round.wallpaper_profiles["Night"] == saved
+                && round.lock_wallpaper_profiles["Calm"].dir == "/locks",
+            "profiles round-trip"
+        );
         let legacy = parse(r#"{"palette": {"source": "region", "scheme": "dark"}}"#);
-        assert!(!serialize(&legacy).contains("scheme"), "the retired scheme key is not written back");
-        assert_eq!(round.palette_source, PaletteSource::RegionCapture, "the palette source round-trips");
-        assert!(round.capture_monitor == "eDP-1" && round.capture_column == 1, "region capture round-trips");
+        assert!(
+            !serialize(&legacy).contains("scheme"),
+            "the retired scheme key is not written back"
+        );
+        assert_eq!(
+            round.palette_source,
+            PaletteSource::RegionCapture,
+            "the palette source round-trips"
+        );
+        assert!(
+            round.capture_monitor == "eDP-1" && round.capture_column == 1,
+            "region capture round-trips"
+        );
         assert_eq!(round, cfg, "serialize then parse round-trips");
-        assert_eq!(serialize(&round), serialize(&cfg), "serialization is stable");
+        assert_eq!(
+            serialize(&round),
+            serialize(&cfg),
+            "serialization is stable"
+        );
         let text = serialize(&cfg);
-        assert!(text.contains("\"autohideEnabled\": true") && text.contains("\"expandWidgets\": true"), "bar keys are written");
-        assert!(text.contains("~/Pictures/a.jpg"), "home is collapsed when saving");
-        assert!(text.contains("\"lockCustom\": true") && text.contains("~/Locks/a.jpg"), "lock wallpaper keys are written");
-        assert!(text.contains("\"particleThin\": 0.12"), "floats are written in their shortest form");
-        let grouped = parse(r#"{"general": {"animationsDisabled": true}, "ambient": {"rain": {"mode": "stiletto"}, "visualizer": {"fps": 30}}}"#);
-        assert_eq!(parse(&serialize(&grouped)), grouped, "the grouped layout round-trips");
+        assert!(
+            text.contains("\"autohideEnabled\": true") && text.contains("\"expandWidgets\": true"),
+            "bar keys are written"
+        );
+        assert!(
+            text.contains("~/Pictures/a.jpg"),
+            "home is collapsed when saving"
+        );
+        assert!(
+            text.contains("\"lockCustom\": true") && text.contains("~/Locks/a.jpg"),
+            "lock wallpaper keys are written"
+        );
+        assert!(
+            text.contains("\"particleThin\": 0.12"),
+            "floats are written in their shortest form"
+        );
+        let grouped = parse(
+            r#"{"general": {"animationsDisabled": true}, "ambient": {"rain": {"mode": "stiletto"}, "visualizer": {"fps": 30}}}"#,
+        );
+        assert_eq!(
+            parse(&serialize(&grouped)),
+            grouped,
+            "the grouped layout round-trips"
+        );
 
         // The expected file for the same fixture, byte for byte.
-        let expected = include_str!("testdata/serialized.json")
-            .replace("/usr/share/astralia-shell/wallpaper/default.jpg", &default_wallpaper_path());
-        assert_eq!(serialize(&parse(sample_config())), expected, "the file matches the expected layout");
+        let expected = include_str!("testdata/serialized.json").replace(
+            "/usr/share/astralia-shell/wallpaper/default.jpg",
+            &default_wallpaper_path(),
+        );
+        assert_eq!(
+            serialize(&parse(sample_config())),
+            expected,
+            "the file matches the expected layout"
+        );
     }
 
     #[test]
@@ -1089,51 +1406,103 @@ mod tests {
     #[test]
     fn config_parse_tolerates_garbage() {
         assert_eq!(parse_config("not json"), Config::default());
-        let c = parse(r#"{"bar": {"autohideEnabled": "yes"}, "general": {"animationsDisabled": true}, "displays": 7}"#);
+        let c = parse(
+            r#"{"bar": {"autohideEnabled": "yes"}, "general": {"animationsDisabled": true}, "displays": 7}"#,
+        );
         assert!(!c.autohide && c.animations_disabled && c.monitor_overrides.is_empty());
-        let c = parse(r#"{"displays": {"eDP-1": {"_enabled": 1}}, "wallpaper": {"columns": {"a": [1, "x"]}, "columnCounts": {"a": "2"}}}"#);
+        let c = parse(
+            r#"{"displays": {"eDP-1": {"_enabled": 1}}, "wallpaper": {"columns": {"a": [1, "x"]}, "columnCounts": {"a": "2"}}}"#,
+        );
         assert!(!c.monitor_overrides["eDP-1"].enabled);
-        assert!(c.wallpaper_columns["a"] == strings(&["x"]) && c.wallpaper_column_counts.is_empty());
+        assert!(
+            c.wallpaper_columns["a"] == strings(&["x"]) && c.wallpaper_column_counts.is_empty()
+        );
     }
 
     #[test]
     fn monitor_overrides() {
         let mut cfg = Config::with_home(HOME);
-        assert_eq!(osd_enabled_for(&cfg, "DP-1"), cfg.default_osd, "default osd");
-        assert_eq!(notifications_enabled_for(&cfg, "DP-1"), cfg.default_notifications, "default notifications");
-        assert_eq!(autohide_enabled_for(&cfg, "DP-1"), cfg.autohide, "default autohide");
+        assert_eq!(
+            osd_enabled_for(&cfg, "DP-1"),
+            cfg.default_osd,
+            "default osd"
+        );
+        assert_eq!(
+            notifications_enabled_for(&cfg, "DP-1"),
+            cfg.default_notifications,
+            "default notifications"
+        );
+        assert_eq!(
+            autohide_enabled_for(&cfg, "DP-1"),
+            cfg.autohide,
+            "default autohide"
+        );
         cfg.monitor_overrides.insert(
             "DP-1".into(),
-            MonitorOverride { enabled: false, osd: false, notifications: false, autohide: true, ..Default::default() },
+            MonitorOverride {
+                enabled: false,
+                osd: false,
+                notifications: false,
+                autohide: true,
+                ..Default::default()
+            },
         );
-        assert_eq!(osd_enabled_for(&cfg, "DP-1"), cfg.default_osd, "a disabled override is ignored");
+        assert_eq!(
+            osd_enabled_for(&cfg, "DP-1"),
+            cfg.default_osd,
+            "a disabled override is ignored"
+        );
         cfg.monitor_overrides.get_mut("DP-1").unwrap().enabled = true;
-        assert!(!osd_enabled_for(&cfg, "DP-1") && !notifications_enabled_for(&cfg, "DP-1"), "an enabled override wins");
-        assert_eq!(autohide_enabled_for(&cfg, "DP-1"), cfg.autohide, "the display override does not cover the bar");
+        assert!(
+            !osd_enabled_for(&cfg, "DP-1") && !notifications_enabled_for(&cfg, "DP-1"),
+            "an enabled override wins"
+        );
+        assert_eq!(
+            autohide_enabled_for(&cfg, "DP-1"),
+            cfg.autohide,
+            "the display override does not cover the bar"
+        );
         let o = cfg.monitor_overrides.get_mut("DP-1").unwrap();
         o.bar_override = true;
         o.bar_disabled = true;
         o.expand_widgets = true;
         assert!(
-            autohide_enabled_for(&cfg, "DP-1") && bar_disabled_for(&cfg, "DP-1") && expand_widgets_for(&cfg, "DP-1"),
+            autohide_enabled_for(&cfg, "DP-1")
+                && bar_disabled_for(&cfg, "DP-1")
+                && expand_widgets_for(&cfg, "DP-1"),
             "the bar override wins"
         );
         assert!(
-            !bar_disabled_for(&cfg, "HDMI-1") && expand_widgets_for(&cfg, "HDMI-1") == cfg.expand_widgets,
+            !bar_disabled_for(&cfg, "HDMI-1")
+                && expand_widgets_for(&cfg, "HDMI-1") == cfg.expand_widgets,
             "other outputs keep the bar defaults"
         );
         cfg.monitor_overrides.get_mut("DP-1").unwrap().enabled = false;
-        assert!(bar_disabled_for(&cfg, "DP-1"), "the bar override stands without the display override");
+        assert!(
+            bar_disabled_for(&cfg, "DP-1"),
+            "the bar override stands without the display override"
+        );
         cfg.monitor_overrides.get_mut("DP-1").unwrap().enabled = true;
-        assert_eq!(osd_enabled_for(&cfg, "HDMI-1"), cfg.default_osd, "other outputs keep the default");
-        assert_eq!(lock_enabled_for(&cfg, "HDMI-1"), cfg.default_lock, "default lock");
+        assert_eq!(
+            osd_enabled_for(&cfg, "HDMI-1"),
+            cfg.default_osd,
+            "other outputs keep the default"
+        );
+        assert_eq!(
+            lock_enabled_for(&cfg, "HDMI-1"),
+            cfg.default_lock,
+            "default lock"
+        );
         cfg.monitor_overrides.get_mut("DP-1").unwrap().lock = false;
         assert!(!lock_enabled_for(&cfg, "DP-1"), "lock override");
     }
 
     #[test]
     fn desktop_widgets() {
-        assert!(!serialize(&parse("{}")).contains("desktop"), "no widgets, no desktop section");
+        assert!(
+            !serialize(&parse("{}")).contains("desktop"),
+            "no widgets, no desktop section"
+        );
         let cfg = parse(
             r#"{"desktop": {"widgets": {"DP-1": [
                 {"kind": "clock", "x": 24, "y": 40},
@@ -1143,69 +1512,168 @@ mod tests {
         );
         let dp = &cfg.desktop_widgets["DP-1"];
         assert_eq!(dp.len(), 2, "an unknown kind is dropped");
-        assert_eq!((dp[0].kind, dp[0].x, dp[0].y), (WidgetKind::Clock, 24.0, 40.0));
-        assert_eq!((dp[1].kind, dp[1].w, dp[1].h), (WidgetKind::Sticker, 120.0, STICKER_SIZE), "a missing size defaults");
+        assert_eq!(
+            (dp[0].kind, dp[0].x, dp[0].y),
+            (WidgetKind::Clock, 24.0, 40.0)
+        );
+        assert_eq!(
+            (dp[1].kind, dp[1].w, dp[1].h),
+            (WidgetKind::Sticker, 120.0, STICKER_SIZE),
+            "a missing size defaults"
+        );
         assert_eq!(dp[1].path, "/home/tester/Pictures/s.png");
         assert!(cfg.desktop_widgets["HDMI-A-1"].is_empty());
-        assert!(dp.iter().all(|w| w.scale == 1.0 && w.rotation == 0), "no scale or turn means the defaults");
-        let turned = parse(r#"{"desktop": {"widgets": {"DP-1": [{"kind": "media", "x": 0, "y": 0, "scale": 9, "rotation": -80}, {"kind": "clock", "x": 0, "y": 0, "scale": 1.5, "rotation": 450}]}}}"#);
+        assert!(
+            dp.iter().all(|w| w.scale == 1.0 && w.rotation == 0),
+            "no scale or turn means the defaults"
+        );
+        let turned = parse(
+            r#"{"desktop": {"widgets": {"DP-1": [{"kind": "media", "x": 0, "y": 0, "scale": 9, "rotation": -80}, {"kind": "clock", "x": 0, "y": 0, "scale": 1.5, "rotation": 450}]}}}"#,
+        );
         let t = &turned.desktop_widgets["DP-1"];
-        assert_eq!((t[0].scale, t[0].rotation), (SCALE_MAX, 270), "the scale is clamped and the turn rounded to a quarter");
+        assert_eq!(
+            (t[0].scale, t[0].rotation),
+            (SCALE_MAX, 270),
+            "the scale is clamped and the turn rounded to a quarter"
+        );
         assert_eq!((t[1].scale, t[1].rotation), (1.5, 90));
-        assert_eq!(parse(&serialize(&turned)), turned, "scale and turn round-trip");
-        assert!(!serialize(&cfg).contains("scale") && !serialize(&cfg).contains("rotation"), "defaults are not written");
+        assert_eq!(
+            parse(&serialize(&turned)),
+            turned,
+            "scale and turn round-trip"
+        );
+        assert!(
+            !serialize(&cfg).contains("scale") && !serialize(&cfg).contains("rotation"),
+            "defaults are not written"
+        );
         let text = serialize(&cfg);
-        assert!(text.contains("\"~/Pictures/s.png\""), "the path is written with ~");
+        assert!(
+            text.contains("\"~/Pictures/s.png\""),
+            "the path is written with ~"
+        );
         assert_eq!(parse(&text), cfg, "widgets round-trip");
     }
 
     #[test]
     fn config_split_files() {
         let mut cfg = parse(sample_config());
-        cfg.desktop_widgets.insert("DP-1".into(), vec![WidgetSpec::at(WidgetKind::Clock, 1.0, 2.0)]);
+        cfg.desktop_widgets.insert(
+            "DP-1".into(),
+            vec![WidgetSpec::at(WidgetKind::Clock, 1.0, 2.0)],
+        );
         let files = serialize_files_in(&cfg, HOME);
-        assert_eq!(parse_files_in(&files, HOME), cfg, "the three files round-trip");
-        let (settings, wallpapers, widgets) = (files.settings.clone().unwrap(), files.wallpapers.clone().unwrap(), files.widgets.clone().unwrap());
-        assert!(settings.contains("\"bar\"") && !settings.contains("\"wallpaper\"") && !settings.contains("\"desktop\""), "settings.json has neither split section");
-        assert!(wallpapers.trim_start().starts_with('{') && wallpapers.contains("\"lockDir\": \"~/Locks\""), "wallpapers.json is the bare section, paths with ~");
-        assert!(widgets.contains("\"DP-1\"") && !widgets.contains("\"widgets\""), "widgets.json is the bare map");
+        assert_eq!(
+            parse_files_in(&files, HOME),
+            cfg,
+            "the three files round-trip"
+        );
+        let (settings, wallpapers, widgets) = (
+            files.settings.clone().unwrap(),
+            files.wallpapers.clone().unwrap(),
+            files.widgets.clone().unwrap(),
+        );
+        assert!(
+            settings.contains("\"bar\"")
+                && !settings.contains("\"wallpaper\"")
+                && !settings.contains("\"desktop\""),
+            "settings.json has neither split section"
+        );
+        assert!(
+            wallpapers.trim_start().starts_with('{')
+                && wallpapers.contains("\"lockDir\": \"~/Locks\""),
+            "wallpapers.json is the bare section, paths with ~"
+        );
+        assert!(
+            widgets.contains("\"DP-1\"") && !widgets.contains("\"widgets\""),
+            "widgets.json is the bare map"
+        );
 
         let mut moved = cfg.clone();
         moved.desktop_widgets.get_mut("DP-1").unwrap()[0].x = 50.0;
         let next = serialize_files_in(&moved, HOME);
-        assert!(next.settings == files.settings && next.wallpapers == files.wallpapers && next.widgets != files.widgets, "a widget edit changes widgets.json only");
+        assert!(
+            next.settings == files.settings
+                && next.wallpapers == files.wallpapers
+                && next.widgets != files.widgets,
+            "a widget edit changes widgets.json only"
+        );
 
-        let only_settings = ConfigFiles { settings: files.settings.clone(), ..ConfigFiles::default() };
+        let only_settings = ConfigFiles {
+            settings: files.settings.clone(),
+            ..ConfigFiles::default()
+        };
         let partial = parse_files_in(&only_settings, HOME);
-        assert!(partial.desktop_widgets.is_empty() && partial.wallpaper_dir == Config::with_home(HOME).wallpaper_dir && partial.autohide, "missing files are empty");
-        let broken = ConfigFiles { widgets: Some("[1]".into()), ..only_settings };
-        assert_eq!(parse_files_in(&broken, HOME), partial, "a broken file is ignored");
-        assert_eq!(parse_files_in(&ConfigFiles::default(), HOME), Config::with_home(HOME), "no files, the defaults");
+        assert!(
+            partial.desktop_widgets.is_empty()
+                && partial.wallpaper_dir == Config::with_home(HOME).wallpaper_dir
+                && partial.autohide,
+            "missing files are empty"
+        );
+        let broken = ConfigFiles {
+            widgets: Some("[1]".into()),
+            ..only_settings
+        };
+        assert_eq!(
+            parse_files_in(&broken, HOME),
+            partial,
+            "a broken file is ignored"
+        );
+        assert_eq!(
+            parse_files_in(&ConfigFiles::default(), HOME),
+            Config::with_home(HOME),
+            "no files, the defaults"
+        );
     }
 
     #[test]
     fn widget_profiles() {
-        let mut cfg = parse(r#"{"desktop": {"widgets": {"DP-1": [{"kind": "clock", "x": 56, "y": 116}], "HDMI-A-1": [{"kind": "media", "x": 1, "y": 1}]}}}"#);
-        assert!(cfg.widget_profiles.is_empty() && !serialize(&cfg).contains("profiles"), "no profiles, none written");
+        let mut cfg = parse(
+            r#"{"desktop": {"widgets": {"DP-1": [{"kind": "clock", "x": 56, "y": 116}], "HDMI-A-1": [{"kind": "media", "x": 1, "y": 1}]}}}"#,
+        );
+        assert!(
+            cfg.widget_profiles.is_empty() && !serialize(&cfg).contains("profiles"),
+            "no profiles, none written"
+        );
         widget_profile_save(&mut cfg, "  Keqing ");
         widget_profile_save(&mut cfg, "   ");
-        assert!(cfg.widget_profiles.keys().eq(["Keqing"]), "the name is trimmed and a blank one ignored");
-        assert_eq!(cfg.widget_profiles["Keqing"], cfg.desktop_widgets, "it holds every output's list");
+        assert!(
+            cfg.widget_profiles.keys().eq(["Keqing"]),
+            "the name is trimmed and a blank one ignored"
+        );
+        assert_eq!(
+            cfg.widget_profiles["Keqing"], cfg.desktop_widgets,
+            "it holds every output's list"
+        );
 
         let files = serialize_files_in(&cfg, HOME);
         let back = parse_files_in(&files, HOME);
         assert_eq!(back, cfg, "profiles round-trip through widgets.json");
-        assert!(!back.desktop_widgets.contains_key("profiles"), "the profiles key is not an output");
+        assert!(
+            !back.desktop_widgets.contains_key("profiles"),
+            "the profiles key is not an output"
+        );
 
         // Moved on DP-1, and a new output gained widgets since: loading restores DP-1 only.
         cfg.desktop_widgets.get_mut("DP-1").unwrap()[0].x = 300.0;
-        cfg.desktop_widgets.insert("DP-3".into(), vec![WidgetSpec::at(WidgetKind::Sysmon, 5.0, 5.0)]);
-        cfg.widget_profiles.get_mut("Keqing").unwrap().remove("HDMI-A-1");
+        cfg.desktop_widgets.insert(
+            "DP-3".into(),
+            vec![WidgetSpec::at(WidgetKind::Sysmon, 5.0, 5.0)],
+        );
+        cfg.widget_profiles
+            .get_mut("Keqing")
+            .unwrap()
+            .remove("HDMI-A-1");
         cfg.desktop_widgets.get_mut("HDMI-A-1").unwrap()[0].x = 9.0;
         assert!(widget_profile_load(&mut cfg, "Keqing"));
         assert_eq!(cfg.desktop_widgets["DP-1"][0].x, 56.0, "DP-1 is back");
-        assert!(cfg.desktop_widgets.contains_key("DP-3") && cfg.desktop_widgets["HDMI-A-1"][0].x == 9.0, "outputs the profile does not name are left alone");
-        assert!(!widget_profile_load(&mut cfg, "Nope"), "an unknown profile loads nothing");
+        assert!(
+            cfg.desktop_widgets.contains_key("DP-3") && cfg.desktop_widgets["HDMI-A-1"][0].x == 9.0,
+            "outputs the profile does not name are left alone"
+        );
+        assert!(
+            !widget_profile_load(&mut cfg, "Nope"),
+            "an unknown profile loads nothing"
+        );
         widget_profile_delete(&mut cfg, "Keqing");
         assert!(cfg.widget_profiles.is_empty());
     }

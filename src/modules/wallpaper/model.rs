@@ -19,9 +19,21 @@ pub struct DesktopMenuEntry {
 }
 
 const ENTRIES: [DesktopMenuEntry; 3] = [
-    DesktopMenuEntry { action: DesktopMenuAction::Settings, label: "Settings", icon: icons::SETTINGS },
-    DesktopMenuEntry { action: DesktopMenuAction::Wallpaper, label: "Wallpaper", icon: icons::PALETTE_ICON },
-    DesktopMenuEntry { action: DesktopMenuAction::EditWidgets, label: "Edit widgets", icon: icons::EDIT },
+    DesktopMenuEntry {
+        action: DesktopMenuAction::Settings,
+        label: "Settings",
+        icon: icons::SETTINGS,
+    },
+    DesktopMenuEntry {
+        action: DesktopMenuAction::Wallpaper,
+        label: "Wallpaper",
+        icon: icons::PALETTE_ICON,
+    },
+    DesktopMenuEntry {
+        action: DesktopMenuAction::EditWidgets,
+        label: "Edit widgets",
+        icon: icons::EDIT,
+    },
 ];
 
 #[derive(Default)]
@@ -41,7 +53,10 @@ impl DesktopMenuModel {
     pub fn open(&mut self, x: f32, y: f32, bounds_width: f32, bounds_height: f32, column: usize) {
         let count = ENTRIES.len() as f32;
         let width = cfg::MENU_WIDTH;
-        let height = cfg::MENU_PADDING * 2.0 + count * cfg::MENU_ROW_HEIGHT + (count - 1.0) * cfg::MENU_ROW_GAP + metrics::SHADOW_OFFSET;
+        let height = cfg::MENU_PADDING * 2.0
+            + count * cfg::MENU_ROW_HEIGHT
+            + (count - 1.0) * cfg::MENU_ROW_GAP
+            + metrics::SHADOW_OFFSET;
         self.rect = Rect {
             x: x.clamp(0.0, (bounds_width - width).max(0.0)),
             y: y.clamp(0.0, (bounds_height - height).max(0.0)),
@@ -59,7 +74,14 @@ impl DesktopMenuModel {
     }
 
     /// Closes an open menu, else opens it; true when it is open after.
-    pub fn toggle(&mut self, x: f32, y: f32, bounds_width: f32, bounds_height: f32, column: usize) -> bool {
+    pub fn toggle(
+        &mut self,
+        x: f32,
+        y: f32,
+        bounds_width: f32,
+        bounds_height: f32,
+        column: usize,
+    ) -> bool {
         if self.open {
             self.close();
         } else {
@@ -71,7 +93,12 @@ impl DesktopMenuModel {
     /// Row `index` in menu coordinates.
     pub fn row(&self, index: usize) -> Rect {
         let top = cfg::MENU_PADDING + index as f32 * (cfg::MENU_ROW_HEIGHT + cfg::MENU_ROW_GAP);
-        Rect { x: cfg::MENU_PADDING, y: top, w: cfg::MENU_WIDTH - cfg::MENU_PADDING * 2.0, h: cfg::MENU_ROW_HEIGHT }
+        Rect {
+            x: cfg::MENU_PADDING,
+            y: top,
+            w: cfg::MENU_WIDTH - cfg::MENU_PADDING * 2.0,
+            h: cfg::MENU_ROW_HEIGHT,
+        }
     }
 
     pub fn entry_at(&self, local_x: f32, local_y: f32) -> Option<usize> {

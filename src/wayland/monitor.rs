@@ -49,7 +49,10 @@ pub struct Redraw {
 }
 
 impl Redraw {
-    pub fn new<D: 'static>(handle: &LoopHandle<'static, D>, mut on: impl FnMut(Reasons, &mut D) + 'static) -> io::Result<Redraw> {
+    pub fn new<D: 'static>(
+        handle: &LoopHandle<'static, D>,
+        mut on: impl FnMut(Reasons, &mut D) + 'static,
+    ) -> io::Result<Redraw> {
         let (ping, source) = make_ping()?;
         let pending = Rc::new(Cell::new(Reasons::default()));
         let taken = pending.clone();
@@ -161,10 +164,26 @@ mod tests {
 
     #[test]
     fn wallpaper_frame_routing() {
-        assert_eq!(wallpaper_frame_target(false, false, true), FrameTarget::Background, "a new frame repaints the wallpaper surface");
-        assert_eq!(wallpaper_frame_target(true, false, true), FrameTarget::Lock, "while locked the lock surface shows it, so it repaints");
-        assert_eq!(wallpaper_frame_target(false, false, false), FrameTarget::None, "nothing pending, nothing repaints");
-        assert_eq!(wallpaper_frame_target(true, true, false), FrameTarget::Background, "a config change still re-lays the wallpaper");
+        assert_eq!(
+            wallpaper_frame_target(false, false, true),
+            FrameTarget::Background,
+            "a new frame repaints the wallpaper surface"
+        );
+        assert_eq!(
+            wallpaper_frame_target(true, false, true),
+            FrameTarget::Lock,
+            "while locked the lock surface shows it, so it repaints"
+        );
+        assert_eq!(
+            wallpaper_frame_target(false, false, false),
+            FrameTarget::None,
+            "nothing pending, nothing repaints"
+        );
+        assert_eq!(
+            wallpaper_frame_target(true, true, false),
+            FrameTarget::Background,
+            "a config change still re-lays the wallpaper"
+        );
     }
     use calloop::EventLoop;
     use std::time::Duration;
@@ -183,13 +202,39 @@ mod tests {
         for _ in 0..10 {
             redraw.all();
         }
-        event_loop.dispatch(Duration::from_millis(50), &mut runs).unwrap();
-        assert_eq!(runs, 1, "ten requests between two dispatches run the handler once");
-        assert_eq!(seen.get(), Reasons { all: true, panels: true, ..Reasons::default() });
+        event_loop
+            .dispatch(Duration::from_millis(50), &mut runs)
+            .unwrap();
+        assert_eq!(
+            runs, 1,
+            "ten requests between two dispatches run the handler once"
+        );
+        assert_eq!(
+            seen.get(),
+            Reasons {
+                all: true,
+                panels: true,
+                ..Reasons::default()
+            }
+        );
         redraw.clone().config();
-        event_loop.dispatch(Duration::from_millis(50), &mut runs).unwrap();
-        assert_eq!((runs, seen.get()), (2, Reasons { config: true, ..Reasons::default() }), "each run sees only the reasons since the last");
-        event_loop.dispatch(Duration::from_millis(10), &mut runs).unwrap();
+        event_loop
+            .dispatch(Duration::from_millis(50), &mut runs)
+            .unwrap();
+        assert_eq!(
+            (runs, seen.get()),
+            (
+                2,
+                Reasons {
+                    config: true,
+                    ..Reasons::default()
+                }
+            ),
+            "each run sees only the reasons since the last"
+        );
+        event_loop
+            .dispatch(Duration::from_millis(10), &mut runs)
+            .unwrap();
         assert_eq!(runs, 2, "nothing requested, nothing run");
     }
 }

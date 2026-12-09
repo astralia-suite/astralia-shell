@@ -7,12 +7,6 @@ use smithay_client_toolkit::compositor::CompositorState;
 use wayland_client::QueueHandle;
 use wayland_client::protocol::wl_surface::WlSurface;
 
-use crate::wayland::State;
-use crate::wayland::render::egl::Egl;
-use crate::wayland::render::gl_canvas::GlCanvas;
-use crate::wayland::render::overlay::Overlay;
-use crate::wayland::render::renderer::Renderer;
-use crate::wayland::text_input::{EditTarget, TextInputPurpose, TextInputState};
 use crate::base::input::{Clipboard, KeyEvent};
 use crate::config::settings_config as cfg;
 use crate::modules::settings::model::{Field, Hooks, Model};
@@ -20,6 +14,12 @@ use crate::modules::settings::view::{self, Art, Frame};
 use crate::render::canvas::Canvas;
 use crate::service::settings::ConfigStore;
 use crate::service::user;
+use crate::wayland::State;
+use crate::wayland::render::egl::Egl;
+use crate::wayland::render::gl_canvas::GlCanvas;
+use crate::wayland::render::overlay::Overlay;
+use crate::wayland::render::renderer::Renderer;
+use crate::wayland::text_input::{EditTarget, TextInputPurpose, TextInputState};
 
 pub const LAYER_NAMESPACE: &str = "astralia-shell-settings";
 
@@ -36,8 +36,16 @@ impl EditTarget for Model {
 }
 
 /// The store edits go through, the outputs as they come and go, and the compositor's focused monitor.
-pub fn hooks(store: Rc<dyn ConfigStore>, outputs: Rc<RefCell<Vec<String>>>, focused_monitor: Box<dyn Fn() -> String>) -> Hooks {
-    Hooks { store, monitors: Box::new(move || outputs.borrow().clone()), focused_monitor }
+pub fn hooks(
+    store: Rc<dyn ConfigStore>,
+    outputs: Rc<RefCell<Vec<String>>>,
+    focused_monitor: Box<dyn Fn() -> String>,
+) -> Hooks {
+    Hooks {
+        store,
+        monitors: Box::new(move || outputs.borrow().clone()),
+        focused_monitor,
+    }
 }
 
 pub struct Settings {
@@ -63,8 +71,21 @@ impl Settings {
         model.set_clipboard(clipboard);
         let mut canvas = GlCanvas::new();
         canvas.set_on_image_ready(wake);
-        let art = Art { user_name: user::user_name(), ..Art::default() };
-        Settings { overlay: Overlay::new(LAYER_NAMESPACE), canvas, model, art, frame: Frame::default(), stale: false, release_thumbnails: false, hover_clickable: false, text_focused: false }
+        let art = Art {
+            user_name: user::user_name(),
+            ..Art::default()
+        };
+        Settings {
+            overlay: Overlay::new(LAYER_NAMESPACE),
+            canvas,
+            model,
+            art,
+            frame: Frame::default(),
+            stale: false,
+            release_thumbnails: false,
+            hover_clickable: false,
+            text_focused: false,
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -131,7 +152,8 @@ impl Settings {
         let (fx, fy) = (x as f32, y as f32);
         match self.frame.input {
             Some((r, input)) if fx >= r.x && fx < r.x + r.w && fy >= r.y && fy < r.y + r.h => {
-                self.model.pointer_down(input.column(fx), std::time::Instant::now());
+                self.model
+                    .pointer_down(input.column(fx), std::time::Instant::now());
             }
             _ => self.model.click(x, y),
         }
@@ -154,7 +176,8 @@ impl Settings {
         {
             self.model.pointer_drag(input.column(x as f32));
         }
-        self.hover_clickable = at.is_some_and(|(x, y)| self.overlay.is_open() && self.model.clickable(x, y));
+        self.hover_clickable =
+            at.is_some_and(|(x, y)| self.overlay.is_open() && self.model.clickable(x, y));
     }
 
     pub fn wants_hand(&self) -> bool {
@@ -172,7 +195,13 @@ impl Settings {
 
     pub fn text_input_state(&self) -> TextInputState {
         let c = self.frame.caret;
-        TextInputState { cursor_rect_x: c.x as i32, cursor_rect_y: c.y as i32, cursor_rect_w: c.w as i32, cursor_rect_h: c.h as i32, purpose: TextInputPurpose::Normal }
+        TextInputState {
+            cursor_rect_x: c.x as i32,
+            cursor_rect_y: c.y as i32,
+            cursor_rect_w: c.w as i32,
+            cursor_rect_h: c.h as i32,
+            purpose: TextInputPurpose::Normal,
+        }
     }
 
     /// When a field should gain (`Some(true)`) or lose (`Some(false)`) the input method, with its surface.
@@ -201,7 +230,9 @@ impl Settings {
         self.stale = false;
         let opacity = self.overlay.opacity();
         let (width, height) = (self.overlay.width() as f32, self.overlay.height() as f32);
-        let Some(window) = self.overlay.window_mut() else { return false };
+        let Some(window) = self.overlay.window_mut() else {
+            return false;
+        };
         if !window.begin(egl, renderer) {
             return false;
         }
@@ -250,14 +281,30 @@ mod tests {
         runtime::attach(&event_loop.handle()).unwrap();
         let service = SettingsService::start_with(path.to_str().unwrap().to_string());
         let outputs = Rc::new(RefCell::new(vec!["DP-2".to_string(), "DP-1".to_string()]));
-        let mut model = Model::new(hooks(service.clone(), outputs.clone(), Box::new(|| "DP-2".to_string())));
+        let mut model = Model::new(hooks(
+            service.clone(),
+            outputs.clone(),
+            Box::new(|| "DP-2".to_string()),
+        ));
         let store: Rc<dyn ConfigStore> = service.clone();
         store.update(&mut |c| c.bar_style = BarStyle::Okinami);
-        assert_eq!(model.config().bar_style, BarStyle::Okinami, "the model sees the edit at once");
+        assert_eq!(
+            model.config().bar_style,
+            BarStyle::Okinami,
+            "the model sees the edit at once"
+        );
         let on_disk = parse_files(&ConfigFiles::read(path.to_str().unwrap()));
-        assert_eq!(on_disk.bar_style, BarStyle::Okinami, "the edit is written to the file");
+        assert_eq!(
+            on_disk.bar_style,
+            BarStyle::Okinami,
+            "the edit is written to the file"
+        );
         outputs.borrow_mut().push("HDMI-A-1".into());
         model.sync();
-        assert_eq!(model.monitors(), ["DP-1", "DP-2", "HDMI-A-1"], "the monitors follow the outputs, sorted");
+        assert_eq!(
+            model.monitors(),
+            ["DP-1", "DP-2", "HDMI-A-1"],
+            "the monitors follow the outputs, sorted"
+        );
     }
 }

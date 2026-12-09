@@ -20,7 +20,9 @@ pub fn panel_for(item: Item) -> Option<PanelId> {
 }
 
 pub fn item_for(panel: PanelId) -> Option<Item> {
-    Item::ALL.into_iter().find(|&item| panel_for(item) == Some(panel))
+    Item::ALL
+        .into_iter()
+        .find(|&item| panel_for(item) == Some(panel))
 }
 
 #[cfg(test)]

@@ -8,13 +8,6 @@ use smithay_client_toolkit::compositor::CompositorState;
 use wayland_client::QueueHandle;
 use wayland_client::protocol::wl_surface::WlSurface;
 
-use crate::wayland::State;
-use crate::wayland::render::egl::Egl;
-use crate::wayland::render::gl_canvas::GlCanvas;
-use crate::wayland::render::overlay::{OVERLAY_FADE_OWNER, Overlay};
-use crate::wayland::render::renderer::Renderer;
-use crate::wayland::render::thunder::{ThunderBurst, ThunderParams, ThunderRectShockParams};
-use crate::wayland::text_input::{EditTarget, TextInputPurpose, TextInputState};
 use crate::base::animation::{Easing, Value, value, writer};
 use crate::base::input::{Clipboard, KeyEvent};
 use crate::config::launcher_config as cfg;
@@ -24,6 +17,13 @@ use crate::modules::launcher::view::{self, Frame, field_column, field_hit};
 use crate::render::canvas::Canvas;
 use crate::render::theme::palette;
 use crate::render::tokens::{WHITE, metrics};
+use crate::wayland::State;
+use crate::wayland::render::egl::Egl;
+use crate::wayland::render::gl_canvas::GlCanvas;
+use crate::wayland::render::overlay::{OVERLAY_FADE_OWNER, Overlay};
+use crate::wayland::render::renderer::Renderer;
+use crate::wayland::render::thunder::{ThunderBurst, ThunderParams, ThunderRectShockParams};
+use crate::wayland::text_input::{EditTarget, TextInputPurpose, TextInputState};
 
 pub const LAYER_NAMESPACE: &str = "astralia-shell-launcher";
 
@@ -147,11 +147,22 @@ impl Launcher {
         state.animations.cancel_owner(OVERLAY_FADE_OWNER);
         self.entrance_active.set(true);
         self.entrance_t.set(0.0);
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().subsec_nanos();
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .subsec_nanos();
         self.entrance_seed = (nanos % 4096) as f32 / 64.0;
         let active = self.entrance_active.clone();
         let done = Box::new(move |_: &mut _| active.set(false));
-        state.animations.animate(0.0, 1.0, cfg::ENTRANCE_MS, Easing::Linear, writer(&self.entrance_t), Some(done), ENTRANCE_OWNER);
+        state.animations.animate(
+            0.0,
+            1.0,
+            cfg::ENTRANCE_MS,
+            Easing::Linear,
+            writer(&self.entrance_t),
+            Some(done),
+            ENTRANCE_OWNER,
+        );
     }
 
     fn stop_entrance(&mut self) {
@@ -181,7 +192,11 @@ impl Launcher {
     }
 
     fn row_at(&self, x: f32, y: f32) -> Option<usize> {
-        self.frame.rows.iter().find(|(r, _)| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h).map(|&(_, i)| i)
+        self.frame
+            .rows
+            .iter()
+            .find(|(r, _)| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+            .map(|&(_, i)| i)
     }
 
     /// A left press: a row launches, the field places the caret, outside the card closes.
@@ -192,7 +207,8 @@ impl Launcher {
         if let Some(row) = self.row_at(x, y) {
             self.model.click_row(row);
         } else if field_hit(&self.frame, x, y) {
-            self.model.pointer_down(field_column(&self.frame, x), Instant::now());
+            self.model
+                .pointer_down(field_column(&self.frame, x), Instant::now());
         } else {
             let r = self.frame.rect;
             if !(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
@@ -238,7 +254,13 @@ impl Launcher {
 
     pub fn text_input_state(&self) -> TextInputState {
         let c = self.frame.caret;
-        TextInputState { cursor_rect_x: c.x as i32, cursor_rect_y: c.y as i32, cursor_rect_w: c.w as i32, cursor_rect_h: c.h as i32, purpose: TextInputPurpose::Normal }
+        TextInputState {
+            cursor_rect_x: c.x as i32,
+            cursor_rect_y: c.y as i32,
+            cursor_rect_w: c.w as i32,
+            cursor_rect_h: c.h as i32,
+            purpose: TextInputPurpose::Normal,
+        }
     }
 
     /// When the field should gain (`Some(true)`) or lose (`Some(false)`) the input method, with its surface.
@@ -258,7 +280,12 @@ impl Launcher {
     }
 
     /// Paints one frame; true while something animates, so the caller asks for another.
-    pub fn draw(&mut self, egl: &Egl, renderer: &mut Renderer, compositor: &CompositorState) -> bool {
+    pub fn draw(
+        &mut self,
+        egl: &Egl,
+        renderer: &mut Renderer,
+        compositor: &CompositorState,
+    ) -> bool {
         let now = self.overlay.frame_time();
         self.overlay.tick(compositor, now);
         if !self.overlay.is_open() {
@@ -271,7 +298,9 @@ impl Launcher {
         self.model.sync_layout();
         let opacity = self.overlay.opacity();
         let (width, height) = (self.overlay.width() as f32, self.overlay.height() as f32);
-        let Some(window) = self.overlay.window_mut() else { return false };
+        let Some(window) = self.overlay.window_mut() else {
+            return false;
+        };
         if !window.begin(egl, renderer) {
             return false;
         }
@@ -279,8 +308,17 @@ impl Launcher {
         let mut frame = self.canvas.begin(renderer, scale);
         frame.set_opacity(opacity);
         let entering = self.entrance_active.get();
-        let entrance = EntranceState { t: self.entrance_t.get(), seed: self.entrance_seed };
-        self.frame = view::paint(&mut frame, &mut self.model, width, height, entering.then_some(&entrance));
+        let entrance = EntranceState {
+            t: self.entrance_t.get(),
+            seed: self.entrance_seed,
+        };
+        self.frame = view::paint(
+            &mut frame,
+            &mut self.model,
+            width,
+            height,
+            entering.then_some(&entrance),
+        );
         frame.flush();
         if entering {
             self.draw_entrance(renderer);

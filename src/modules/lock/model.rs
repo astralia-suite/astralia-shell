@@ -4,7 +4,11 @@ use crate::base::animation::AnimationManager;
 use crate::base::input::KeyEvent;
 use crate::config::lock_config as cfg;
 use crate::render::geometry::Rect;
-use crate::render::text_field::{TextFieldResult, TextFieldRowSlide, TextFieldState, TextFieldTypeAnim, text_field_handle_key, text_field_row_slide_reset, text_field_secret, text_field_secret_reserve, text_field_type_anim_clear, text_field_type_anim_sync, text_field_wipe};
+use crate::render::text_field::{
+    TextFieldResult, TextFieldRowSlide, TextFieldState, TextFieldTypeAnim, text_field_handle_key,
+    text_field_row_slide_reset, text_field_secret, text_field_secret_reserve,
+    text_field_type_anim_clear, text_field_type_anim_sync, text_field_wipe,
+};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +39,17 @@ pub struct Model {
 
 impl Default for Model {
     fn default() -> Model {
-        Model { field: TextFieldState { text: text_field_secret(), ..Default::default() }, failed: false, authenticating: false, generation: 0, fail_clear_at: None, hits: Hits::default() }
+        Model {
+            field: TextFieldState {
+                text: text_field_secret(),
+                ..Default::default()
+            },
+            failed: false,
+            authenticating: false,
+            generation: 0,
+            fail_clear_at: None,
+            hits: Hits::default(),
+        }
     }
 }
 
@@ -91,7 +105,8 @@ impl Model {
         }
         self.clear_password();
         self.failed = true;
-        self.fail_clear_at = Instant::now().checked_add(Duration::from_millis(cfg::TIMER_FAIL_MS as u64));
+        self.fail_clear_at =
+            Instant::now().checked_add(Duration::from_millis(cfg::TIMER_FAIL_MS as u64));
         false
     }
 
@@ -211,12 +226,25 @@ pub fn motion_fit(motion: &mut Motion, card_w: f32, card_h: f32) {
 }
 
 pub fn motion_type(motion: &mut Motion, password: &str) {
-    text_field_type_anim_sync(&mut motion.dots, &mut motion.animations, cfg::OWNER_DOT_BASE, password);
+    text_field_type_anim_sync(
+        &mut motion.dots,
+        &mut motion.animations,
+        cfg::OWNER_DOT_BASE,
+        password,
+    );
 }
 
 pub fn motion_clear_dots(motion: &mut Motion) {
-    text_field_type_anim_clear(&mut motion.dots, &mut motion.animations, cfg::OWNER_DOT_BASE);
-    text_field_row_slide_reset(&mut motion.row, &mut motion.animations, cfg::OWNER_DOT_ROW_X);
+    text_field_type_anim_clear(
+        &mut motion.dots,
+        &mut motion.animations,
+        cfg::OWNER_DOT_BASE,
+    );
+    text_field_row_slide_reset(
+        &mut motion.row,
+        &mut motion.animations,
+        cfg::OWNER_DOT_ROW_X,
+    );
 }
 
 #[cfg(test)]
@@ -225,43 +253,106 @@ mod tests {
     use crate::base::input::KeyKind;
 
     fn text(value: &str) -> KeyEvent {
-        KeyEvent { kind: KeyKind::Text, text: value.into(), ..Default::default() }
+        KeyEvent {
+            kind: KeyKind::Text,
+            text: value.into(),
+            ..Default::default()
+        }
     }
 
     fn kind(value: KeyKind) -> KeyEvent {
-        KeyEvent { kind: value, ..Default::default() }
+        KeyEvent {
+            kind: value,
+            ..Default::default()
+        }
     }
 
     #[test]
     fn check_lock() {
         let mut model = Model::default();
-        assert_eq!(model.key(&kind(KeyKind::Enter)), Key::None, "an empty password does not submit");
-        assert!(model.key(&text("a")) == Key::Changed && model.key(&text("b")) == Key::Changed && model.password() == "ab", "typing edits the password");
-        assert!(model.key(&kind(KeyKind::Backspace)) == Key::Changed && model.password() == "a", "backspace removes a character");
-        assert!(model.key(&kind(KeyKind::Escape)) == Key::Changed && model.password().is_empty(), "escape clears the password");
+        assert_eq!(
+            model.key(&kind(KeyKind::Enter)),
+            Key::None,
+            "an empty password does not submit"
+        );
+        assert!(
+            model.key(&text("a")) == Key::Changed
+                && model.key(&text("b")) == Key::Changed
+                && model.password() == "ab",
+            "typing edits the password"
+        );
+        assert!(
+            model.key(&kind(KeyKind::Backspace)) == Key::Changed && model.password() == "a",
+            "backspace removes a character"
+        );
+        assert!(
+            model.key(&kind(KeyKind::Escape)) == Key::Changed && model.password().is_empty(),
+            "escape clears the password"
+        );
 
         model.key(&text("pw"));
-        assert_eq!(model.key(&kind(KeyKind::Enter)), Key::Submit, "enter submits a password");
+        assert_eq!(
+            model.key(&kind(KeyKind::Enter)),
+            Key::Submit,
+            "enter submits a password"
+        );
         let mut password = model.begin_auth().expect("a typed password starts auth");
         let generation = model.generation();
-        assert!(password == "pw" && model.authenticating(), "begin_auth hands over the password");
+        assert!(
+            password == "pw" && model.authenticating(),
+            "begin_auth hands over the password"
+        );
         text_field_wipe(&mut password);
-        assert_eq!(model.key(&kind(KeyKind::Enter)), Key::None, "no second submit while authenticating");
-        assert!(!model.finish_auth(generation - 1, true) && model.authenticating(), "a stale result is ignored");
-        assert!(!model.finish_auth(generation, false) && model.failed() && model.password().is_empty() && !model.authenticating(), "a wrong password fails and clears");
-        assert!(model.until_fail_clear(Instant::now()) > Duration::ZERO, "the failure has a clear deadline");
-        assert!(!model.tick(Instant::now()) && model.failed(), "the failure holds before its deadline");
-        assert!(model.tick(Instant::now() + Duration::from_secs(10)) && !model.failed(), "the failure clears after its deadline");
+        assert_eq!(
+            model.key(&kind(KeyKind::Enter)),
+            Key::None,
+            "no second submit while authenticating"
+        );
+        assert!(
+            !model.finish_auth(generation - 1, true) && model.authenticating(),
+            "a stale result is ignored"
+        );
+        assert!(
+            !model.finish_auth(generation, false)
+                && model.failed()
+                && model.password().is_empty()
+                && !model.authenticating(),
+            "a wrong password fails and clears"
+        );
+        assert!(
+            model.until_fail_clear(Instant::now()) > Duration::ZERO,
+            "the failure has a clear deadline"
+        );
+        assert!(
+            !model.tick(Instant::now()) && model.failed(),
+            "the failure holds before its deadline"
+        );
+        assert!(
+            model.tick(Instant::now() + Duration::from_secs(10)) && !model.failed(),
+            "the failure clears after its deadline"
+        );
         model.key(&text("x"));
         model.begin_auth();
-        assert!(model.finish_auth(model.generation(), true), "a correct password unlocks");
+        assert!(
+            model.finish_auth(model.generation(), true),
+            "a correct password unlocks"
+        );
         model.reset();
-        assert!(model.password().is_empty() && !model.authenticating(), "reset clears the state");
+        assert!(
+            model.password().is_empty() && !model.authenticating(),
+            "reset clears the state"
+        );
 
         let mut fresh = Motion::default();
         motion_fit(&mut fresh, 900.0, 600.0);
         assert!(
-            !fresh.animations.has_active() && fresh.panel_w == 900.0 && fresh.panel_h == 600.0 && fresh.panel_rotation == 0.0 && fresh.panel_scale == cfg::SCALE_FULL && fresh.content_alpha == 1.0 && fresh.icon_alpha == 0.0,
+            !fresh.animations.has_active()
+                && fresh.panel_w == 900.0
+                && fresh.panel_h == 600.0
+                && fresh.panel_rotation == 0.0
+                && fresh.panel_scale == cfg::SCALE_FULL
+                && fresh.content_alpha == 1.0
+                && fresh.icon_alpha == 0.0,
             "the lock card enters at rest, with no spin"
         );
     }
@@ -269,40 +360,67 @@ mod tests {
     #[test]
     fn lock_fails_closed() {
         let mut model = Model::default();
-        assert!(model.begin_auth().is_none() && !model.authenticating(), "an empty field never starts auth");
-        assert!(!model.finish_auth(model.generation(), true), "success without a pending auth never unlocks");
+        assert!(
+            model.begin_auth().is_none() && !model.authenticating(),
+            "an empty field never starts auth"
+        );
+        assert!(
+            !model.finish_auth(model.generation(), true),
+            "success without a pending auth never unlocks"
+        );
 
         model.key(&text("pw"));
         model.begin_auth();
         let generation = model.generation();
-        assert!(model.begin_auth().is_none(), "no second auth while one runs");
-        assert!(!model.finish_auth(generation + 1, true) && !model.finish_auth(generation - 1, true), "a stale generation never unlocks");
+        assert!(
+            model.begin_auth().is_none(),
+            "no second auth while one runs"
+        );
+        assert!(
+            !model.finish_auth(generation + 1, true) && !model.finish_auth(generation - 1, true),
+            "a stale generation never unlocks"
+        );
 
         model.reset();
-        assert!(!model.finish_auth(generation, true), "a result from before reset never unlocks");
+        assert!(
+            !model.finish_auth(generation, true),
+            "a result from before reset never unlocks"
+        );
 
         model.key(&text("pw"));
         model.begin_auth();
         let generation = model.generation();
         assert!(!model.finish_auth(generation, false));
-        assert!(!model.finish_auth(generation, true), "a second result for the same auth never unlocks");
+        assert!(
+            !model.finish_auth(generation, true),
+            "a second result for the same auth never unlocks"
+        );
 
         model.key(&text("pw"));
         model.begin_auth();
         assert_eq!(model.key(&text("x")), Key::Changed);
-        assert_eq!(model.key(&kind(KeyKind::Enter)), Key::None, "no submit during auth");
+        assert_eq!(
+            model.key(&kind(KeyKind::Enter)),
+            Key::None,
+            "no submit during auth"
+        );
     }
 
     /// Reads `cap` bytes at `ptr`; the caller guarantees the allocation is still alive.
     unsafe fn all_zero(ptr: *const u8, cap: usize) -> bool {
-        unsafe { std::slice::from_raw_parts(ptr, cap) }.iter().all(|&b| b == 0)
+        unsafe { std::slice::from_raw_parts(ptr, cap) }
+            .iter()
+            .all(|&b| b == 0)
     }
 
     #[test]
     fn password_wiped() {
         let mut model = Model::default();
         let (ptr, cap) = model.field_buffer();
-        assert!(cap >= crate::render::text_field::TEXT_FIELD_SECRET_CAPACITY, "the field reserves its secret capacity");
+        assert!(
+            cap >= crate::render::text_field::TEXT_FIELD_SECRET_CAPACITY,
+            "the field reserves its secret capacity"
+        );
 
         model.key(&text("secret"));
         model.key(&kind(KeyKind::Escape));
@@ -311,7 +429,10 @@ mod tests {
 
         model.key(&text("secret"));
         let mut handed = model.begin_auth().unwrap();
-        assert!(handed.capacity() >= crate::render::text_field::TEXT_FIELD_SECRET_CAPACITY, "the handed copy has secret capacity");
+        assert!(
+            handed.capacity() >= crate::render::text_field::TEXT_FIELD_SECRET_CAPACITY,
+            "the handed copy has secret capacity"
+        );
         text_field_wipe(&mut handed);
         model.finish_auth(model.generation(), false);
         assert!(unsafe { all_zero(ptr, cap) }, "a failed auth wipes");
@@ -322,6 +443,9 @@ mod tests {
 
         let long = "x".repeat(cap + 10);
         model.key(&text(&long));
-        assert!(model.password() == long && model.field_buffer().1 > cap, "a long password grows into a fresh buffer");
+        assert!(
+            model.password() == long && model.field_buffer().1 > cap,
+            "a long password grows into a fresh buffer"
+        );
     }
 }

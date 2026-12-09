@@ -10,8 +10,8 @@ use crate::base::input::{Clipboard, KeyEvent, KeyKind};
 use crate::base::paths::home;
 use crate::config::file::{collapse_home, expand_home};
 use crate::config::settings::{
-    BarStyle, Config, MonitorOverride, PaletteSource, RainMode, VisualizerParams, VisualizerShape, widget_profile_delete, widget_profile_load,
-    widget_profile_save,
+    BarStyle, Config, MonitorOverride, PaletteSource, RainMode, VisualizerParams, VisualizerShape,
+    widget_profile_delete, widget_profile_load, widget_profile_save,
 };
 use crate::config::settings_config as cfg;
 use crate::config::visualizer_config as vis;
@@ -22,8 +22,9 @@ use crate::render::text_input::{InputKey, TextInput};
 use crate::service::runtime;
 use crate::service::settings::ConfigStore;
 use crate::service::wallpaper::{
-    WallpaperSlot, wallpaper_column_count, wallpaper_list_files, wallpaper_profile_delete, wallpaper_profile_load, wallpaper_profile_save,
-    wallpaper_profiles, wallpaper_set_column, wallpaper_rotate, wallpaper_set_column_count, wallpaper_set_fill_mode, wallpaper_slot_dir,
+    WallpaperSlot, wallpaper_column_count, wallpaper_list_files, wallpaper_profile_delete,
+    wallpaper_profile_load, wallpaper_profile_save, wallpaper_profiles, wallpaper_rotate,
+    wallpaper_set_column, wallpaper_set_column_count, wallpaper_set_fill_mode, wallpaper_slot_dir,
 };
 
 const OWNER_SEQUENCE: u64 = 30;
@@ -44,10 +45,22 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 9] = [Tab::Ambient, Tab::Bar, Tab::Displays, Tab::General, Tab::Lock, Tab::Wallpaper, Tab::Palette, Tab::Launcher, Tab::Widgets];
+    const ALL: [Tab; 9] = [
+        Tab::Ambient,
+        Tab::Bar,
+        Tab::Displays,
+        Tab::General,
+        Tab::Lock,
+        Tab::Wallpaper,
+        Tab::Palette,
+        Tab::Launcher,
+        Tab::Widgets,
+    ];
 
     pub fn from_index(i: i32) -> Option<Tab> {
-        usize::try_from(i).ok().and_then(|i| Tab::ALL.get(i).copied())
+        usize::try_from(i)
+            .ok()
+            .and_then(|i| Tab::ALL.get(i).copied())
     }
 }
 
@@ -91,7 +104,10 @@ impl Field {
     ];
 
     pub fn from_index(i: i32) -> Field {
-        usize::try_from(i).ok().and_then(|i| Field::ALL.get(i).copied()).unwrap_or(Field::None)
+        usize::try_from(i)
+            .ok()
+            .and_then(|i| Field::ALL.get(i).copied())
+            .unwrap_or(Field::None)
     }
 }
 
@@ -146,7 +162,11 @@ pub struct Region {
 impl Region {
     fn contains(&self, x: f64, y: f64) -> bool {
         let r = self.rect;
-        r.w > 0.0 && x >= f64::from(r.x) && x < f64::from(r.x + r.w) && y >= f64::from(r.y) && y < f64::from(r.y + r.h)
+        r.w > 0.0
+            && x >= f64::from(r.x)
+            && x < f64::from(r.x + r.w)
+            && y >= f64::from(r.y)
+            && y < f64::from(r.y + r.h)
     }
 }
 
@@ -172,15 +192,51 @@ pub struct WallpaperPicker {
 }
 
 const TABS: [TabInfo; 9] = [
-    TabInfo { tab: Tab::General, label: "General", icon: icons::ADJUSTMENTS },
-    TabInfo { tab: Tab::Ambient, label: "Ambient", icon: icons::WAVE_SINE },
-    TabInfo { tab: Tab::Bar, label: "Bar", icon: icons::LAYOUT_NAVBAR },
-    TabInfo { tab: Tab::Palette, label: "Color Palette", icon: icons::PALETTE_ICON },
-    TabInfo { tab: Tab::Displays, label: "Displays", icon: icons::DEVICE_DESKTOP },
-    TabInfo { tab: Tab::Launcher, label: "Launcher", icon: icons::APPS },
-    TabInfo { tab: Tab::Lock, label: "Lock Screen", icon: icons::LOCK },
-    TabInfo { tab: Tab::Wallpaper, label: "Wallpaper", icon: icons::WALLPAPER },
-    TabInfo { tab: Tab::Widgets, label: "Widgets", icon: icons::APP_WINDOW },
+    TabInfo {
+        tab: Tab::General,
+        label: "General",
+        icon: icons::ADJUSTMENTS,
+    },
+    TabInfo {
+        tab: Tab::Ambient,
+        label: "Ambient",
+        icon: icons::WAVE_SINE,
+    },
+    TabInfo {
+        tab: Tab::Bar,
+        label: "Bar",
+        icon: icons::LAYOUT_NAVBAR,
+    },
+    TabInfo {
+        tab: Tab::Palette,
+        label: "Color Palette",
+        icon: icons::PALETTE_ICON,
+    },
+    TabInfo {
+        tab: Tab::Displays,
+        label: "Displays",
+        icon: icons::DEVICE_DESKTOP,
+    },
+    TabInfo {
+        tab: Tab::Launcher,
+        label: "Launcher",
+        icon: icons::APPS,
+    },
+    TabInfo {
+        tab: Tab::Lock,
+        label: "Lock Screen",
+        icon: icons::LOCK,
+    },
+    TabInfo {
+        tab: Tab::Wallpaper,
+        label: "Wallpaper",
+        icon: icons::WALLPAPER,
+    },
+    TabInfo {
+        tab: Tab::Widgets,
+        label: "Widgets",
+        icon: icons::APP_WINDOW,
+    },
 ];
 
 pub fn all_tabs() -> &'static [TabInfo] {
@@ -241,7 +297,9 @@ impl ProfileSet {
 
 /// The profile list whose name `field` edits.
 fn profile_set(field: Field) -> Option<ProfileSet> {
-    [ProfileSet::Still, ProfileSet::Lock, ProfileSet::Widgets].into_iter().find(|s| s.field() == field)
+    [ProfileSet::Still, ProfileSet::Lock, ProfileSet::Widgets]
+        .into_iter()
+        .find(|s| s.field() == field)
 }
 
 /// `value` with three decimals, trailing zeros and point dropped.
@@ -301,13 +359,20 @@ pub fn field_text(config: &Config, field: Field) -> String {
         Field::VisualizerComplexity => v.fractal_complexity.to_string(),
         Field::VisualizerGlowDirections => trim_float(v.glow_directions),
         Field::VisualizerGlowQuality => trim_float(v.glow_quality),
-        Field::None | Field::ProfileName | Field::LockProfileName | Field::WidgetProfileName => String::new(),
+        Field::None | Field::ProfileName | Field::LockProfileName | Field::WidgetProfileName => {
+            String::new()
+        }
     }
 }
 
 /// Stores a field's edited text, clamped; text that does not parse keeps the previous value.
 pub fn apply_field(config: &mut Config, field: Field, text: &str) {
-    let failed = || ::log::error!("settings: could not parse '{text}' for field {}, keeping the previous value", field as i32);
+    let failed = || {
+        ::log::error!(
+            "settings: could not parse '{text}' for field {}, keeping the previous value",
+            field as i32
+        )
+    };
     let int = |min: i32, max: i32| parse_int(text).map(|v| v.clamp(min, max));
     let float = |min: f32, max: f32| parse_float(text).map(|v| v.clamp(min, max));
     match field {
@@ -326,10 +391,12 @@ pub fn apply_field(config: &mut Config, field: Field, text: &str) {
             Some(v) => config.visualizer.fractal_complexity = v,
             None => failed(),
         },
-        Field::VisualizerGlowDirections => match float(vis::GLOW_DIRECTIONS_MIN, vis::GLOW_DIRECTIONS_MAX) {
-            Some(v) => config.visualizer.glow_directions = v,
-            None => failed(),
-        },
+        Field::VisualizerGlowDirections => {
+            match float(vis::GLOW_DIRECTIONS_MIN, vis::GLOW_DIRECTIONS_MAX) {
+                Some(v) => config.visualizer.glow_directions = v,
+                None => failed(),
+            }
+        }
         Field::VisualizerGlowQuality => match float(vis::GLOW_QUALITY_MIN, vis::GLOW_QUALITY_MAX) {
             Some(v) => config.visualizer.glow_quality = v,
             None => failed(),
@@ -453,7 +520,8 @@ impl Model {
         }
         self.commit_field();
         let done = self.sequence_done.clone();
-        self.sequence.close(&mut self.animations, Some(Box::new(move || done.set(true))));
+        self.sequence
+            .close(&mut self.animations, Some(Box::new(move || done.set(true))));
         self.settle();
     }
 
@@ -463,7 +531,12 @@ impl Model {
             return;
         }
         self.commit_field();
-        for owner in [OWNER_SEQUENCE, OWNER_SEQUENCE + 1, OWNER_SEQUENCE + 2, OWNER_TAB_FADE] {
+        for owner in [
+            OWNER_SEQUENCE,
+            OWNER_SEQUENCE + 1,
+            OWNER_SEQUENCE + 2,
+            OWNER_TAB_FADE,
+        ] {
             self.animations.cancel_owner(owner);
         }
         self.sequence_done.set(true);
@@ -531,7 +604,10 @@ impl Model {
     /// Re-reads the monitors, keeps each picker on a monitor and column that exist, and scans the
     /// shown picker's folder when it changed.
     pub fn sync(&mut self) {
-        self.monitors = (self.hooks.monitors)().into_iter().filter(|n| !n.is_empty()).collect();
+        self.monitors = (self.hooks.monitors)()
+            .into_iter()
+            .filter(|n| !n.is_empty())
+            .collect();
         self.monitors.sort();
         let known = |monitors: &[String], name: &str| monitors.iter().any(|m| m == name);
         for selected in [&mut self.displays_monitor, &mut self.bar_monitor] {
@@ -548,9 +624,17 @@ impl Model {
             if monitors.len() == 1 {
                 picker.region = monitors[0].clone();
             } else if picker.region.is_empty() || !known(&monitors, &picker.region) {
-                picker.region = if known(&monitors, &focused) { focused.clone() } else { monitors.first().cloned().unwrap_or_default() };
+                picker.region = if known(&monitors, &focused) {
+                    focused.clone()
+                } else {
+                    monitors.first().cloned().unwrap_or_default()
+                };
             }
-            let count = if picker.region.is_empty() { 1 } else { wallpaper_column_count(&current, &picker.region, slot) };
+            let count = if picker.region.is_empty() {
+                1
+            } else {
+                wallpaper_column_count(&current, &picker.region, slot)
+            };
             picker.column = picker.column.clamp(0, count - 1);
         }
         if !self.open || self.sequence.closing() || self.menu {
@@ -584,7 +668,8 @@ impl Model {
         let generation = picker.generation;
         let inbox = Rc::downgrade(&self.inbox);
         runtime::spawn(async move {
-            let found = blocking::unblock(move || wallpaper_list_files(&dir, cfg::MAX_IMAGES)).await;
+            let found =
+                blocking::unblock(move || wallpaper_list_files(&dir, cfg::MAX_IMAGES)).await;
             deliver(&inbox, slot, generation, found);
         });
     }
@@ -614,7 +699,11 @@ impl Model {
 
     /// Fades the page out, switches, and fades the new one in.
     fn go(&mut self, menu: bool, tab: Tab) {
-        if if menu { self.pending_menu } else { !self.pending_menu && tab == self.pending } {
+        if if menu {
+            self.pending_menu
+        } else {
+            !self.pending_menu && tab == self.pending
+        } {
             return;
         }
         self.pending_menu = menu;
@@ -623,9 +712,25 @@ impl Model {
         let (alpha, swap) = (self.tab_alpha.clone(), self.tab_swap.clone());
         let fade_in = move |am: &mut AnimationManager| {
             swap.set(true);
-            am.animate(0.0, 1.0, cfg::TAB_FADE_MS, Easing::EaseOutCubic, writer(&alpha), None, OWNER_TAB_FADE);
+            am.animate(
+                0.0,
+                1.0,
+                cfg::TAB_FADE_MS,
+                Easing::EaseOutCubic,
+                writer(&alpha),
+                None,
+                OWNER_TAB_FADE,
+            );
         };
-        self.animations.animate(self.tab_alpha.get(), 0.0, cfg::TAB_FADE_MS, Easing::EaseOutCubic, writer(&self.tab_alpha), Some(Box::new(fade_in)), OWNER_TAB_FADE);
+        self.animations.animate(
+            self.tab_alpha.get(),
+            0.0,
+            cfg::TAB_FADE_MS,
+            Easing::EaseOutCubic,
+            writer(&self.tab_alpha),
+            Some(Box::new(fade_in)),
+            OWNER_TAB_FADE,
+        );
         self.sync();
         self.settle();
     }
@@ -676,8 +781,14 @@ impl Model {
                 KeyKind::Escape if !self.pending_menu => self.show_menu(),
                 KeyKind::Escape => self.close_request = true,
                 KeyKind::Up | KeyKind::Down if !self.pending_menu => {
-                    let Some(index) = self.tabs.iter().position(|t| t.tab == self.pending) else { return false };
-                    let index = if event.kind == KeyKind::Down { (index + 1).min(self.tabs.len() - 1) } else { index.saturating_sub(1) };
+                    let Some(index) = self.tabs.iter().position(|t| t.tab == self.pending) else {
+                        return false;
+                    };
+                    let index = if event.kind == KeyKind::Down {
+                        (index + 1).min(self.tabs.len() - 1)
+                    } else {
+                        index.saturating_sub(1)
+                    };
                     self.select_tab(self.tabs[index].tab);
                 }
                 _ => return false,
@@ -755,7 +866,10 @@ impl Model {
             return;
         }
         let p = self.panel;
-        let inside = x >= f64::from(p.x) && x < f64::from(p.x + p.w) && y >= f64::from(p.y) && y < f64::from(p.y + p.h);
+        let inside = x >= f64::from(p.x)
+            && x < f64::from(p.x + p.w)
+            && y >= f64::from(p.y)
+            && y < f64::from(p.y + p.h);
         if !inside {
             self.close_request = true;
         }
@@ -769,17 +883,29 @@ impl Model {
         if self.menu || (self.active != Tab::Wallpaper && self.active != Tab::Lock) {
             return;
         }
-        let slot = if self.active == Tab::Wallpaper { WallpaperSlot::Still } else { WallpaperSlot::Lock };
+        let slot = if self.active == Tab::Wallpaper {
+            WallpaperSlot::Still
+        } else {
+            WallpaperSlot::Lock
+        };
         let picker = self.picker_mut(slot);
         let inset_h = picker.grid_height - cfg::GRID_INSET * 2.0;
         let columns = cfg::THUMB_COLUMNS as usize;
         let rows = picker.files.len().div_ceil(columns);
-        let content = if rows == 0 { 0.0 } else { rows as f32 * (cfg::THUMB_SIZE + cfg::THUMB_GAP) - cfg::THUMB_GAP };
+        let content = if rows == 0 {
+            0.0
+        } else {
+            rows as f32 * (cfg::THUMB_SIZE + cfg::THUMB_GAP) - cfg::THUMB_GAP
+        };
         picker.scroll = (picker.scroll + pixels).clamp(0.0, (content - inset_h).max(0.0));
     }
 
     fn monitor(&self, index: i32) -> String {
-        usize::try_from(index).ok().and_then(|i| self.monitors.get(i)).cloned().unwrap_or_default()
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| self.monitors.get(i))
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn dispatch(&mut self, region: Region) {
@@ -815,8 +941,18 @@ impl Model {
             _ => {}
         }
         self.commit_field();
-        let bar = matches!(region.act, Act::ToggleAutohide | Act::ToggleExpandWidgets | Act::ToggleBarDisabled | Act::ToggleBarOverride);
-        let target = if bar { self.bar_monitor.clone() } else { self.displays_monitor.clone() };
+        let bar = matches!(
+            region.act,
+            Act::ToggleAutohide
+                | Act::ToggleExpandWidgets
+                | Act::ToggleBarDisabled
+                | Act::ToggleBarOverride
+        );
+        let target = if bar {
+            self.bar_monitor.clone()
+        } else {
+            self.displays_monitor.clone()
+        };
         let flip = |act: Act, config: &mut Config, o: Option<&mut MonitorOverride>| {
             let value = match (act, o) {
                 (Act::ToggleOsd, Some(o)) => &mut o.osd,
@@ -833,8 +969,12 @@ impl Model {
             *value = !*value;
         };
         match region.act {
-            Act::ToggleOverride => self.toggle_override(&target, |o| &mut o.enabled, enable_defaults),
-            Act::ToggleBarOverride => self.toggle_override(&target, |o| &mut o.bar_override, enable_bar_defaults),
+            Act::ToggleOverride => {
+                self.toggle_override(&target, |o| &mut o.enabled, enable_defaults)
+            }
+            Act::ToggleBarOverride => {
+                self.toggle_override(&target, |o| &mut o.bar_override, enable_bar_defaults)
+            }
             Act::ToggleOsd
             | Act::ToggleNotifications
             | Act::ToggleAutohide
@@ -849,15 +989,30 @@ impl Model {
                 }
             }),
             Act::BarStyle => {
-                if let Some(&style) = usize::try_from(region.a).ok().and_then(|i| BarStyle::ALL.get(i)) {
+                if let Some(&style) = usize::try_from(region.a)
+                    .ok()
+                    .and_then(|i| BarStyle::ALL.get(i))
+                {
                     self.edit(|config| config.bar_style = style);
                 }
             }
-            Act::RainMode => self.edit(|config| config.rain.mode = if region.a == 1 { RainMode::Stiletto } else { RainMode::Matrix }),
-            Act::RainAsync => self.edit(|config| config.rain.async_speed = !config.rain.async_speed),
-            Act::VisualizerShape => {
-                self.edit(|config| config.visualizer.visualizer_shape = if region.a == 1 { VisualizerShape::Sphere } else { VisualizerShape::Bar })
+            Act::RainMode => self.edit(|config| {
+                config.rain.mode = if region.a == 1 {
+                    RainMode::Stiletto
+                } else {
+                    RainMode::Matrix
+                }
+            }),
+            Act::RainAsync => {
+                self.edit(|config| config.rain.async_speed = !config.rain.async_speed)
             }
+            Act::VisualizerShape => self.edit(|config| {
+                config.visualizer.visualizer_shape = if region.a == 1 {
+                    VisualizerShape::Sphere
+                } else {
+                    VisualizerShape::Bar
+                }
+            }),
             Act::VisualizerReset => self.edit(|config| {
                 let defaults = VisualizerParams::default();
                 let v = &mut config.visualizer;
@@ -865,14 +1020,20 @@ impl Model {
                     Field::VisualizerFps => v.fps = defaults.fps,
                     Field::VisualizerThin => v.particle_thin = defaults.particle_thin,
                     Field::VisualizerSize => v.particle_size = defaults.particle_size,
-                    Field::VisualizerComplexity => v.fractal_complexity = defaults.fractal_complexity,
+                    Field::VisualizerComplexity => {
+                        v.fractal_complexity = defaults.fractal_complexity
+                    }
                     Field::VisualizerGlowDirections => v.glow_directions = defaults.glow_directions,
                     Field::VisualizerGlowQuality => v.glow_quality = defaults.glow_quality,
                     _ => {}
                 }
             }),
-            Act::AnimationDisable => self.edit(|config| config.animations_disabled = !config.animations_disabled),
-            Act::ProfileSave | Act::ProfileLoad | Act::ProfileDelete => self.dispatch_profile(region),
+            Act::AnimationDisable => {
+                self.edit(|config| config.animations_disabled = !config.animations_disabled)
+            }
+            Act::ProfileSave | Act::ProfileLoad | Act::ProfileDelete => {
+                self.dispatch_profile(region)
+            }
             _ => self.dispatch_wallpaper(region),
         }
     }
@@ -883,7 +1044,12 @@ impl Model {
         match region.act {
             Act::ProfileSave => self.save_profile(set),
             Act::ProfileLoad => {
-                let Some(name) = usize::try_from(region.a).ok().and_then(|i| set.names(&self.config()).into_iter().nth(i)) else { return };
+                let Some(name) = usize::try_from(region.a)
+                    .ok()
+                    .and_then(|i| set.names(&self.config()).into_iter().nth(i))
+                else {
+                    return;
+                };
                 self.edit(|config| {
                     match set.slot() {
                         Some(slot) => _ = wallpaper_profile_load(config, slot, &name),
@@ -905,10 +1071,18 @@ impl Model {
 
     /// Flips the override switch picked by `switch` on `target`; turning it on first copies the
     /// defaults it covers through `copy`.
-    fn toggle_override(&mut self, target: &str, switch: fn(&mut MonitorOverride) -> &mut bool, copy: fn(&mut MonitorOverride, &Config)) {
+    fn toggle_override(
+        &mut self,
+        target: &str,
+        switch: fn(&mut MonitorOverride) -> &mut bool,
+        copy: fn(&mut MonitorOverride, &Config),
+    ) {
         self.edit(|config| {
             let defaults = config.clone();
-            let o = config.monitor_overrides.entry(target.to_string()).or_default();
+            let o = config
+                .monitor_overrides
+                .entry(target.to_string())
+                .or_default();
             if !*switch(o) {
                 copy(o, &defaults);
             }
@@ -919,9 +1093,15 @@ impl Model {
 
     fn dispatch_wallpaper(&mut self, region: Region) {
         let slot = slot_from(region.b);
-        let (picker_region, picker_column) = (self.picker(slot).region.clone(), self.picker(slot).column);
+        let (picker_region, picker_column) =
+            (self.picker(slot).region.clone(), self.picker(slot).column);
         match region.act {
-            Act::WallpaperDefault => self.edit(|config| config.default_wallpaper = !config.default_wallpaper),            Act::LockWallpaperMode => self.edit(|config| config.lock_wallpaper_custom = region.a == 1),
+            Act::WallpaperDefault => {
+                self.edit(|config| config.default_wallpaper = !config.default_wallpaper)
+            }
+            Act::LockWallpaperMode => {
+                self.edit(|config| config.lock_wallpaper_custom = region.a == 1)
+            }
             Act::WallpaperRegion => {
                 let monitor = self.monitor(region.a);
                 if !monitor.is_empty() {
@@ -931,19 +1111,44 @@ impl Model {
                 }
             }
             Act::WallpaperPick => {
-                if let Some(path) = usize::try_from(region.a).ok().and_then(|i| self.picker(slot).files.get(i)).cloned() {
-                    self.edit(|config| wallpaper_set_column(config, &picker_region, picker_column, &path, slot));
+                if let Some(path) = usize::try_from(region.a)
+                    .ok()
+                    .and_then(|i| self.picker(slot).files.get(i))
+                    .cloned()
+                {
+                    self.edit(|config| {
+                        wallpaper_set_column(config, &picker_region, picker_column, &path, slot)
+                    });
                 }
             }
-            Act::WallpaperRemove => self.edit(|config| wallpaper_set_column(config, &picker_region, picker_column, "", slot)),
-            Act::WallpaperFill => self.edit(|config| wallpaper_set_fill_mode(config, &picker_region, picker_column, if region.a == 1 { "fit" } else { "crop" }, slot)),
-            Act::WallpaperRotate => self.edit(|config| wallpaper_rotate(config, &picker_region, picker_column, region.a, slot)),
+            Act::WallpaperRemove => self.edit(|config| {
+                wallpaper_set_column(config, &picker_region, picker_column, "", slot)
+            }),
+            Act::WallpaperFill => self.edit(|config| {
+                wallpaper_set_fill_mode(
+                    config,
+                    &picker_region,
+                    picker_column,
+                    if region.a == 1 { "fit" } else { "crop" },
+                    slot,
+                )
+            }),
+            Act::WallpaperRotate => self.edit(|config| {
+                wallpaper_rotate(config, &picker_region, picker_column, region.a, slot)
+            }),
             Act::WallpaperCount => self.edit(|config| {
-                let count = (wallpaper_column_count(config, &picker_region, slot) + region.a).clamp(1, cfg::MAX_COLUMNS);
+                let count = (wallpaper_column_count(config, &picker_region, slot) + region.a)
+                    .clamp(1, cfg::MAX_COLUMNS);
                 wallpaper_set_column_count(config, &picker_region, count, slot);
             }),
             Act::WallpaperRescan => self.rescan(slot),
-            Act::DropdownToggle => self.dropdown_open = if self.dropdown_open == Some(region.a) { None } else { Some(region.a) },
+            Act::DropdownToggle => {
+                self.dropdown_open = if self.dropdown_open == Some(region.a) {
+                    None
+                } else {
+                    Some(region.a)
+                }
+            }
             Act::DropdownDismiss => self.dropdown_open = None,
             Act::CapturePick => {
                 let monitor = self.monitor(region.a);
@@ -952,9 +1157,13 @@ impl Model {
                     config.capture_monitor.clone_from(&monitor);
                 });
             }
-            Act::PaletteSource => {
-                self.edit(|config| config.palette_source = if region.a == 1 { PaletteSource::RegionCapture } else { PaletteSource::DefaultPalette })
-            }
+            Act::PaletteSource => self.edit(|config| {
+                config.palette_source = if region.a == 1 {
+                    PaletteSource::RegionCapture
+                } else {
+                    PaletteSource::DefaultPalette
+                }
+            }),
             _ => {}
         }
     }
