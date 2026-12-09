@@ -114,7 +114,8 @@ impl PanelContent for MediaPanel {
         draw_marquee_text(canvas, am, &mut self.artist_marquee, artist, TEXT_STYLE, text_x, middle + cfg::MEDIA_TITLE_SPACING / 2.0, text_w, p.text_dim);
 
         let progress_y = view.y + thumb + cfg::MEDIA_PROGRESS_TOP;
-        if status.has_player {
+        // Browsers report no length (and a zero position) until the page tells them; show nothing then.
+        if status.has_player && status.track.length_us > 0 {
             let label = format!("{} / {}", media_format_position(status.track.position_us), media_format_position(status.track.length_us));
             widgets::centered_text(canvas, &label, &TEXT_STYLE, Rect { x: view.x, y: progress_y, w: view.w, h: cfg::MEDIA_PROGRESS_ROW }, p.text_dim);
         }
