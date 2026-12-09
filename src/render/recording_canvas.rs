@@ -19,6 +19,7 @@ pub enum OpKind {
     CutPolygon,
     Snapshot,
     SnapshotPolygon,
+    Ring,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -133,6 +134,12 @@ impl Canvas for RecordingCanvas {
     }
     fn set_opacity(&mut self, opacity: f32) {
         self.push(Op { value: opacity, ..Op::new(OpKind::Opacity) });
+    }
+    fn ring(&mut self, r: Rect, stroke: f32, value: f32, color: Color, _track: Color) {
+        self.push(Op { rect: r, color, value, border_width: stroke, ..Op::new(OpKind::Ring) });
+    }
+    fn draw_image_rounded(&mut self, _id: ImageId, r: Rect, radius: f32) {
+        self.push(Op { rect: r, radius, color: crate::render::tokens::WHITE, ..Op::new(OpKind::Image) });
     }
     fn polygon(&mut self, points: &[Point], color: Color) {
         let (rect, value) = (bounds(points), points.len() as f32);

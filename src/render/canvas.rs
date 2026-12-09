@@ -77,6 +77,15 @@ pub trait Canvas {
     /// A ring of segments lit up to `value` (0..1), `r.w` across with a `stroke` wide line.
     fn gauge(&mut self, _r: Rect, _stroke: f32, _value: f32, _color: Color) {}
 
+    /// A smooth ring `r.w` across: a full `track` circle, then `color` from 12 o'clock clockwise
+    /// to `value` (0..1), with round ends.
+    fn ring(&mut self, _r: Rect, _stroke: f32, _value: f32, _color: Color, _track: Color) {}
+
+    /// `draw_image` with its corners rounded to `radius`; half the side gives a circle.
+    fn draw_image_rounded(&mut self, id: ImageId, r: Rect, _radius: f32) {
+        self.draw_image(id, r, super::tokens::WHITE);
+    }
+
     fn polygon(&mut self, _points: &[Point], _color: Color) {}
     fn cut_polygon(&mut self, _points: &[Point]) {}
     fn snapshot(&mut self) {}

@@ -1,78 +1,111 @@
-//! Desktop widgets: bar panels kept open at fixed spots on an output, under its windows.
+//! Desktop widgets: the shell's sticker look with see-through faces, at fixed spots on an output,
+//! under its windows. Each one is a `Face` that draws itself with `view` and reads its own service.
 
 pub mod edit;
 pub mod model;
+pub mod view;
 pub mod wayland;
 
-use crate::config::panel_config as cfg;
-use crate::config::settings::WidgetSpec;
-use crate::modules::bar::panel::core::panel::{ContentBase, PanelContent, PanelPaint};
-use crate::modules::bar::panel::core::widgets;
-use crate::render::canvas::{Canvas, FontFamily, GroupOptions, NO_IMAGE, TextStyle};
-use crate::render::geometry::Rect;
-use crate::render::icons;
-use crate::render::theme::palette;
-use crate::render::tokens::WHITE;
+use std::cell::RefCell;
+use std::rc::Rc;
 
-const ICON_STYLE: TextStyle = TextStyle { family: FontFamily::Icon, px: cfg::ICON_PX, bold: false, max_width: 0, wrap: false };
+use crate::base::wall_clock::now_tm;
+use crate::config::settings::{WidgetKind, WidgetSpec};
+use crate::modules::bar::panel::content::PanelSources;
+use crate::render::canvas::Canvas;
+use crate::render::geometry::Rect;
+use crate::render::theme::palette;
+use crate::service::media::{MediaPlayback, MediaService, media_is_local_art};
+use crate::service::telemetry::Telemetry;
+use view::{Action, Gauge, MediaView, Regions};
 
 /// The topmost card under `(x, y)`; later cards paint over earlier ones.
 pub fn widget_at(cards: &[Rect], x: f64, y: f64) -> Option<usize> {
     cards.iter().rposition(|c| c.w > 0.0 && c.contains(x, y))
 }
 
-/// An image file, cropped to fill a `w` × `h` card.
-pub struct StickerContent {
-    base: ContentBase,
-    path: String,
-    w: f32,
-    h: f32,
+/// What one widget shows, with the service it reads.
+pub enum Face {
+    Clock,
+    Calendar,
+    Media(Rc<MediaService>),
+    Sysmon(Rc<RefCell<Telemetry>>),
+    Sticker { path: String, w: f32, h: f32 },
 }
 
-impl StickerContent {
-    pub fn new(spec: &WidgetSpec) -> StickerContent {
-        StickerContent { base: ContentBase::default(), path: spec.path.clone(), w: spec.w, h: spec.h }
+impl Face {
+    /// `None` when the service the kind reads is missing.
+    pub fn new(spec: &WidgetSpec, sources: &PanelSources) -> Option<Face> {
+        Some(match spec.kind {
+            WidgetKind::Clock => Face::Clock,
+            WidgetKind::Calendar => Face::Calendar,
+            WidgetKind::Media => Face::Media(sources.media.clone()?),
+            WidgetKind::Sysmon => Face::Sysmon(sources.telemetry.clone()?),
+            WidgetKind::Sticker => Face::Sticker { path: spec.path.clone(), w: spec.w, h: spec.h },
+        })
     }
-}
 
-impl PanelContent for StickerContent {
-    fn base(&self) -> &ContentBase {
-        &self.base
+    /// Whether it shows something that changes by the second.
+    pub fn ticks(&self) -> bool {
+        !matches!(self, Face::Calendar | Face::Sticker { .. })
     }
-    fn base_mut(&mut self) -> &mut ContentBase {
-        &mut self.base
-    }
-    fn title(&self) -> &str {
-        "Sticker"
-    }
-    fn has_header(&self) -> bool {
-        false
-    }
-    fn width(&self) -> f32 {
-        self.w + 2.0 * cfg::PADDING
-    }
-    fn max_height(&self) -> f32 {
-        self.h + 2.0 * cfg::PADDING
-    }
-    fn content_height(&mut self, _canvas: &mut dyn Canvas) -> f32 {
-        self.h
-    }
-    fn paint(&mut self, canvas: &mut dyn Canvas, view: Rect, _scroll: f32, _paint: &mut PanelPaint) {
-        let r = Rect { x: view.x, y: view.y, w: self.w, h: self.h };
-        let image = if self.path.is_empty() { NO_IMAGE } else { canvas.thumbnail(&self.path, self.w.max(self.h).ceil() as i32) };
-        let size = if image == NO_IMAGE { Default::default() } else { canvas.image_size(image) };
-        if size.w <= 0.0 || size.h <= 0.0 {
-            widgets::centered_text(canvas, icons::WALLPAPER, &ICON_STYLE, r, palette().text_dim);
-            return;
+
+    /// Fetches what changed since the last tick: the track position, the system stats.
+    pub fn refresh(&self) {
+        match self {
+            Face::Media(media) => media.poll_position(),
+            Face::Sysmon(telemetry) => telemetry.borrow_mut().poll(),
+            _ => {}
         }
-        let scale = (r.w / size.w).max(r.h / size.h);
-        let (w, h) = (size.w * scale, size.h * scale);
-        canvas.begin_group(r, GroupOptions { clip: true, ..GroupOptions::default() });
-        canvas.draw_image(image, Rect { x: (r.w - w) / 2.0, y: (r.h - h) / 2.0, w, h }, WHITE);
-        canvas.end_group();
     }
-    fn scrollable(&self) -> bool {
-        false
+
+    /// Draws at the origin, records tappable regions and returns the size.
+    pub fn paint(&self, canvas: &mut dyn Canvas, regions: &mut Regions) -> (f32, f32) {
+        match self {
+            Face::Clock => view::clock(canvas, &now_tm()),
+            Face::Calendar => {
+                let tm = now_tm();
+                view::calendar(canvas, tm.tm_year + 1900, tm.tm_mon, tm.tm_mday)
+            }
+            Face::Media(media) => {
+                let status = media.status().clone();
+                let t = &status.track;
+                let cover = t.art_url.strip_prefix("file://").filter(|_| status.has_player && media_is_local_art(&t.art_url));
+                let progress = if t.length_us > 0 { (t.position_us as f32 / t.length_us as f32).clamp(0.0, 1.0) } else { 0.0 };
+                let title = match (status.has_player, t.title.is_empty()) {
+                    (false, _) => "No player",
+                    (true, true) => "Unknown",
+                    (true, false) => t.title.as_str(),
+                };
+                let artist = if status.has_player { t.artist.as_str() } else { "" };
+                let m = MediaView { title, artist, cover, playing: status.playback == MediaPlayback::Playing, progress };
+                view::media(canvas, &m, regions)
+            }
+            Face::Sysmon(telemetry) => {
+                let p = palette();
+                let t = telemetry.borrow();
+                let s = &t.stats;
+                let gpu = if t.gpu.usage_percent < 0.0 { -1.0 } else { t.gpu.usage_percent / 100.0 };
+                let disk = if s.disk_pct < 0.0 { -1.0 } else { s.disk_pct / 100.0 };
+                let gauges = [
+                    Gauge { label: "cpu", value: s.cpu_usage, color: p.pop_a },
+                    Gauge { label: "gpu", value: gpu, color: p.accent },
+                    Gauge { label: "ram", value: s.mem_usage, color: p.pop_b },
+                    Gauge { label: "disk", value: disk, color: p.pop_c },
+                ];
+                view::sysmon(canvas, &gauges)
+            }
+            Face::Sticker { path, w, h } => view::sticker_photo(canvas, path, *w, *h),
+        }
+    }
+
+    pub fn activate(&self, action: Action) {
+        let Face::Media(media) = self else { return };
+        match action {
+            Action::Previous => media.previous(),
+            Action::PlayPause => media.play_pause(),
+            Action::Next => media.next(),
+        }
     }
 }
 

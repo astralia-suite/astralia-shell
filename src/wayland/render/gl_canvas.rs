@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-use super::arc_gauge::cached_arc_gauge;
+use super::arc_gauge::{cached_arc_gauge, cached_ring};
 use super::image::upload_pixels;
 use super::renderer::{Affine2D, Renderer, Texture};
 use super::text::{advance_px, rasterize_text};
@@ -495,6 +495,22 @@ impl Canvas for GlFrame<'_> {
 
     fn set_opacity(&mut self, opacity: f32) {
         self.renderer.set_opacity(opacity);
+    }
+
+    fn ring(&mut self, r: Rect, stroke: f32, value: f32, color: Color, track: Color) {
+        let (ox, oy) = self.origin();
+        let scale = self.canvas.scale;
+        if let Some(tex) = cached_ring(&mut self.canvas.cache, self.renderer, scale, r.w, stroke, value, color, track) {
+            let size = logical_size(tex);
+            draw_texture(self.renderer, self.erase, tex, Rect { x: ox + r.x.round(), y: oy + r.y.round(), w: size.w, h: size.h }, tokens::WHITE.rgba(), 0.0);
+        }
+    }
+
+    fn draw_image_rounded(&mut self, id: ImageId, r: Rect, radius: f32) {
+        let (ox, oy) = self.origin();
+        if let Some(tex) = usize::try_from(id).ok().and_then(|i| self.canvas.images.get(i)).and_then(Option::as_ref) {
+            draw_texture(self.renderer, self.erase, tex, Rect { x: ox + r.x, y: oy + r.y, ..r }, tokens::WHITE.rgba(), radius);
+        }
     }
 
     fn gauge(&mut self, r: Rect, stroke: f32, value: f32, color: Color) {

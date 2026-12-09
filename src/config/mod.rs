@@ -15,6 +15,7 @@ pub mod wallpaper_config;
 pub mod wallpaper_select_config;
 pub mod lock_config;
 pub mod polkit_config;
+pub mod desktop_config;
 
 #[cfg(test)]
 mod tests {

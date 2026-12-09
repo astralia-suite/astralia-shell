@@ -1,7 +1,8 @@
 //! The desktop widget surface of one output: a full-output `Bottom` layer surface that takes input
-//! only over its cards. Each widget is a bar `Panel` kept open, so it looks, animates and reacts as
-//! the panel does; every change it reports goes through `notify`.
+//! only over its cards. Each widget is a `Face` drawn inside a scaled, turned group; a tick each
+//! second repaints the ones that change and refreshes what they read.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use smithay_client_toolkit::compositor::{CompositorState, Region};
@@ -13,16 +14,14 @@ use wayland_client::{Proxy, QueueHandle};
 
 use super::edit::{Badge, Drag, Edit, ShelfItem, badges, fits, free_spot, paint_over, paint_under, placement_area, shelf, slide, snap};
 use super::model::{bounds, group, to_local};
-use super::{StickerContent, widget_at};
+use super::view::Regions;
+use super::{Face, widget_at};
 use crate::base::input::{Button, KeyEvent, KeyKind};
+use crate::base::wall_clock::until_next_second;
 use crate::config::settings::{SCALE_MAX, SCALE_MIN, WidgetKind, WidgetSpec};
 use crate::modules::bar::panel::content::PanelSources;
-use crate::modules::bar::panel::content::date_panel::DatePanel;
-use crate::modules::bar::panel::content::media_panel::MediaPanel;
-use crate::modules::bar::panel::content::resource_panel::ResourcePanel;
-use crate::modules::bar::panel::content::time_panel::TimePanel;
-use crate::modules::bar::panel::core::panel::{Panel, PanelContent};
 use crate::render::canvas::{Canvas, GroupOptions};
+use crate::service::runtime;
 use crate::render::geometry::Rect;
 use crate::wayland::State;
 use crate::wayland::render::egl::Egl;
@@ -32,15 +31,29 @@ use crate::wayland::render::renderer::Renderer;
 
 pub const LAYER_NAMESPACE: &str = "astralia-shell-desktop";
 
-/// What a widget shows; `None` when the service it reads is missing.
-fn content(spec: &WidgetSpec, sources: &PanelSources) -> Option<Box<dyn PanelContent>> {
-    Some(match spec.kind {
-        WidgetKind::Clock => Box::new(TimePanel::default()),
-        WidgetKind::Calendar => Box::new(DatePanel::default()),
-        WidgetKind::Media => Box::new(MediaPanel::new(sources.media.clone()?)),
-        WidgetKind::Sysmon => Box::new(ResourcePanel::new(sources.telemetry.clone()?)),
-        WidgetKind::Sticker => Box::new(StickerContent::new(spec)),
-    })
+/// The second tick's link back to its desktop: dropping the desktop ends the tick.
+#[derive(Default)]
+struct Ticker {
+    /// Some widget changes by the second.
+    wanted: Cell<bool>,
+    /// A tick came since the last frame, so the faces refresh before painting.
+    due: Cell<bool>,
+}
+
+/// Repaints once a second, on the second, while `ticker` lives and is wanted.
+fn start_ticking(ticker: &Rc<Ticker>, notify: Rc<dyn Fn()>) {
+    let weak = Rc::downgrade(ticker);
+    runtime::spawn(async move {
+        loop {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+            async_io::Timer::after(until_next_second(now.subsec_nanos())).await;
+            let Some(ticker) = weak.upgrade() else { return };
+            if ticker.wanted.get() {
+                ticker.due.set(true);
+                notify();
+            }
+        }
+    });
 }
 
 struct Widget {
@@ -49,9 +62,11 @@ struct Widget {
     spec: WidgetSpec,
     /// Added from the shelf and not yet placed: it gets a free spot once its size is known.
     placing: bool,
-    panel: Panel,
-    /// What the panel paints untransformed (card and rollers), as last painted; zero before the
-    /// first frame and once the panel was closed, which keeps it out of hits and the input region.
+    face: Face,
+    /// Its tappable areas as last painted, in its own coordinates.
+    regions: Regions,
+    /// What it paints untransformed, as last painted; zero before the first frame, which keeps it
+    /// out of hits and the input region.
     size: (f32, f32),
 }
 
@@ -72,10 +87,9 @@ pub struct Desktop {
     widgets: Vec<Widget>,
     sources: PanelSources,
     notify: Rc<dyn Fn()>,
+    ticker: Rc<Ticker>,
     /// The input region last sent; `None` before the first frame, when it is empty.
     input: Option<Vec<Rect>>,
-    /// The widget a press landed on, which gets the drag and the release.
-    held: Option<usize>,
     hand: bool,
     /// Present while edit mode is on.
     edit: Option<Edit>,
@@ -85,16 +99,13 @@ pub struct Desktop {
     exit: bool,
 }
 
-/// A widget built and opened for `spec`; `None` when the service it reads is missing.
-fn build(index: usize, spec: &WidgetSpec, sources: &PanelSources, notify: &Rc<dyn Fn()>) -> Option<Widget> {
-    let Some(content) = content(spec, sources) else {
+/// A widget for `spec`; `None` when the service it reads is missing.
+fn build(index: usize, spec: &WidgetSpec, sources: &PanelSources) -> Option<Widget> {
+    let Some(face) = Face::new(spec, sources) else {
         ::log::warn!("desktop: no service for a {} widget", spec.kind.name());
         return None;
     };
-    let mut panel = Panel::new(content);
-    panel.on_changed.set(notify.clone());
-    panel.open();
-    Some(Widget { index, spec: spec.clone(), placing: false, panel, size: (0.0, 0.0) })
+    Some(Widget { index, spec: spec.clone(), placing: false, face, regions: Regions::new(), size: (0.0, 0.0) })
 }
 
 fn set_region(surface: &WlSurface, compositor: &CompositorState, cards: &[Rect]) {
@@ -110,7 +121,7 @@ fn set_region(surface: &WlSurface, compositor: &CompositorState, cards: &[Rect])
 }
 
 impl Desktop {
-    /// `notify` asks for a repaint; panels call it when what they show changed.
+    /// `notify` asks for a repaint: each second, when the track changes and when an image decodes.
     pub fn new(compositor: &CompositorState, layer_shell: &LayerShell, qh: &QueueHandle<State>, output: &WlOutput, specs: &[WidgetSpec], sources: PanelSources, notify: Rc<dyn Fn()>) -> Desktop {
         let surface = compositor.create_surface(qh);
         let layer = layer_shell.create_layer_surface(qh, surface, Layer::Bottom, Some(LAYER_NAMESPACE), Some(output));
@@ -121,6 +132,16 @@ impl Desktop {
         layer.commit();
         let mut canvas = GlCanvas::new();
         canvas.set_on_image_ready(notify.clone());
+        let ticker = Rc::new(Ticker::default());
+        start_ticking(&ticker, notify.clone());
+        if let Some(media) = &sources.media {
+            let (weak, notify) = (Rc::downgrade(&ticker), notify.clone());
+            media.changed.connect(move |_| {
+                if weak.upgrade().is_some() {
+                    notify();
+                }
+            });
+        }
         let mut desktop = Desktop {
             window: LayerWindow::new(layer, 1),
             canvas,
@@ -128,8 +149,8 @@ impl Desktop {
             widgets: Vec::new(),
             sources,
             notify,
+            ticker,
             input: None,
-            held: None,
             hand: false,
             edit: None,
             dirty: false,
@@ -139,14 +160,19 @@ impl Desktop {
         desktop
     }
 
-    /// Rebuilds the widgets when the list changed; a closed widget comes back with it.
+    /// Ticks each second only while some widget changes by the second.
+    fn sync_ticker(&self) {
+        self.ticker.wanted.set(self.widgets.iter().any(|w| w.face.ticks()));
+    }
+
+    /// Rebuilds the widgets when the list changed.
     pub fn set_specs(&mut self, specs: &[WidgetSpec]) {
         if self.specs == specs {
             return;
         }
         self.specs = specs.to_vec();
-        self.held = None;
-        self.widgets = specs.iter().enumerate().filter_map(|(i, spec)| build(i, spec, &self.sources, &self.notify)).collect();
+        self.widgets = specs.iter().enumerate().filter_map(|(i, spec)| build(i, spec, &self.sources)).collect();
+        self.sync_ticker();
         // Indexes into the old list mean nothing now.
         if let Some(edit) = &mut self.edit {
             (edit.selected, edit.drag) = (None, None);
@@ -168,8 +194,6 @@ impl Desktop {
         if on == self.editing() {
             return;
         }
-        // A panel drag in progress ends before edit mode takes the pointer.
-        self.release();
         let layer = &self.window.layer;
         if on {
             self.edit = Some(Edit::new());
@@ -217,16 +241,18 @@ impl Desktop {
         if let Some(edit) = &mut self.edit {
             (edit.selected, edit.drag) = (None, None);
         }
+        self.sync_ticker();
         self.dirty = true;
     }
 
     /// Adds a `kind` widget, off screen until its first frame tells its size and it is placed.
     fn add(&mut self, kind: WidgetKind) {
         let spec = WidgetSpec::at(kind, -1e5, -1e5);
-        let Some(mut widget) = build(self.specs.len(), &spec, &self.sources, &self.notify) else { return };
+        let Some(mut widget) = build(self.specs.len(), &spec, &self.sources) else { return };
         widget.placing = true;
         self.specs.push(spec);
         self.widgets.push(widget);
+        self.sync_ticker();
         if let Some(edit) = &mut self.edit {
             (edit.selected, edit.drag) = (Some(self.widgets.len() - 1), None);
         }
@@ -274,16 +300,17 @@ impl Desktop {
         self.widgets.iter().map(Widget::bounds).collect()
     }
 
-    /// Paints every widget and updates the input region; true while anything animates.
+    /// Paints every widget and updates the input region; true when a size changed and another frame
+    /// is due to paint it in place.
     pub fn draw(&mut self, egl: &Egl, renderer: &mut Renderer, compositor: &CompositorState) -> bool {
-        let now = self.window.frame_time();
-        for w in &mut self.widgets {
-            w.panel.tick(now);
+        if self.ticker.due.replace(false) {
+            for w in &self.widgets {
+                w.face.refresh();
+            }
         }
         if !self.window.begin(egl, renderer) {
             return false;
         }
-        let inset = Panel::inset();
         let output = self.output();
         let mut resized = false;
         let mut frame = self.canvas.begin(renderer, self.window.scale);
@@ -291,12 +318,12 @@ impl Desktop {
             paint_under(&mut frame, edit, output);
         }
         for w in &mut self.widgets {
-            // The panel paints in its own box with its upper roller at the top; the group scales and turns it into place.
+            // The face paints at its group's top-left; the group scales and turns it into place.
             let g = group(&w.spec, w.size);
             frame.begin_group(g, GroupOptions { scale: w.spec.scale, rotation: w.spec.rotation as f32, ..GroupOptions::default() });
-            let card = w.panel.paint_at(&mut frame, inset.x, 0.0, g.w);
+            w.regions.clear();
+            let size = w.face.paint(&mut frame, &mut w.regions);
             frame.end_group();
-            let size = if card.w > 0.0 { (card.w + 2.0 * inset.x, card.h + 2.0 * inset.y) } else { (0.0, 0.0) };
             // A new size moves a scaled or turned widget's centre, so it is painted again in place.
             resized |= size != w.size;
             w.size = size;
@@ -315,29 +342,23 @@ impl Desktop {
         // Placed after the frame that measured it; it shows at its spot on the next one.
         resized |= self.place_new();
         self.window.end(egl);
-        resized || self.widgets.iter().any(|w| w.panel.animating())
+        resized
     }
 
-    /// The pointer over the surface (`Some`) or gone (`None`): drags the held widget, hovers the
-    /// rest, each in its own coordinates.
+    /// The widget and its action under `(x, y)`, through the widget's scale and turn.
+    fn action_at(&self, x: f64, y: f64) -> Option<(usize, super::view::Action)> {
+        let i = widget_at(&self.cards(), x, y)?;
+        let (lx, ly) = self.widgets[i].local(x, y);
+        self.widgets[i].regions.iter().find(|(r, _)| r.contains(lx, ly)).map(|&(_, a)| (i, a))
+    }
+
+    /// The pointer over the surface (`Some`) or gone (`None`): the hand over a button.
     pub fn pointer(&mut self, at: Option<(f64, f64)>, shift: bool) {
         if self.edit.is_some() {
             self.edit_motion(at, shift);
             return;
         }
-        const AWAY: (f64, f64) = (-1e9, -1e9);
-        if let Some((x, y)) = at
-            && let Some(w) = self.held.and_then(|i| self.widgets.get_mut(i))
-        {
-            let (lx, ly) = w.local(x, y);
-            w.panel.move_to(lx, ly);
-        }
-        for w in &mut self.widgets {
-            let (lx, ly) = at.map_or(AWAY, |(x, y)| w.local(x, y));
-            w.panel.hover(lx, ly);
-        }
-        let under = at.and_then(|(x, y)| widget_at(&self.cards(), x, y).map(|i| (i, self.widgets[i].local(x, y))));
-        self.hand = under.is_some_and(|(i, (lx, ly))| self.widgets[i].panel.clickable(lx, ly));
+        self.hand = at.is_some_and(|(x, y)| self.action_at(x, y).is_some());
     }
 
     pub fn press(&mut self, x: f64, y: f64, button: Button) {
@@ -347,10 +368,13 @@ impl Desktop {
             }
             return;
         }
-        let Some(i) = widget_at(&self.cards(), x, y) else { return };
-        let (lx, ly) = self.widgets[i].local(x, y);
-        self.widgets[i].panel.press(lx, ly, button);
-        self.held = Some(i);
+        if button != Button::Left {
+            return;
+        }
+        if let Some((i, action)) = self.action_at(x, y) {
+            self.widgets[i].face.activate(action);
+            (self.notify)();
+        }
     }
 
     pub fn release(&mut self) {
@@ -360,20 +384,6 @@ impl Desktop {
                 self.dirty = true;
                 (self.notify)();
             }
-            return;
-        }
-        if let Some(w) = self.held.take().and_then(|i| self.widgets.get_mut(i)) {
-            w.panel.release();
-        }
-    }
-
-    pub fn wheel(&mut self, x: f64, y: f64, dy: f64) {
-        if self.edit.is_some() {
-            return;
-        }
-        if let Some(i) = widget_at(&self.cards(), x, y) {
-            let (lx, ly) = self.widgets[i].local(x, y);
-            self.widgets[i].panel.wheel(lx, ly, dy);
         }
     }
 

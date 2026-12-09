@@ -660,7 +660,6 @@ impl State {
             PointerEventKind::Leave { .. } => desktop.pointer(None, shift),
             PointerEventKind::Press { button, .. } => desktop.press(x, y, button_from_code(button)),
             PointerEventKind::Release { .. } => desktop.release(),
-            PointerEventKind::Axis { vertical, .. } if vertical.absolute != 0.0 => desktop.wheel(x, y, vertical.absolute),
             PointerEventKind::Axis { .. } => {}
         }
         self.pointer.set_cursor(desktop.wants_hand());
