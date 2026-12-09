@@ -399,3 +399,19 @@ fn panel_resting_scroll() {
     );
     assert!(h.panel.card().y == 50.0 + inset.y, "the card box is where the paper rests");
 }
+
+#[test]
+fn notifier_made_before_the_panel_reaches_it() {
+    // Contents such as `MediaPanel` take their notifier in `new`, before `Panel::new` wraps them.
+    let (content, _) = fake();
+    let notify = content.base.notifier();
+    let panel = Panel::new(content);
+    let calls = Rc::new(Cell::new(0));
+    let seen = calls.clone();
+    panel.on_changed.set(Rc::new(move || seen.set(seen.get() + 1)));
+    notify();
+    assert_eq!(calls.get(), 1, "a service change reaches whoever listens to the panel");
+    drop(panel);
+    notify();
+    assert_eq!(calls.get(), 1, "and nothing once the content is gone");
+}

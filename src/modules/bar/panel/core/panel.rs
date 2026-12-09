@@ -251,9 +251,9 @@ pub struct Panel {
 }
 
 impl Panel {
-    pub fn new(mut content: Box<dyn PanelContent>) -> Panel {
-        let on_changed = Hook::default();
-        content.base_mut().changed = on_changed.clone();
+    pub fn new(content: Box<dyn PanelContent>) -> Panel {
+        // Shares the content's hook, so notifiers it handed out in its constructor reach the panel.
+        let on_changed = content.base().changed.clone();
         Panel {
             content,
             animations: AnimationManager::default(),
