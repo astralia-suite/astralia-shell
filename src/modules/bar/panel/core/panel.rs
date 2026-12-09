@@ -211,7 +211,6 @@ fn entry_of(anchor: PanelAnchor) -> ScrollEntry {
 }
 
 /// How far the rollers reach out from the card.
-#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inset {
     pub x: f32,
@@ -567,7 +566,6 @@ impl Panel {
         }
     }
 
-    #[cfg(test)]
     pub fn inset() -> Inset {
         Inset { x: SCROLL_STYLE.overhang, y: SCROLL_STYLE.reach() }
     }

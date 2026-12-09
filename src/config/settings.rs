@@ -165,9 +165,27 @@ pub struct WidgetSpec {
     pub w: f32,
     pub h: f32,
     pub path: String,
+    /// Size factor, `SCALE_MIN`..=`SCALE_MAX`.
+    pub scale: f32,
+    /// Clockwise quarter turns in degrees: 0, 90, 180 or 270.
+    pub rotation: i32,
 }
 
 pub const STICKER_SIZE: f32 = 200.0;
+pub const SCALE_MIN: f32 = 0.5;
+pub const SCALE_MAX: f32 = 3.0;
+
+/// Any angle as the nearest quarter turn in 0..360.
+pub fn quarter_turn(deg: f64) -> i32 {
+    ((deg / 90.0).round() as i64).rem_euclid(4) as i32 * 90
+}
+
+impl WidgetSpec {
+    /// A widget of `kind` at `(x, y)` with every other field at its default.
+    pub fn at(kind: WidgetKind, x: f32, y: f32) -> WidgetSpec {
+        WidgetSpec { kind, x, y, w: STICKER_SIZE, h: STICKER_SIZE, path: String::new(), scale: 1.0, rotation: 0 }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -546,12 +564,12 @@ fn parse_root(root: &Object, home: &str) -> Config {
                 return None;
             };
             Some(WidgetSpec {
-                kind,
-                x: real(w, "x", 0.0),
-                y: real(w, "y", 0.0),
                 w: real(w, "w", STICKER_SIZE).max(1.0),
                 h: real(w, "h", STICKER_SIZE).max(1.0),
                 path: expand(text(w, "path", ""), home),
+                scale: real(w, "scale", 1.0).clamp(SCALE_MIN, SCALE_MAX),
+                rotation: quarter_turn(number(w, "rotation").unwrap_or(0.0)),
+                ..WidgetSpec::at(kind, real(w, "x", 0.0), real(w, "y", 0.0))
             })
         });
         cfg.desktop_widgets.insert(name.clone(), specs.collect());
@@ -818,6 +836,13 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
                     if s.kind == WidgetKind::Sticker {
                         items.extend([("w", float(s.w)), ("h", float(s.h)), ("path", path(&s.path))]);
                     }
+                    // Written only when not the default, so untouched widgets keep their short shape.
+                    if s.scale != 1.0 {
+                        items.push(("scale", float(s.scale)));
+                    }
+                    if s.rotation != 0 {
+                        items.push(("rotation", int(s.rotation)));
+                    }
                     object(items)
                 });
                 (name.clone(), Json::Array(specs.collect()))
@@ -1073,6 +1098,13 @@ mod tests {
         assert_eq!((dp[1].kind, dp[1].w, dp[1].h), (WidgetKind::Sticker, 120.0, STICKER_SIZE), "a missing size defaults");
         assert_eq!(dp[1].path, "/home/tester/Pictures/s.png");
         assert!(cfg.desktop_widgets["HDMI-A-1"].is_empty());
+        assert!(dp.iter().all(|w| w.scale == 1.0 && w.rotation == 0), "no scale or turn means the defaults");
+        let turned = parse(r#"{"desktop": {"widgets": {"DP-1": [{"kind": "media", "x": 0, "y": 0, "scale": 9, "rotation": -80}, {"kind": "clock", "x": 0, "y": 0, "scale": 1.5, "rotation": 450}]}}}"#);
+        let t = &turned.desktop_widgets["DP-1"];
+        assert_eq!((t[0].scale, t[0].rotation), (SCALE_MAX, 270), "the scale is clamped and the turn rounded to a quarter");
+        assert_eq!((t[1].scale, t[1].rotation), (1.5, 90));
+        assert_eq!(parse(&serialize(&turned)), turned, "scale and turn round-trip");
+        assert!(!serialize(&cfg).contains("scale") && !serialize(&cfg).contains("rotation"), "defaults are not written");
         let text = serialize(&cfg);
         assert!(text.contains("\"~/Pictures/s.png\""), "the path is written with ~");
         assert_eq!(parse(&text), cfg, "widgets round-trip");
@@ -1081,7 +1113,7 @@ mod tests {
     #[test]
     fn config_split_files() {
         let mut cfg = parse(sample_config());
-        cfg.desktop_widgets.insert("DP-1".into(), vec![WidgetSpec { kind: WidgetKind::Clock, x: 1.0, y: 2.0, w: STICKER_SIZE, h: STICKER_SIZE, path: String::new() }]);
+        cfg.desktop_widgets.insert("DP-1".into(), vec![WidgetSpec::at(WidgetKind::Clock, 1.0, 2.0)]);
         let files = serialize_files_in(&cfg, HOME);
         assert_eq!(parse_files_in(&files, HOME), cfg, "the three files round-trip");
         let (settings, wallpapers, widgets) = (files.settings.clone().unwrap(), files.wallpapers.clone().unwrap(), files.widgets.clone().unwrap());

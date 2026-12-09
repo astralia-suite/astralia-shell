@@ -1,5 +1,6 @@
 //! Desktop widgets: bar panels kept open at fixed spots on an output, under its windows.
 
+pub mod model;
 pub mod wayland;
 
 use crate::config::panel_config as cfg;

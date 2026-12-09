@@ -11,6 +11,7 @@ use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Proxy, QueueHandle};
 
+use super::model::{bounds, group, to_local};
 use super::{StickerContent, widget_at};
 use crate::base::input::Button;
 use crate::config::settings::{WidgetKind, WidgetSpec};
@@ -20,6 +21,7 @@ use crate::modules::bar::panel::content::media_panel::MediaPanel;
 use crate::modules::bar::panel::content::resource_panel::ResourcePanel;
 use crate::modules::bar::panel::content::time_panel::TimePanel;
 use crate::modules::bar::panel::core::panel::{Panel, PanelContent};
+use crate::render::canvas::{Canvas, GroupOptions};
 use crate::render::geometry::Rect;
 use crate::wayland::State;
 use crate::wayland::render::egl::Egl;
@@ -41,11 +43,21 @@ fn content(spec: &WidgetSpec, sources: &PanelSources) -> Option<Box<dyn PanelCon
 }
 
 struct Widget {
-    x: f32,
-    y: f32,
+    spec: WidgetSpec,
     panel: Panel,
-    /// The card as last painted; empty once its panel was closed.
-    card: Rect,
+    /// What the panel paints untransformed (card and rollers), as last painted; zero before the
+    /// first frame and once the panel was closed, which keeps it out of hits and the input region.
+    size: (f32, f32),
+}
+
+impl Widget {
+    fn bounds(&self) -> Rect {
+        bounds(&self.spec, self.size)
+    }
+
+    fn local(&self, x: f64, y: f64) -> (f64, f64) {
+        to_local(&self.spec, self.size, x, y)
+    }
 }
 
 pub struct Desktop {
@@ -108,7 +120,7 @@ impl Desktop {
                 let mut panel = Panel::new(content);
                 panel.on_changed.set(self.notify.clone());
                 panel.open();
-                Some(Widget { x: spec.x, y: spec.y, panel, card: Rect::default() })
+                Some(Widget { spec: spec.clone(), panel, size: (0.0, 0.0) })
             })
             .collect();
     }
@@ -127,7 +139,7 @@ impl Desktop {
     }
 
     fn cards(&self) -> Vec<Rect> {
-        self.widgets.iter().map(|w| w.card).collect()
+        self.widgets.iter().map(Widget::bounds).collect()
     }
 
     /// Paints every widget and updates the input region; true while anything animates.
@@ -139,10 +151,19 @@ impl Desktop {
         if !self.window.begin(egl, renderer) {
             return false;
         }
-        let width = self.window.width as f32;
+        let inset = Panel::inset();
+        let mut resized = false;
         let mut frame = self.canvas.begin(renderer, self.window.scale);
         for w in &mut self.widgets {
-            w.card = w.panel.paint_at(&mut frame, w.x, w.y, width);
+            // The panel paints in its own box with its upper roller at the top; the group scales and turns it into place.
+            let g = group(&w.spec, w.size);
+            frame.begin_group(g, GroupOptions { scale: w.spec.scale, rotation: w.spec.rotation as f32, ..GroupOptions::default() });
+            let card = w.panel.paint_at(&mut frame, inset.x, 0.0, g.w);
+            frame.end_group();
+            let size = if card.w > 0.0 { (card.w + 2.0 * inset.x, card.h + 2.0 * inset.y) } else { (0.0, 0.0) };
+            // A new size moves a scaled or turned widget's centre, so it is painted again in place.
+            resized |= size != w.size;
+            w.size = size;
         }
         frame.flush();
         let input: Vec<Rect> = self.cards().into_iter().filter(|c| c.w > 0.0).collect();
@@ -151,25 +172,31 @@ impl Desktop {
             self.input = Some(input);
         }
         self.window.end(egl);
-        self.widgets.iter().any(|w| w.panel.animating())
+        resized || self.widgets.iter().any(|w| w.panel.animating())
     }
 
-    /// The pointer over the surface (`Some`) or gone (`None`): drags the held widget, hovers the rest.
+    /// The pointer over the surface (`Some`) or gone (`None`): drags the held widget, hovers the
+    /// rest, each in its own coordinates.
     pub fn pointer(&mut self, at: Option<(f64, f64)>) {
-        let (x, y) = at.unwrap_or((f64::MIN, f64::MIN));
-        if let Some(w) = at.and(self.held).and_then(|i| self.widgets.get_mut(i)) {
-            w.panel.move_to(x, y);
+        const AWAY: (f64, f64) = (-1e9, -1e9);
+        if let Some((x, y)) = at
+            && let Some(w) = self.held.and_then(|i| self.widgets.get_mut(i))
+        {
+            let (lx, ly) = w.local(x, y);
+            w.panel.move_to(lx, ly);
         }
         for w in &mut self.widgets {
-            w.panel.hover(x, y);
+            let (lx, ly) = at.map_or(AWAY, |(x, y)| w.local(x, y));
+            w.panel.hover(lx, ly);
         }
-        let under = widget_at(&self.cards(), x, y);
-        self.hand = under.is_some_and(|i| self.widgets[i].panel.clickable(x, y));
+        let under = at.and_then(|(x, y)| widget_at(&self.cards(), x, y).map(|i| (i, self.widgets[i].local(x, y))));
+        self.hand = under.is_some_and(|(i, (lx, ly))| self.widgets[i].panel.clickable(lx, ly));
     }
 
     pub fn press(&mut self, x: f64, y: f64, button: Button) {
         let Some(i) = widget_at(&self.cards(), x, y) else { return };
-        self.widgets[i].panel.press(x, y, button);
+        let (lx, ly) = self.widgets[i].local(x, y);
+        self.widgets[i].panel.press(lx, ly, button);
         self.held = Some(i);
     }
 
@@ -181,7 +208,8 @@ impl Desktop {
 
     pub fn wheel(&mut self, x: f64, y: f64, dy: f64) {
         if let Some(i) = widget_at(&self.cards(), x, y) {
-            self.widgets[i].panel.wheel(x, y, dy);
+            let (lx, ly) = self.widgets[i].local(x, y);
+            self.widgets[i].panel.wheel(lx, ly, dy);
         }
     }
 

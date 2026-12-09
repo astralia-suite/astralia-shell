@@ -206,7 +206,7 @@ mod tests {
         let mtime = |n: &str| std::fs::metadata(file(n)).unwrap().modified().unwrap();
         let (settings_at, wallpapers_at) = (mtime("settings.json"), mtime("wallpapers.json"));
         std::thread::sleep(Duration::from_millis(20));
-        let spec = crate::config::settings::WidgetSpec { kind: WidgetKind::Media, x: 5.0, y: 6.0, w: 1.0, h: 1.0, path: String::new() };
+        let spec = crate::config::settings::WidgetSpec::at(WidgetKind::Media, 5.0, 6.0);
         service.update(|cfg| _ = cfg.desktop_widgets.insert("DP-1".into(), vec![spec.clone()]));
         let after = ConfigFiles::read(&root);
         assert!(after.settings == before.settings && after.wallpapers == before.wallpapers && after.widgets != before.widgets, "a widget edit only changes widgets.json");

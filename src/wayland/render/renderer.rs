@@ -43,6 +43,26 @@ impl Affine2D {
         Affine2D { a: cs, b: -sn, c: sn, d: cs, tx: 0.0, ty: 0.0 }
     }
 
+    pub fn apply(&self, x: f32, y: f32) -> (f32, f32) {
+        (self.a * x + self.b * y + self.tx, self.c * x + self.d * y + self.ty)
+    }
+
+    /// The inverse, `None` when the transform flattens space (a zero scale).
+    pub fn invert(&self) -> Option<Affine2D> {
+        let det = self.a * self.d - self.b * self.c;
+        if det.abs() < 1e-9 {
+            return None;
+        }
+        let (a, b, c, d) = (self.d / det, -self.b / det, -self.c / det, self.a / det);
+        Some(Affine2D { a, b, c, d, tx: -(a * self.tx + b * self.ty), ty: -(c * self.tx + d * self.ty) })
+    }
+
+    /// The upright box around `[x0, y0, x1, y1]` once mapped; exact for quarter turns and scales.
+    pub fn bounds(&self, r: [f32; 4]) -> [f32; 4] {
+        let corners = [self.apply(r[0], r[1]), self.apply(r[2], r[1]), self.apply(r[0], r[3]), self.apply(r[2], r[3])];
+        corners.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, &(x, y)| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)])
+    }
+
     /// `self` applied after `l`.
     pub fn compose(&self, l: &Affine2D) -> Self {
         Affine2D {
@@ -223,9 +243,11 @@ impl Renderer {
         }
     }
 
-    /// Pushes a clip intersected with the current one.
+    /// Pushes a clip intersected with the current one. The rectangle is in the current model's
+    /// space, so a clip inside a scaled or quarter-turned group covers what that group draws.
     pub fn set_clip(&mut self, x: f32, y: f32, w: f32, h: f32) {
-        let mut r = [x, y, x + w, y + h];
+        let model = self.model_stack.last().copied().unwrap_or_default();
+        let mut r = model.bounds([x, y, x + w, y + h]);
         if let Some(p) = self.clip_stack.last() {
             r = [r[0].max(p[0]), r[1].max(p[1]), r[2].min(p[2]), r[3].min(p[3])];
         }
@@ -580,6 +602,36 @@ mod tests {
 
     fn assert_near(got: [u8; 4], want: [u8; 4]) {
         assert!(got.iter().zip(want).all(|(&g, w)| g.abs_diff(w) <= 2), "got {got:?}, want {want:?}");
+    }
+
+    #[test]
+    fn affine_invert_and_bounds() {
+        let m = Affine2D::translation(10.0, 20.0).compose(&Affine2D::scaling(2.0)).compose(&Affine2D::rotation_deg(90.0));
+        let (x, y) = m.apply(3.0, 4.0);
+        let back = m.invert().unwrap().apply(x, y);
+        assert!((back.0 - 3.0).abs() < 1e-4 && (back.1 - 4.0).abs() < 1e-4, "invert undoes apply: {back:?}");
+        assert!(Affine2D::scaling(0.0).invert().is_none(), "a flat transform has no inverse");
+        let b = Affine2D::rotation_deg(90.0).bounds([0.0, 0.0, 4.0, 2.0]);
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        assert!(near(b[0], -2.0) && near(b[1], 0.0) && near(b[2], 0.0) && near(b[3], 4.0), "a quarter turn swaps the sides: {b:?}");
+        assert_eq!(Affine2D::default().bounds([1.0, 2.0, 3.0, 4.0]), [1.0, 2.0, 3.0, 4.0], "identity keeps the box");
+    }
+
+    #[test]
+    fn clip_follows_the_model() {
+        let Some((_egl, mut r)) = offscreen(W, H) else { return };
+        r.begin_frame(W, H, 1);
+        r.clear();
+        // A 2× group: the 8×8 clip at (2, 2) covers (4, 4)-(20, 20) on the target, like the fill in it.
+        r.push_model(&Affine2D::scaling(2.0));
+        r.set_clip(2.0, 2.0, 8.0, 8.0);
+        r.draw_rect(0.0, 0.0, 16.0, 16.0, [1.0, 0.0, 0.0, 1.0]);
+        r.clear_clip();
+        r.pop_model();
+        let pixel = |r: &Renderer, x: i32, y: i32| read_pixel(r, H, x, y);
+        assert_near(pixel(&r, 18, 18), [255, 0, 0, 255]);
+        assert_eq!(pixel(&r, 2, 2)[3], 0, "outside the scaled clip");
+        assert_eq!(pixel(&r, 24, 10)[3], 0, "the clip scaled with the content, not left at its unscaled size");
     }
 
     #[test]
