@@ -171,6 +171,33 @@ pub struct WidgetSpec {
     pub rotation: i32,
 }
 
+/// Every output's widget list, by output name.
+pub type WidgetLayout = BTreeMap<String, Vec<WidgetSpec>>;
+
+/// The key in `widgets.json` that holds the profiles rather than an output's list.
+const PROFILES_KEY: &str = "profiles";
+
+/// Saves every output's current widgets as `name`, replacing a profile of that name; a blank
+/// name is ignored.
+pub fn widget_profile_save(cfg: &mut Config, name: &str) {
+    let name = name.trim();
+    if !name.is_empty() {
+        cfg.widget_profiles.insert(name.into(), cfg.desktop_widgets.clone());
+    }
+}
+
+/// Puts back the lists of the outputs profile `name` holds; other outputs keep theirs. False when
+/// there is no such profile.
+pub fn widget_profile_load(cfg: &mut Config, name: &str) -> bool {
+    let Some(layout) = cfg.widget_profiles.get(name).cloned() else { return false };
+    cfg.desktop_widgets.extend(layout);
+    true
+}
+
+pub fn widget_profile_delete(cfg: &mut Config, name: &str) {
+    cfg.widget_profiles.remove(name);
+}
+
 pub const STICKER_SIZE: f32 = 200.0;
 pub const SCALE_MIN: f32 = 0.5;
 pub const SCALE_MAX: f32 = 3.0;
@@ -220,7 +247,9 @@ pub struct Config {
     pub default_lock: bool,
     pub monitor_overrides: BTreeMap<String, MonitorOverride>,
     /// Desktop widgets per output name; an output not listed has none.
-    pub desktop_widgets: BTreeMap<String, Vec<WidgetSpec>>,
+    pub desktop_widgets: WidgetLayout,
+    /// Named layouts the user can reset to, each holding every output's list it was saved with.
+    pub widget_profiles: BTreeMap<String, WidgetLayout>,
 
     pub animations_disabled: bool,
 
@@ -262,6 +291,7 @@ impl Config {
             default_lock: true,
             monitor_overrides: BTreeMap::new(),
             desktop_widgets: BTreeMap::new(),
+            widget_profiles: BTreeMap::new(),
             animations_disabled: false,
             logout_logo_path: String::new(),
             sync_compositor_borders: true,
@@ -483,6 +513,33 @@ const RESERVED_DISPLAYS_KEYS: [&str; 10] = [
     "idle",
 ];
 
+/// Output name to widget list, as `widgets.json` and each of its profiles hold them; the
+/// `profiles` key is not an output.
+fn read_layout(object: Option<&Object>, home: &str) -> WidgetLayout {
+    let mut layout = WidgetLayout::new();
+    for (name, list) in object.into_iter().flatten() {
+        let Some(list) = list.as_array().filter(|_| name != PROFILES_KEY) else { continue };
+        let specs = list.iter().filter_map(Value::as_object).filter_map(|w| {
+            let w = Some(w);
+            let kind = text(w, "kind", "");
+            let Some(kind) = WidgetKind::ALL.into_iter().find(|k| k.name() == kind) else {
+                ::log::warn!("config: unknown desktop widget '{kind}' on {name}");
+                return None;
+            };
+            Some(WidgetSpec {
+                w: real(w, "w", STICKER_SIZE).max(1.0),
+                h: real(w, "h", STICKER_SIZE).max(1.0),
+                path: expand(text(w, "path", ""), home),
+                scale: real(w, "scale", 1.0).clamp(SCALE_MIN, SCALE_MAX),
+                rotation: quarter_turn(number(w, "rotation").unwrap_or(0.0)),
+                ..WidgetSpec::at(kind, real(w, "x", 0.0), real(w, "y", 0.0))
+            })
+        });
+        layout.insert(name.clone(), specs.collect());
+    }
+    layout
+}
+
 pub fn parse_config(text: &str) -> Config {
     parse_config_in(text, &home())
 }
@@ -554,25 +611,10 @@ fn parse_root(root: &Object, home: &str) -> Config {
         cfg.monitor_overrides.insert(name.clone(), mo);
     }
 
-    for (name, list) in object_in(object_in(Some(root), "desktop"), "widgets").into_iter().flatten() {
-        let Some(list) = list.as_array() else { continue };
-        let specs = list.iter().filter_map(Value::as_object).filter_map(|w| {
-            let w = Some(w);
-            let kind = text(w, "kind", "");
-            let Some(kind) = WidgetKind::ALL.into_iter().find(|k| k.name() == kind) else {
-                ::log::warn!("config: unknown desktop widget '{kind}' on {name}");
-                return None;
-            };
-            Some(WidgetSpec {
-                w: real(w, "w", STICKER_SIZE).max(1.0),
-                h: real(w, "h", STICKER_SIZE).max(1.0),
-                path: expand(text(w, "path", ""), home),
-                scale: real(w, "scale", 1.0).clamp(SCALE_MIN, SCALE_MAX),
-                rotation: quarter_turn(number(w, "rotation").unwrap_or(0.0)),
-                ..WidgetSpec::at(kind, real(w, "x", 0.0), real(w, "y", 0.0))
-            })
-        });
-        cfg.desktop_widgets.insert(name.clone(), specs.collect());
+    let widgets = object_in(object_in(Some(root), "desktop"), "widgets");
+    cfg.desktop_widgets = read_layout(widgets, home);
+    for (name, layout) in object_in(widgets, PROFILES_KEY).into_iter().flatten() {
+        cfg.widget_profiles.insert(name.clone(), read_layout(layout.as_object(), home));
     }
 
     let general = object_in(Some(root), "general");
@@ -681,7 +723,7 @@ pub fn serialize_config_in(cfg: &Config, home: &str) -> String {
     let mut items = root_items(cfg, home);
     let widgets = take(&mut items, "widgets");
     // Written only when present, so a config without widgets keeps its old shape.
-    if !cfg.desktop_widgets.is_empty() {
+    if !cfg.desktop_widgets.is_empty() || !cfg.widget_profiles.is_empty() {
         let at = items.iter().position(|(k, _)| *k == "displays").unwrap_or(items.len());
         items.insert(at, ("desktop", object(vec![("widgets", widgets)])));
     }
@@ -827,8 +869,8 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
         ("logoutLogoPath", path(&cfg.logout_logo_path)),
         ("syncCompositorBorders", Bool(cfg.sync_compositor_borders)),
     ]);
-    let widgets = Json::Object(
-        cfg.desktop_widgets
+    let layout = |layout: &WidgetLayout| {
+        layout
             .iter()
             .map(|(name, specs)| {
                 let specs = specs.iter().map(|s| {
@@ -847,8 +889,15 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
                 });
                 (name.clone(), Json::Array(specs.collect()))
             })
-            .collect(),
-    );
+            .collect::<Vec<_>>()
+    };
+    let mut widgets = layout(&cfg.desktop_widgets);
+    // Written only when there are some, so a file without profiles keeps its old shape.
+    if !cfg.widget_profiles.is_empty() {
+        let profiles = cfg.widget_profiles.iter().map(|(name, l)| (name.clone(), Json::Object(layout(l)))).collect();
+        widgets.push((PROFILES_KEY.to_string(), Json::Object(profiles)));
+    }
+    let widgets = Json::Object(widgets);
     vec![
         ("ambient", object(vec![("rain", rain), ("visualizer", visualizer)])),
         ("bar", bar),
@@ -1132,6 +1181,33 @@ mod tests {
         let broken = ConfigFiles { widgets: Some("[1]".into()), ..only_settings };
         assert_eq!(parse_files_in(&broken, HOME), partial, "a broken file is ignored");
         assert_eq!(parse_files_in(&ConfigFiles::default(), HOME), Config::with_home(HOME), "no files, the defaults");
+    }
+
+    #[test]
+    fn widget_profiles() {
+        let mut cfg = parse(r#"{"desktop": {"widgets": {"DP-1": [{"kind": "clock", "x": 56, "y": 116}], "HDMI-A-1": [{"kind": "media", "x": 1, "y": 1}]}}}"#);
+        assert!(cfg.widget_profiles.is_empty() && !serialize(&cfg).contains("profiles"), "no profiles, none written");
+        widget_profile_save(&mut cfg, "  Keqing ");
+        widget_profile_save(&mut cfg, "   ");
+        assert!(cfg.widget_profiles.keys().eq(["Keqing"]), "the name is trimmed and a blank one ignored");
+        assert_eq!(cfg.widget_profiles["Keqing"], cfg.desktop_widgets, "it holds every output's list");
+
+        let files = serialize_files_in(&cfg, HOME);
+        let back = parse_files_in(&files, HOME);
+        assert_eq!(back, cfg, "profiles round-trip through widgets.json");
+        assert!(!back.desktop_widgets.contains_key("profiles"), "the profiles key is not an output");
+
+        // Moved on DP-1, and a new output gained widgets since: loading restores DP-1 only.
+        cfg.desktop_widgets.get_mut("DP-1").unwrap()[0].x = 300.0;
+        cfg.desktop_widgets.insert("DP-3".into(), vec![WidgetSpec::at(WidgetKind::Sysmon, 5.0, 5.0)]);
+        cfg.widget_profiles.get_mut("Keqing").unwrap().remove("HDMI-A-1");
+        cfg.desktop_widgets.get_mut("HDMI-A-1").unwrap()[0].x = 9.0;
+        assert!(widget_profile_load(&mut cfg, "Keqing"));
+        assert_eq!(cfg.desktop_widgets["DP-1"][0].x, 56.0, "DP-1 is back");
+        assert!(cfg.desktop_widgets.contains_key("DP-3") && cfg.desktop_widgets["HDMI-A-1"][0].x == 9.0, "outputs the profile does not name are left alone");
+        assert!(!widget_profile_load(&mut cfg, "Nope"), "an unknown profile loads nothing");
+        widget_profile_delete(&mut cfg, "Keqing");
+        assert!(cfg.widget_profiles.is_empty());
     }
 
     #[test]

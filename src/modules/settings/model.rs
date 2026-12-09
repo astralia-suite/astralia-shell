@@ -10,7 +10,8 @@ use crate::base::input::{Clipboard, KeyEvent, KeyKind};
 use crate::base::paths::home;
 use crate::config::file::{collapse_home, expand_home};
 use crate::config::settings::{
-    BarStyle, Config, MonitorOverride, PaletteSource, RainMode, VisualizerParams, VisualizerShape,
+    BarStyle, Config, MonitorOverride, PaletteSource, RainMode, VisualizerParams, VisualizerShape, widget_profile_delete, widget_profile_load,
+    widget_profile_save,
 };
 use crate::config::settings_config as cfg;
 use crate::config::visualizer_config as vis;
@@ -39,10 +40,11 @@ pub enum Tab {
     Wallpaper,
     Palette,
     Launcher,
+    Widgets,
 }
 
 impl Tab {
-    const ALL: [Tab; 8] = [Tab::Ambient, Tab::Bar, Tab::Displays, Tab::General, Tab::Lock, Tab::Wallpaper, Tab::Palette, Tab::Launcher];
+    const ALL: [Tab; 9] = [Tab::Ambient, Tab::Bar, Tab::Displays, Tab::General, Tab::Lock, Tab::Wallpaper, Tab::Palette, Tab::Launcher, Tab::Widgets];
 
     pub fn from_index(i: i32) -> Option<Tab> {
         usize::try_from(i).ok().and_then(|i| Tab::ALL.get(i).copied())
@@ -69,10 +71,11 @@ pub enum Field {
     VisualizerGlowQuality,
     ProfileName,
     LockProfileName,
+    WidgetProfileName,
 }
 
 impl Field {
-    const ALL: [Field; 11] = [
+    const ALL: [Field; 12] = [
         Field::None,
         Field::WallpaperDir,
         Field::LockWallpaperDir,
@@ -84,6 +87,7 @@ impl Field {
         Field::VisualizerGlowQuality,
         Field::ProfileName,
         Field::LockProfileName,
+        Field::WidgetProfileName,
     ];
 
     pub fn from_index(i: i32) -> Field {
@@ -167,7 +171,7 @@ pub struct WallpaperPicker {
     pub grid_height: f32,
 }
 
-const TABS: [TabInfo; 8] = [
+const TABS: [TabInfo; 9] = [
     TabInfo { tab: Tab::General, label: "General", icon: icons::ADJUSTMENTS },
     TabInfo { tab: Tab::Ambient, label: "Ambient", icon: icons::WAVE_SINE },
     TabInfo { tab: Tab::Bar, label: "Bar", icon: icons::LAYOUT_NAVBAR },
@@ -176,6 +180,7 @@ const TABS: [TabInfo; 8] = [
     TabInfo { tab: Tab::Launcher, label: "Launcher", icon: icons::APPS },
     TabInfo { tab: Tab::Lock, label: "Lock Screen", icon: icons::LOCK },
     TabInfo { tab: Tab::Wallpaper, label: "Wallpaper", icon: icons::WALLPAPER },
+    TabInfo { tab: Tab::Widgets, label: "Widgets", icon: icons::APP_WINDOW },
 ];
 
 pub fn all_tabs() -> &'static [TabInfo] {
@@ -189,16 +194,57 @@ fn slot_from(value: i32) -> WallpaperSlot {
     }
 }
 
-/// `value` with three decimals, trailing zeros and point dropped.
-/// The slot whose profile name `field` edits.
-fn profile_slot(field: Field) -> Option<WallpaperSlot> {
-    match field {
-        Field::ProfileName => Some(WallpaperSlot::Still),
-        Field::LockProfileName => Some(WallpaperSlot::Lock),
-        _ => None,
+/// A list of named profiles: each wallpaper slot's, and the widget layouts'. As `i32` it is the
+/// `b` of a profile region.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProfileSet {
+    Still,
+    Lock,
+    Widgets,
+}
+
+impl ProfileSet {
+    fn from_flag(value: i32) -> ProfileSet {
+        match value {
+            1 => ProfileSet::Lock,
+            2 => ProfileSet::Widgets,
+            _ => ProfileSet::Still,
+        }
+    }
+
+    /// The wallpaper slot it saves, `None` for widgets.
+    pub fn slot(self) -> Option<WallpaperSlot> {
+        match self {
+            ProfileSet::Still => Some(WallpaperSlot::Still),
+            ProfileSet::Lock => Some(WallpaperSlot::Lock),
+            ProfileSet::Widgets => None,
+        }
+    }
+
+    /// The field its profile name is typed into.
+    pub fn field(self) -> Field {
+        match self {
+            ProfileSet::Still => Field::ProfileName,
+            ProfileSet::Lock => Field::LockProfileName,
+            ProfileSet::Widgets => Field::WidgetProfileName,
+        }
+    }
+
+    /// The saved profiles' names, in order.
+    pub fn names(self, config: &Config) -> Vec<String> {
+        match self.slot() {
+            Some(slot) => wallpaper_profiles(config, slot).keys().cloned().collect(),
+            None => config.widget_profiles.keys().cloned().collect(),
+        }
     }
 }
 
+/// The profile list whose name `field` edits.
+fn profile_set(field: Field) -> Option<ProfileSet> {
+    [ProfileSet::Still, ProfileSet::Lock, ProfileSet::Widgets].into_iter().find(|s| s.field() == field)
+}
+
+/// `value` with three decimals, trailing zeros and point dropped.
 fn trim_float(value: f32) -> String {
     let mut text = format!("{value:.3}");
     while text.contains('.') && (text.ends_with('0') || text.ends_with('.')) {
@@ -255,7 +301,7 @@ pub fn field_text(config: &Config, field: Field) -> String {
         Field::VisualizerComplexity => v.fractal_complexity.to_string(),
         Field::VisualizerGlowDirections => trim_float(v.glow_directions),
         Field::VisualizerGlowQuality => trim_float(v.glow_quality),
-        Field::None | Field::ProfileName | Field::LockProfileName => String::new(),
+        Field::None | Field::ProfileName | Field::LockProfileName | Field::WidgetProfileName => String::new(),
     }
 }
 
@@ -289,7 +335,7 @@ pub fn apply_field(config: &mut Config, field: Field, text: &str) {
             None => failed(),
         },
         // The model keeps the profile name; it is not a config value.
-        Field::None | Field::ProfileName | Field::LockProfileName => {}
+        Field::None | Field::ProfileName | Field::LockProfileName | Field::WidgetProfileName => {}
     }
 }
 
@@ -334,7 +380,8 @@ pub struct Model {
     static_picker: WallpaperPicker,
     lock_picker: WallpaperPicker,
     /// The profile name shown per slot: the last one typed, saved or loaded.
-    profile_name: [String; 2],
+    /// The name in each `ProfileSet`'s name field.
+    profile_name: [String; 3],
     /// Set when the close sequence ends.
     sequence_done: Rc<Cell<bool>>,
     close_request: bool,
@@ -589,8 +636,8 @@ impl Model {
         }
         self.commit_field();
         self.focused = field;
-        let text = match profile_slot(field) {
-            Some(slot) => self.profile_name[slot as usize].clone(),
+        let text = match profile_set(field) {
+            Some(set) => self.profile_name[set as usize].clone(),
             None => field_text(&self.config(), field),
         };
         self.input.set_text(&mut self.animations, text);
@@ -607,8 +654,8 @@ impl Model {
         }
         let (field, text) = (self.focused, self.input.text().to_string());
         self.unfocus();
-        if let Some(slot) = profile_slot(field) {
-            self.profile_name[slot as usize] = text.trim().to_string();
+        if let Some(set) = profile_set(field) {
+            self.profile_name[set as usize] = text.trim().to_string();
             return;
         }
         self.edit(|config| apply_field(config, field, &text));
@@ -640,10 +687,10 @@ impl Model {
         match self.input.key(&mut self.animations, event) {
             InputKey::Edited | InputKey::Moved => {}
             InputKey::Enter => {
-                let save = profile_slot(self.focused);
+                let save = profile_set(self.focused);
                 self.commit_field();
-                if let Some(slot) = save {
-                    self.save_profile(slot);
+                if let Some(set) = save {
+                    self.save_profile(set);
                 }
             }
             InputKey::Escape => self.unfocus(),
@@ -825,7 +872,34 @@ impl Model {
                 }
             }),
             Act::AnimationDisable => self.edit(|config| config.animations_disabled = !config.animations_disabled),
+            Act::ProfileSave | Act::ProfileLoad | Act::ProfileDelete => self.dispatch_profile(region),
             _ => self.dispatch_wallpaper(region),
+        }
+    }
+
+    /// Saving, loading and deleting a profile of any `ProfileSet` (the region's `b`).
+    fn dispatch_profile(&mut self, region: Region) {
+        let set = ProfileSet::from_flag(region.b);
+        match region.act {
+            Act::ProfileSave => self.save_profile(set),
+            Act::ProfileLoad => {
+                let Some(name) = usize::try_from(region.a).ok().and_then(|i| set.names(&self.config()).into_iter().nth(i)) else { return };
+                self.edit(|config| {
+                    match set.slot() {
+                        Some(slot) => _ = wallpaper_profile_load(config, slot, &name),
+                        None => _ = widget_profile_load(config, &name),
+                    };
+                });
+                self.profile_name[set as usize] = name;
+            }
+            Act::ProfileDelete => {
+                let name = std::mem::take(&mut self.profile_name[set as usize]);
+                self.edit(|config| match set.slot() {
+                    Some(slot) => wallpaper_profile_delete(config, slot, &name),
+                    None => widget_profile_delete(config, &name),
+                });
+            }
+            _ => {}
         }
     }
 
@@ -869,20 +943,6 @@ impl Model {
                 wallpaper_set_column_count(config, &picker_region, count, slot);
             }),
             Act::WallpaperRescan => self.rescan(slot),
-            Act::ProfileSave => self.save_profile(slot),
-            Act::ProfileLoad => {
-                let name = usize::try_from(region.a).ok().and_then(|i| wallpaper_profiles(&self.config(), slot).keys().nth(i).cloned());
-                if let Some(name) = name {
-                    self.edit(|config| {
-                        wallpaper_profile_load(config, slot, &name);
-                    });
-                    self.profile_name[slot as usize] = name;
-                }
-            }
-            Act::ProfileDelete => {
-                let name = std::mem::take(&mut self.profile_name[slot as usize]);
-                self.edit(|config| wallpaper_profile_delete(config, slot, &name));
-            }
             Act::DropdownToggle => self.dropdown_open = if self.dropdown_open == Some(region.a) { None } else { Some(region.a) },
             Act::DropdownDismiss => self.dropdown_open = None,
             Act::CapturePick => {
@@ -956,14 +1016,17 @@ impl Model {
         &self.bar_monitor
     }
 
-    pub fn profile_name(&self, slot: WallpaperSlot) -> &str {
-        &self.profile_name[slot as usize]
+    pub fn profile_name(&self, set: ProfileSet) -> &str {
+        &self.profile_name[set as usize]
     }
 
-    fn save_profile(&mut self, slot: WallpaperSlot) {
-        let name = self.profile_name[slot as usize].clone();
+    fn save_profile(&mut self, set: ProfileSet) {
+        let name = self.profile_name[set as usize].clone();
         if !name.is_empty() {
-            self.edit(|config| wallpaper_profile_save(config, slot, &name));
+            self.edit(|config| match set.slot() {
+                Some(slot) => wallpaper_profile_save(config, slot, &name),
+                None => widget_profile_save(config, &name),
+            });
         }
     }
 

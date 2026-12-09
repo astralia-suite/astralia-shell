@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use calloop::EventLoop;
 
-use super::model::{Act, Field, Hooks, Model, Tab, apply_field, field_text};
+use super::model::{Act, Field, Hooks, Model, ProfileSet, Tab, apply_field, field_text};
 use super::view::{Art, paint};
 use crate::base::animation::set_instant;
 use crate::base::input::{KeyEvent, KeyKind};
@@ -180,7 +180,7 @@ fn settings_tabs() {
     let mut minimal = Env::new();
     assert_eq!(
         tabs(&minimal),
-        [Tab::General, Tab::Ambient, Tab::Bar, Tab::Palette, Tab::Displays, Tab::Launcher, Tab::Lock, Tab::Wallpaper],
+        [Tab::General, Tab::Ambient, Tab::Bar, Tab::Palette, Tab::Displays, Tab::Launcher, Tab::Lock, Tab::Wallpaper, Tab::Widgets],
         "general leads, and the lock screen tab sits between displays and wallpaper"
     );
 
@@ -200,13 +200,13 @@ fn settings_tabs() {
     keeper.model.open();
     keeper.key(KeyKind::Down, "");
     assert!(keeper.model.in_menu(), "arrows do nothing on the menu");
-    keeper.click(Act::Tab, Tab::Wallpaper as i32, 0);
+    keeper.click(Act::Tab, Tab::Widgets as i32, 0);
     keeper.key(KeyKind::Down, "");
-    assert_eq!(keeper.model.active_tab(), Tab::Wallpaper, "down stops at the last tab");
+    assert_eq!(keeper.model.active_tab(), Tab::Widgets, "down stops at the last tab");
     keeper.key(KeyKind::Up, "");
-    assert_eq!(keeper.model.active_tab(), Tab::Lock, "up moves to the previous tab");
+    assert_eq!(keeper.model.active_tab(), Tab::Wallpaper, "up moves to the previous tab");
     keeper.key(KeyKind::Down, "");
-    assert_eq!(keeper.model.active_tab(), Tab::Wallpaper, "down moves to the next tab");
+    assert_eq!(keeper.model.active_tab(), Tab::Widgets, "down moves to the next tab");
     keeper.click(Act::Tab, Tab::Palette as i32, 0);
     keeper.click(Act::PaletteSource, 1, 0);
     assert_eq!(keeper.cfg().palette_source, PaletteSource::RegionCapture, "the palette source switches to region capture");
@@ -459,7 +459,7 @@ fn settings_wallpaper_profiles() {
     env.key(KeyKind::Text, "Night");
     env.key(KeyKind::Enter, "");
     assert!(
-        env.model.profile_name(WallpaperSlot::Still) == "Night" && env.cfg().wallpaper_profiles["Night"].dir == "/night",
+        env.model.profile_name(ProfileSet::Still) == "Night" && env.cfg().wallpaper_profiles["Night"].dir == "/night",
         "enter in the name field saves the desktop slot"
     );
     assert!(env.cfg().lock_wallpaper_profiles.is_empty(), "the lock list is separate");
@@ -471,11 +471,11 @@ fn settings_wallpaper_profiles() {
     env.key(KeyKind::Text, "Day");
     env.click(Act::ProfileSave, 0, still);
     assert!(env.model.focused() == Field::None && env.cfg().wallpaper_profiles.len() == 2, "Save commits the typed name first");
-    assert_eq!(env.model.profile_name(WallpaperSlot::Still), "NightDay", "focusing starts from the shown name");
+    assert_eq!(env.model.profile_name(ProfileSet::Still), "NightDay", "focusing starts from the shown name");
 
     env.click(Act::ProfileLoad, 0, still);
     assert!(
-        env.cfg().wallpaper_dir == "/night" && env.cfg().wallpaper_columns["DP-1"] == ["/night/a.png"] && env.model.profile_name(WallpaperSlot::Still) == "Night",
+        env.cfg().wallpaper_dir == "/night" && env.cfg().wallpaper_columns["DP-1"] == ["/night/a.png"] && env.model.profile_name(ProfileSet::Still) == "Night",
         "picking a profile loads it; entries follow name order, so index 0 is Night"
     );
     env.click(Act::ProfileLoad, 9, still);
@@ -489,9 +489,33 @@ fn settings_wallpaper_profiles() {
 
     env.click(Act::ProfileDelete, 0, still);
     assert!(
-        !env.cfg().wallpaper_profiles.contains_key("Night") && env.model.profile_name(WallpaperSlot::Still).is_empty() && env.cfg().lock_wallpaper_profiles.len() == 1,
+        !env.cfg().wallpaper_profiles.contains_key("Night") && env.model.profile_name(ProfileSet::Still).is_empty() && env.cfg().lock_wallpaper_profiles.len() == 1,
         "Delete removes the shown desktop profile only"
     );
+}
+
+#[test]
+fn settings_widget_profiles() {
+    use crate::config::settings::{WidgetKind, WidgetSpec};
+    let _snap = Snap::on();
+    let widgets = ProfileSet::Widgets as i32;
+    let mut env = Env::new();
+    env.config().desktop_widgets.insert("DP-1".into(), vec![WidgetSpec::at(WidgetKind::Clock, 56.0, 116.0)]);
+    env.model.open();
+    env.click(Act::Tab, Tab::Widgets as i32, 0);
+    assert!(env.texts(900.0, 700.0).iter().any(|t| t == "DP-1: 1 widget"), "the tab names the outputs with widgets");
+
+    env.click(Act::FieldFocus, Field::WidgetProfileName as i32, 0);
+    env.key(KeyKind::Text, "Keqing");
+    env.key(KeyKind::Enter, "");
+    assert!(env.cfg().widget_profiles["Keqing"]["DP-1"][0].x == 56.0 && env.cfg().wallpaper_profiles.is_empty(), "enter saves the layout as a widget profile");
+
+    env.config().desktop_widgets.get_mut("DP-1").unwrap()[0].x = 300.0;
+    env.click(Act::ProfileLoad, 0, widgets);
+    assert_eq!(env.cfg().desktop_widgets["DP-1"][0].x, 56.0, "picking Keqing resets the layout");
+
+    env.click(Act::ProfileDelete, 0, widgets);
+    assert!(env.cfg().widget_profiles.is_empty() && env.model.profile_name(ProfileSet::Widgets).is_empty(), "Delete removes it");
 }
 
 #[test]

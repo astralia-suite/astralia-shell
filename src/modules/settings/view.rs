@@ -1,6 +1,6 @@
 //! Draws the settings card: the scroll, the header, and the tile menu or the page of a tab.
 
-use super::model::{Act, Field, Model, Tab, field_text};
+use super::model::{Act, Field, Model, ProfileSet, Tab, field_text};
 use super::pane::{DropEntry, ICON_STYLE, Pane, SMALL_STYLE, TEXT_STYLE, TRANSPARENT};
 use super::wallpaper_columns::{wallpaper_chips, wallpaper_columns_panel};
 use crate::config::settings::{BarStyle, Config, MonitorOverride, PaletteSource, RainMode, VisualizerShape};
@@ -14,7 +14,7 @@ use crate::render::scroll::{ScrollEntry, ScrollMetrics, paint_scroll, scroll_bou
 use crate::render::sticker::{StickerStyle, selectable, sticker};
 use crate::render::theme::palette;
 use crate::render::tokens::{WHITE, metrics, with_alpha};
-use crate::service::wallpaper::{WallpaperSlot, wallpaper_profiles};
+use crate::service::wallpaper::WallpaperSlot;
 
 const TITLE_STYLE: TextStyle = TextStyle { family: FontFamily::Text, px: cfg::TITLE_PX, bold: true, max_width: 0, wrap: false };
 const BIG_ICON_STYLE: TextStyle = TextStyle { family: FontFamily::Icon, px: cfg::MENU_ICON_PX, bold: false, max_width: 0, wrap: false };
@@ -234,11 +234,11 @@ fn general_tab(pane: &mut Pane, x: f32, y: f32, w: f32) {
 }
 
 /// The saved-profile drop-down, then the name field with Save and Delete; returns the height used.
-fn profile_rows(pane: &mut Pane, slot: WallpaperSlot, x: f32, y: f32, w: f32) -> f32 {
+fn profile_rows(pane: &mut Pane, set: ProfileSet, x: f32, y: f32, w: f32) -> f32 {
     let p = palette();
-    let slot_flag = slot as i32;
-    let name = pane.model.profile_name(slot).to_string();
-    let names: Vec<String> = wallpaper_profiles(pane.config, slot).keys().cloned().collect();
+    let slot_flag = set as i32;
+    let name = pane.model.profile_name(set).to_string();
+    let names = set.names(pane.config);
     let saved = names.iter().position(|n| *n == name);
     let entries = names.iter().enumerate().map(|(i, n)| DropEntry { label: n.clone(), a: i as i32, b: slot_flag }).collect();
     let current = if names.is_empty() { "None saved" } else if saved.is_some() { &name } else { "\u{2014}" };
@@ -248,7 +248,7 @@ fn profile_rows(pane: &mut Pane, slot: WallpaperSlot, x: f32, y: f32, w: f32) ->
     let button_w = |pane: &mut Pane, label: &str| pane.canvas.measure(label, &TEXT_STYLE).w + 20.0;
     let save_w = button_w(pane, "Save");
     let delete_w = if saved.is_some() { button_w(pane, "Delete") + 6.0 } else { 0.0 };
-    let field = if slot == WallpaperSlot::Lock { Field::LockProfileName } else { Field::ProfileName };
+    let field = set.field();
     let field_rect = Rect { x, y: row_y, w: w - save_w - delete_w - 6.0, h: cfg::FIELD_HEIGHT };
     number_field(pane, field_rect, field, &name);
     if name.is_empty() && pane.model.focused() != field {
@@ -270,7 +270,7 @@ fn profile_rows(pane: &mut Pane, slot: WallpaperSlot, x: f32, y: f32, w: f32) ->
 fn wallpaper_tab(pane: &mut Pane, x: f32, mut y: f32, w: f32, bottom: f32) {
     let config = pane.config;
     let slot = WallpaperSlot::Still;
-    y += profile_rows(pane, slot, x, y, w);
+    y += profile_rows(pane, ProfileSet::Still, x, y, w);
 
     let toggles: Vec<(&str, bool, Act)> = vec![("Use Default Wallpaper", config.default_wallpaper, Act::WallpaperDefault)];
 
@@ -335,9 +335,26 @@ fn lock_tab(pane: &mut Pane, x: f32, mut y: f32, w: f32, bottom: f32) {
     if !config.lock_wallpaper_custom {
         return;
     }
-    y += profile_rows(pane, WallpaperSlot::Lock, x, y, w);
+    y += profile_rows(pane, ProfileSet::Lock, x, y, w);
     y += toggle_row(pane, x, y, w, "Use Default Wallpaper", config.default_wallpaper, Act::WallpaperDefault, 0, 0, true) + cfg::ROW_GAP;
     wallpaper_columns_panel(pane, WallpaperSlot::Lock, x, y, w, bottom, None);
+}
+
+/// The widget layout profiles, and which outputs have widgets now.
+fn widgets_tab(pane: &mut Pane, x: f32, mut y: f32, w: f32) {
+    let p = palette();
+    y += profile_rows(pane, ProfileSet::Widgets, x, y, w) + cfg::ROW_GAP;
+    let config = pane.config;
+    let lines: Vec<String> = if config.desktop_widgets.is_empty() {
+        vec!["No widgets yet: right-click the wallpaper and pick Edit widgets.".into()]
+    } else {
+        config.desktop_widgets.iter().map(|(output, list)| format!("{output}: {} widget{}", list.len(), if list.len() == 1 { "" } else { "s" })).collect()
+    };
+    for line in lines {
+        let row = Rect { x, y, w, h: cfg::ROW_HEIGHT };
+        pane.left(&line, &TEXT_STYLE, x, row, p.text_dim);
+        y += cfg::ROW_HEIGHT;
+    }
 }
 
 fn tab_content(pane: &mut Pane, tab: Tab, x: f32, y: f32, w: f32, bottom: f32) {
@@ -350,6 +367,7 @@ fn tab_content(pane: &mut Pane, tab: Tab, x: f32, y: f32, w: f32, bottom: f32) {
         Tab::Wallpaper => wallpaper_tab(pane, x, y, w, bottom),
         Tab::Palette => palette_tab(pane, x, y, w),
         Tab::Launcher => {}
+        Tab::Widgets => widgets_tab(pane, x, y, w),
     }
     pane.finish();
 }
@@ -370,6 +388,7 @@ fn tab_summary(model: &Model, config: &Config, tab: Tab) -> String {
         Tab::Wallpaper => "Static".into(),
         Tab::Palette => (if config.palette_source == PaletteSource::RegionCapture { "Region capture" } else { "Default" }).into(),
         Tab::Launcher => "Default".into(),
+        Tab::Widgets => format!("{} saved", config.widget_profiles.len()),
     }
 }
 
