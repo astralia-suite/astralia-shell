@@ -3,12 +3,12 @@
 use glow::HasContext;
 
 use super::shaders::{
-    AUDIO_AVERAGE_FS, AUDIO_GRAVITY_FS, AUDIO_PASS_FS, AUDIO_SMOOTH_FS, FULLSCREEN_VS,
-    bind_sampler, draw_quad, program, quad_vbo, set_f, set_i,
+    AUDIO_AVERAGE_FS, AUDIO_GRAVITY_FS, AUDIO_PASS_FS, AUDIO_SMOOTH_FS, FULLSCREEN_VS, bind_sampler, draw_quad,
+    program, quad_vbo, set_f, set_i,
 };
 use crate::config::visualizer_config::{
-    ADJACENT_SAMPLE_NUMS, FPS, GRAVITY_AVERAGE_FRAMES, GRAVITY_STEP, SAMPLE_HYBRID_WEIGHT,
-    SAMPLE_MODE, SAMPLE_RANGE, SAMPLE_SCALE, SMOOTH_FACTOR,
+    ADJACENT_SAMPLE_NUMS, FPS, GRAVITY_AVERAGE_FRAMES, GRAVITY_STEP, SAMPLE_HYBRID_WEIGHT, SAMPLE_MODE, SAMPLE_RANGE,
+    SAMPLE_SCALE, SMOOTH_FACTOR,
 };
 
 const RING: usize = 5;
@@ -114,22 +114,12 @@ fn r16_renderable(gl: &glow::Context) -> Result<(), u32> {
         );
         let fbo = gl.create_framebuffer().map_err(|_| 0u32)?;
         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
-        gl.framebuffer_texture_2d(
-            glow::FRAMEBUFFER,
-            glow::COLOR_ATTACHMENT0,
-            glow::TEXTURE_2D,
-            Some(tex),
-            0,
-        );
+        gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(tex), 0);
         let status = gl.check_framebuffer_status(glow::FRAMEBUFFER);
         gl.bind_framebuffer(glow::FRAMEBUFFER, None);
         gl.delete_framebuffer(fbo);
         gl.delete_texture(tex);
-        if status == glow::FRAMEBUFFER_COMPLETE {
-            Ok(())
-        } else {
-            Err(status)
-        }
+        if status == glow::FRAMEBUFFER_COMPLETE { Ok(()) } else { Err(status) }
     }
 }
 
@@ -140,42 +130,19 @@ impl AudioStages {
         }
         let compiled = (
             program(gl, FULLSCREEN_VS, AUDIO_PASS_FS, "visualizer_audio_pass"),
-            program(
-                gl,
-                FULLSCREEN_VS,
-                AUDIO_GRAVITY_FS,
-                "visualizer_audio_gravity",
-            ),
-            program(
-                gl,
-                FULLSCREEN_VS,
-                AUDIO_AVERAGE_FS,
-                "visualizer_audio_average",
-            ),
-            program(
-                gl,
-                FULLSCREEN_VS,
-                AUDIO_SMOOTH_FS,
-                "visualizer_audio_smooth",
-            ),
+            program(gl, FULLSCREEN_VS, AUDIO_GRAVITY_FS, "visualizer_audio_gravity"),
+            program(gl, FULLSCREEN_VS, AUDIO_AVERAGE_FS, "visualizer_audio_average"),
+            program(gl, FULLSCREEN_VS, AUDIO_SMOOTH_FS, "visualizer_audio_smooth"),
         );
         let (Some(pass), Some(gravity), Some(average), Some(smooth)) = compiled else {
             ::log::error!("visualizer_audio_stages: shader compile failed");
-            for p in [compiled.0, compiled.1, compiled.2, compiled.3]
-                .into_iter()
-                .flatten()
-            {
+            for p in [compiled.0, compiled.1, compiled.2, compiled.3].into_iter().flatten() {
                 // SAFETY: the context is current.
                 unsafe { gl.delete_program(p) };
             }
             return false;
         };
-        let programs = Programs {
-            pass,
-            gravity,
-            average,
-            smooth,
-        };
+        let programs = Programs { pass, gravity, average, smooth };
         self.vbo = quad_vbo(gl);
         let has_norm16 = gl.supported_extensions().contains("GL_EXT_texture_norm16");
         if !has_norm16 {
@@ -193,12 +160,7 @@ impl AudioStages {
         // SAFETY: the context is current.
         unsafe { gl.use_program(Some(programs.smooth)) };
         set_i(gl, programs.smooth, "sample_mode", SAMPLE_MODE);
-        set_f(
-            gl,
-            programs.smooth,
-            "sample_hybrid_weight",
-            SAMPLE_HYBRID_WEIGHT,
-        );
+        set_f(gl, programs.smooth, "sample_hybrid_weight", SAMPLE_HYBRID_WEIGHT);
         set_f(gl, programs.smooth, "sample_scale", SAMPLE_SCALE);
         set_f(gl, programs.smooth, "sample_range", SAMPLE_RANGE);
         set_f(gl, programs.smooth, "smooth_factor", SMOOTH_FACTOR);
@@ -216,9 +178,7 @@ impl AudioStages {
                     gl.delete_program(program);
                 }
             }
-            let targets = [&mut self.pass, &mut self.average, &mut self.smooth]
-                .into_iter()
-                .chain(self.ring.iter_mut());
+            let targets = [&mut self.pass, &mut self.average, &mut self.smooth].into_iter().chain(self.ring.iter_mut());
             for target in targets {
                 for tex in target.tex.iter_mut().filter_map(Option::take) {
                     gl.delete_texture(tex);
@@ -255,11 +215,7 @@ impl AudioStages {
 
     fn upload_raw(&mut self, gl: &glow::Context, channel: usize, data: &[f32], size: i32) {
         self.quantized.clear();
-        self.quantized.extend(
-            data[..size as usize]
-                .iter()
-                .map(|v| (v.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16),
-        );
+        self.quantized.extend(data[..size as usize].iter().map(|v| (v.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16));
         // SAFETY: the context is current; `quantized` holds `size` R16 texels.
         unsafe {
             gl.bind_texture(glow::TEXTURE_2D, self.raw[channel]);
@@ -279,11 +235,7 @@ impl AudioStages {
     }
 
     pub fn run(&mut self, gl: &glow::Context, size: i32, l: &[f32], r: &[f32], fps: i32) -> bool {
-        if self.programs.is_none()
-            || size <= 0
-            || (l.len() as i32) < size
-            || (r.len() as i32) < size
-        {
+        if self.programs.is_none() || size <= 0 || (l.len() as i32) < size || (r.len() as i32) < size {
             return false;
         }
         self.size = size;
@@ -362,13 +314,7 @@ impl AudioStages {
         set_f(gl, average, "u_texWidth", size as f32);
         for t in 0..RING {
             let frame = (oidx + RING - t) % RING;
-            bind_sampler(
-                gl,
-                average,
-                &format!("audioR{t}"),
-                offset + 1 + t as u32,
-                self.ring[frame].tex[c],
-            );
+            bind_sampler(gl, average, &format!("audioR{t}"), offset + 1 + t as u32, self.ring[frame].tex[c]);
         }
         draw_quad(gl, vbo);
         self.out_idx[c] = (oidx + 1) % RING;
@@ -402,13 +348,7 @@ fn bind_target(gl: &glow::Context, target: &mut Target, c: usize, size: i32) {
             target.tex[c] = r16_texture(gl, size);
         }
         gl.bind_framebuffer(glow::FRAMEBUFFER, target.fbo);
-        gl.framebuffer_texture_2d(
-            glow::FRAMEBUFFER,
-            glow::COLOR_ATTACHMENT0,
-            glow::TEXTURE_2D,
-            target.tex[c],
-            0,
-        );
+        gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, target.tex[c], 0);
     }
 }
 
@@ -431,24 +371,9 @@ mod tests {
         unsafe {
             let fbo = gl.create_framebuffer().unwrap();
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
-            gl.framebuffer_texture_2d(
-                glow::FRAMEBUFFER,
-                glow::COLOR_ATTACHMENT0,
-                glow::TEXTURE_2D,
-                Some(tex),
-                0,
-            );
-            let bytes =
-                std::slice::from_raw_parts_mut(out.as_mut_ptr().cast::<u8>(), out.len() * 2);
-            gl.read_pixels(
-                0,
-                0,
-                SIZE,
-                1,
-                glow::RGBA,
-                glow::UNSIGNED_SHORT,
-                glow::PixelPackData::Slice(Some(bytes)),
-            );
+            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(tex), 0);
+            let bytes = std::slice::from_raw_parts_mut(out.as_mut_ptr().cast::<u8>(), out.len() * 2);
+            gl.read_pixels(0, 0, SIZE, 1, glow::RGBA, glow::UNSIGNED_SHORT, glow::PixelPackData::Slice(Some(bytes)));
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             gl.delete_framebuffer(fbo);
         }
@@ -467,30 +392,19 @@ mod tests {
         if !stages.init(&gl) {
             return println!("skipped: GL_EXT_texture_norm16 or an R16 render target is missing");
         }
-        let loud: Vec<f32> = (0..SIZE)
-            .map(|i| exact(0.85 * ((i as f32) * 0.07).sin().abs()))
-            .collect();
-        let quiet: Vec<f32> = (0..SIZE)
-            .map(|i| exact(0.1 * ((i as f32) * 0.3).cos().abs()))
-            .collect();
+        let loud: Vec<f32> = (0..SIZE).map(|i| exact(0.85 * ((i as f32) * 0.07).sin().abs())).collect();
+        let quiet: Vec<f32> = (0..SIZE).map(|i| exact(0.1 * ((i as f32) * 0.3).cos().abs())).collect();
         let mut cpu = CpuStages::default();
         let mut peak = 0.0f32;
         for frame in 0..6 {
-            let (l, r) = if frame < 3 {
-                (&loud, &quiet)
-            } else {
-                (&quiet, &loud)
-            };
+            let (l, r) = if frame < 3 { (&loud, &quiet) } else { (&quiet, &loud) };
             assert!(stages.run(&gl, SIZE, l, r, 60));
             assert!(cpu.run(SIZE, l, r, 60));
             let got = read_smooth(&gl, stages.smooth_l().unwrap());
             peak = got.iter().fold(peak, |m, &g| m.max(g));
             for (i, &g) in got.iter().enumerate() {
                 let want = cpu.smooth_texel(0, i as i32);
-                assert!(
-                    (g - want).abs() <= 4.0 / 65535.0,
-                    "frame {frame} texel {i}: gl {g}, cpu {want}"
-                );
+                assert!((g - want).abs() <= 4.0 / 65535.0, "frame {frame} texel {i}: gl {g}, cpu {want}");
             }
         }
         assert!(peak > 0.05, "the pipeline produced a spectrum, peak {peak}");

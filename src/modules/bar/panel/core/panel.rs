@@ -13,8 +13,7 @@ use crate::render::canvas::{Canvas, FontFamily, GroupOptions, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::icons;
 use crate::render::scroll::{
-    ScrollAxis, ScrollEntry, ScrollMetrics, paint_scroll, scroll_bounds, scroll_geometry,
-    scroll_slide_offset,
+    ScrollAxis, ScrollEntry, ScrollMetrics, paint_scroll, scroll_bounds, scroll_geometry, scroll_slide_offset,
 };
 use crate::render::scroll_sequence::{ScrollSequence, ScrollTimings};
 use crate::render::sticker::{StickerStyle, selectable, sticker};
@@ -34,20 +33,10 @@ const SCROLL_STYLE: ScrollMetrics = ScrollMetrics {
     axis: ScrollAxis::Vertical,
     gap: 6.0,
 };
-const TITLE_STYLE: TextStyle = TextStyle {
-    family: FontFamily::Text,
-    px: cfg::TITLE_PX,
-    bold: true,
-    max_width: 0,
-    wrap: false,
-};
-const ICON_STYLE: TextStyle = TextStyle {
-    family: FontFamily::Icon,
-    px: cfg::ICON_PX,
-    bold: false,
-    max_width: 0,
-    wrap: false,
-};
+const TITLE_STYLE: TextStyle =
+    TextStyle { family: FontFamily::Text, px: cfg::TITLE_PX, bold: true, max_width: 0, wrap: false };
+const ICON_STYLE: TextStyle =
+    TextStyle { family: FontFamily::Icon, px: cfg::ICON_PX, bold: false, max_width: 0, wrap: false };
 
 /// A shared, replaceable callback slot: whoever holds a clone calls whatever was set last.
 pub struct Hook<F: ?Sized>(Rc<RefCell<Option<Rc<F>>>>);
@@ -103,11 +92,7 @@ impl<'a> PanelPaint<'a> {
     }
 
     pub fn region(&mut self, rect: Rect, id: i32) {
-        self.push(PanelRegion {
-            rect,
-            id,
-            ..PanelRegion::default()
-        });
+        self.push(PanelRegion { rect, id, ..PanelRegion::default() });
     }
 
     pub fn push(&mut self, region: PanelRegion) {
@@ -329,8 +314,7 @@ impl Panel {
         self.content.closed();
         self.stop_refresh();
         let done = self.close_done.clone();
-        self.sequence
-            .close(&mut self.animations, Some(Box::new(move || done.set(true))));
+        self.sequence.close(&mut self.animations, Some(Box::new(move || done.set(true))));
         self.finish_close();
         self.changed();
     }
@@ -387,10 +371,7 @@ impl Panel {
 
     fn region_at(&self, x: f64, y: f64) -> Option<PanelRegion> {
         let (lx, ly) = (x - self.card.x as f64, y - self.card.y as f64);
-        self.regions
-            .iter()
-            .find(|r| r.rect.contains(lx, ly))
-            .copied()
+        self.regions.iter().find(|r| r.rect.contains(lx, ly)).copied()
     }
 
     #[cfg(test)]
@@ -419,10 +400,7 @@ impl Panel {
                 self.drag_region = hit;
             }
             self.content.base_mut().pressed = button;
-            if self
-                .content
-                .activate(&hit, x - self.card.x as f64, y - self.card.y as f64)
-            {
+            if self.content.activate(&hit, x - self.card.x as f64, y - self.card.y as f64) {
                 self.changed();
             }
             return true;
@@ -443,10 +421,7 @@ impl Panel {
             return false;
         }
         let region = self.drag_region;
-        if self
-            .content
-            .drag(&region, x - self.card.x as f64, y - self.card.y as f64)
-        {
+        if self.content.drag(&region, x - self.card.x as f64, y - self.card.y as f64) {
             self.changed();
         }
         true
@@ -479,10 +454,7 @@ impl Panel {
         if !self.open || self.closing() || !self.sequence.settled() {
             return false;
         }
-        if self
-            .content
-            .wheel(x - self.card.x as f64, y - self.card.y as f64, dy)
-        {
+        if self.content.wheel(x - self.card.x as f64, y - self.card.y as f64, dy) {
             self.changed();
             return true;
         }
@@ -550,23 +522,13 @@ impl Panel {
     /// The content's popup anchor in surface coordinates.
     pub fn popup_anchor(&self) -> Rect {
         let a = self.content.popup_anchor();
-        Rect {
-            x: self.card.x + a.x,
-            y: self.card.y + a.y,
-            ..a
-        }
+        Rect { x: self.card.x + a.x, y: self.card.y + a.y, ..a }
     }
 
     pub fn paint_popup(&mut self, canvas: &mut dyn Canvas) {
         self.popup_regions.clear();
-        let r = Rect {
-            x: 0.0,
-            y: 0.0,
-            w: self.content.popup_width(),
-            h: self.content.popup_height(),
-        };
-        self.content
-            .paint_popup(canvas, r, &mut PanelPaint::new(&mut self.popup_regions));
+        let r = Rect { x: 0.0, y: 0.0, w: self.content.popup_width(), h: self.content.popup_height() };
+        self.content.paint_popup(canvas, r, &mut PanelPaint::new(&mut self.popup_regions));
     }
 
     pub fn popup_clickable(&self, x: f64, y: f64) -> bool {
@@ -574,11 +536,7 @@ impl Panel {
     }
 
     pub fn hover_popup(&mut self, x: f64, y: f64) -> bool {
-        let (id, a) = self
-            .popup_regions
-            .iter()
-            .find(|r| r.rect.contains(x, y))
-            .map_or((-1, -1), |r| (r.id, r.a));
+        let (id, a) = self.popup_regions.iter().find(|r| r.rect.contains(x, y)).map_or((-1, -1), |r| (r.id, r.a));
         if !self.content.popup_hover(id, a) {
             return false;
         }
@@ -590,12 +548,7 @@ impl Panel {
         if button != Button::Left && button != Button::Right {
             return false;
         }
-        if let Some(hit) = self
-            .popup_regions
-            .iter()
-            .find(|r| r.rect.contains(x, y))
-            .copied()
-        {
+        if let Some(hit) = self.popup_regions.iter().find(|r| r.rect.contains(x, y)).copied() {
             self.content.base_mut().pressed = button;
             if self.content.activate(&hit, x, y) {
                 self.changed();
@@ -611,8 +564,7 @@ impl Panel {
     }
 
     pub fn anchor(&self) -> PanelAnchor {
-        self.anchor_override
-            .unwrap_or_else(|| self.content.anchor())
+        self.anchor_override.unwrap_or_else(|| self.content.anchor())
     }
 
     pub fn card_x(&self, surface_width: f32) -> f32 {
@@ -626,10 +578,7 @@ impl Panel {
 
     #[cfg(test)]
     pub fn inset() -> Inset {
-        Inset {
-            x: SCROLL_STYLE.overhang,
-            y: SCROLL_STYLE.reach(),
-        }
+        Inset { x: SCROLL_STYLE.overhang, y: SCROLL_STYLE.reach() }
     }
 
     /// The card, both rollers and the dialog card.
@@ -645,12 +594,7 @@ impl Panel {
             right = right.max(d.x + d.w);
             bottom = bottom.max(d.y + d.h);
         }
-        Rect {
-            x: left,
-            y: top,
-            w: right - left,
-            h: bottom - top,
-        }
+        Rect { x: left, y: top, w: right - left, h: bottom - top }
     }
 
     pub fn paint(&mut self, canvas: &mut dyn Canvas, surface_width: f32, top: f32) -> Rect {
@@ -659,13 +603,7 @@ impl Panel {
     }
 
     /// Paints the card at `x` with its upper roller at `top`; returns the card box.
-    pub fn paint_at(
-        &mut self,
-        canvas: &mut dyn Canvas,
-        x: f32,
-        top: f32,
-        surface_width: f32,
-    ) -> Rect {
+    pub fn paint_at(&mut self, canvas: &mut dyn Canvas, x: f32, top: f32, surface_width: f32) -> Rect {
         if !self.open {
             return Rect::default();
         }
@@ -677,12 +615,7 @@ impl Panel {
         self.content_h = self.content.content_height(canvas);
         let header = self.content.has_header();
         let chrome = if header {
-            cfg::PADDING
-                + cfg::HEADER_HEIGHT
-                + cfg::HEADER_DIVIDER_GAP
-                + 1.0
-                + cfg::CONTENT_GAP
-                + cfg::PADDING
+            cfg::PADDING + cfg::HEADER_HEIGHT + cfg::HEADER_DIVIDER_GAP + 1.0 + cfg::CONTENT_GAP + cfg::PADDING
         } else {
             2.0 * cfg::PADDING
         };
@@ -705,42 +638,18 @@ impl Panel {
                 );
             }
         }
-        let full = if self.closing() {
-            self.target.max(height)
-        } else {
-            height
-        };
+        let full = if self.closing() { self.target.max(height) } else { height };
         let reveal = self.reveal.get();
         let visible = if reveal < 0.0 { full } else { reveal.min(full) };
 
         let rod = SCROLL_STYLE.reach();
-        self.card = Rect {
-            x,
-            y: top + rod,
-            w: width,
-            h: full,
-        };
+        self.card = Rect { x, y: top + rod, w: width, h: full };
         let closed = scroll_bounds(&scroll_geometry(self.card, 0.0, &SCROLL_STYLE));
-        let slide = scroll_slide_offset(
-            entry_of(self.anchor()),
-            self.sequence.slide(),
-            closed,
-            surface_width,
-            0.0,
-        );
+        let slide = scroll_slide_offset(entry_of(self.anchor()), self.sequence.slide(), closed, surface_width, 0.0);
         let px = x + slide.dx;
         let py = top + rod + slide.dy;
-        let paper = Rect {
-            x: px,
-            y: py,
-            w: width,
-            h: visible,
-        };
-        paint_scroll(
-            canvas,
-            &scroll_geometry(paper, self.sequence.scroll(), &SCROLL_STYLE),
-            &SCROLL_STYLE,
-        );
+        let paper = Rect { x: px, y: py, w: width, h: visible };
+        paint_scroll(canvas, &scroll_geometry(paper, self.sequence.scroll(), &SCROLL_STYLE), &SCROLL_STYLE);
 
         self.regions.clear();
         self.dialog = Rect::default();
@@ -754,13 +663,7 @@ impl Panel {
         let mut dialog = Vec::new();
 
         canvas.set_opacity(grid);
-        canvas.begin_group(
-            paper,
-            GroupOptions {
-                clip: visible + 0.5 < full,
-                ..GroupOptions::default()
-            },
-        );
+        canvas.begin_group(paper, GroupOptions { clip: visible + 0.5 < full, ..GroupOptions::default() });
         let mut view_top = cfg::PADDING;
         if header {
             let p = palette();
@@ -780,13 +683,7 @@ impl Panel {
                 shadow: metrics::SHADOW_WIDGET,
                 ..StickerStyle::default()
             };
-            sticker(
-                canvas,
-                tag,
-                metrics::RADIUS_WIDGET,
-                self.content.tint(),
-                &style,
-            );
+            sticker(canvas, tag, metrics::RADIUS_WIDGET, self.content.tint(), &style);
             canvas.text(&title, &TITLE_STYLE, cfg::PADDING, title_y, p.text);
             let close = Rect {
                 x: width - cfg::PADDING - cfg::CLOSE_BUTTON,
@@ -794,15 +691,7 @@ impl Panel {
                 w: cfg::CLOSE_BUTTON,
                 h: cfg::CLOSE_BUTTON,
             };
-            selectable(
-                canvas,
-                close,
-                metrics::RADIUS_WIDGET,
-                false,
-                false,
-                p.accent_container,
-                1.0,
-            );
+            selectable(canvas, close, metrics::RADIUS_WIDGET, false, false, p.accent_container, 1.0);
             let glyph = canvas.measure(icons::CLOSE, &ICON_STYLE);
             canvas.text(
                 icons::CLOSE,
@@ -819,45 +708,20 @@ impl Panel {
                 w: close.x - cfg::ROW_GAP - cfg::PADDING,
                 h: cfg::HEADER_HEIGHT,
             };
-            self.content
-                .paint_header(canvas, header_box, &mut chrome_paint);
+            self.content.paint_header(canvas, header_box, &mut chrome_paint);
             let divider_y = cfg::PADDING + cfg::HEADER_HEIGHT + cfg::HEADER_DIVIDER_GAP;
-            canvas.rect(
-                Rect {
-                    x: cfg::PADDING,
-                    y: divider_y,
-                    w: width - 2.0 * cfg::PADDING,
-                    h: 1.0,
-                },
-                p.border_outer,
-            );
+            canvas.rect(Rect { x: cfg::PADDING, y: divider_y, w: width - 2.0 * cfg::PADDING, h: 1.0 }, p.border_outer);
             view_top = divider_y + 1.0 + cfg::CONTENT_GAP;
         }
         self.view_h = (full - cfg::PADDING - view_top).max(0.0);
-        self.scroll = self
-            .scroll
-            .clamp(0.0, (self.content_h - self.view_h).max(0.0));
+        self.scroll = self.scroll.clamp(0.0, (self.content_h - self.view_h).max(0.0));
         let inner_w = width - 2.0 * cfg::PADDING;
         canvas.begin_group(
-            Rect {
-                x: cfg::PADDING,
-                y: view_top,
-                w: inner_w,
-                h: self.view_h,
-            },
-            GroupOptions {
-                clip: true,
-                ..GroupOptions::default()
-            },
+            Rect { x: cfg::PADDING, y: view_top, w: inner_w, h: self.view_h },
+            GroupOptions { clip: true, ..GroupOptions::default() },
         );
-        let view = Rect {
-            x: 0.0,
-            y: 0.0,
-            w: inner_w,
-            h: self.view_h,
-        };
-        self.content
-            .paint(canvas, view, self.scroll, &mut PanelPaint::new(&mut body));
+        let view = Rect { x: 0.0, y: 0.0, w: inner_w, h: self.view_h };
+        self.content.paint(canvas, view, self.scroll, &mut PanelPaint::new(&mut body));
         canvas.end_group();
         canvas.end_group();
         canvas.set_opacity(1.0);
@@ -872,40 +736,17 @@ impl Panel {
             r.h = (bottom - r.y).max(0.0);
         }
 
-        let dialog_h = if self.closing() || !self.sequence.settled() {
-            0.0
-        } else {
-            self.content.dialog_height()
-        };
+        let dialog_h = if self.closing() || !self.sequence.settled() { 0.0 } else { self.content.dialog_height() };
         if dialog_h > 0.0 {
             let dialog_y = full + rod + cfg::GAP_BELOW_BAR;
-            canvas.begin_group(
-                Rect {
-                    x: px,
-                    y: py + dialog_y,
-                    w: width,
-                    h: dialog_h,
-                },
-                GroupOptions::default(),
-            );
-            let r = Rect {
-                x: 0.0,
-                y: 0.0,
-                w: width,
-                h: dialog_h,
-            };
-            self.content
-                .paint_dialog(canvas, r, &mut PanelPaint::new(&mut dialog));
+            canvas.begin_group(Rect { x: px, y: py + dialog_y, w: width, h: dialog_h }, GroupOptions::default());
+            let r = Rect { x: 0.0, y: 0.0, w: width, h: dialog_h };
+            self.content.paint_dialog(canvas, r, &mut PanelPaint::new(&mut dialog));
             canvas.end_group();
             for region in &mut dialog {
                 region.rect.y += dialog_y;
             }
-            self.dialog = Rect {
-                x: px,
-                y: py + dialog_y,
-                w: width,
-                h: dialog_h,
-            };
+            self.dialog = Rect { x: px, y: py + dialog_y, w: width, h: dialog_h };
         }
 
         self.regions.extend(dialog);

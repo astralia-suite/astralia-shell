@@ -10,28 +10,14 @@ use crate::render::sticker::{StickerStyle, sticker};
 use crate::render::theme::palette;
 use crate::render::tokens::{Color, WHITE, metrics, with_alpha};
 
-const TRANSPARENT: Color = Color {
-    r: 0.0,
-    g: 0.0,
-    b: 0.0,
-    a: 0.0,
-};
+const TRANSPARENT: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
 
 fn number_style() -> TextStyle {
-    TextStyle {
-        family: FontFamily::Text,
-        px: cfg::NUMBER_PX,
-        ..TextStyle::default()
-    }
+    TextStyle { family: FontFamily::Text, px: cfg::NUMBER_PX, ..TextStyle::default() }
 }
 
 fn flat(border_width: f32) -> StickerStyle {
-    StickerStyle {
-        outline: palette().border_outer,
-        border_width,
-        shadow: 0.0,
-        ..StickerStyle::default()
-    }
+    StickerStyle { outline: palette().border_outer, border_width, shadow: 0.0, ..StickerStyle::default() }
 }
 
 fn paint_cell(canvas: &mut dyn Canvas, model: &Model, cell: &Cell, scale: f32) {
@@ -68,13 +54,7 @@ fn paint_tile<C: Canvas>(
     let rect = model.tile_rect(tile);
     let radius = metrics::RADIUS_WIDGET * scale;
     if !art(canvas, tile, rect, radius) {
-        sticker(
-            canvas,
-            rect,
-            radius,
-            palette().surface_alt,
-            &flat(cfg::WINDOW_BORDER_WIDTH),
-        );
+        sticker(canvas, rect, radius, palette().surface_alt, &flat(cfg::WINDOW_BORDER_WIDTH));
     }
     let path = model.icon_path(&tile.window_class);
     if path.is_empty() {
@@ -108,47 +88,19 @@ fn paint_banner(canvas: &mut dyn Canvas, model: &Model) {
         return;
     };
     let (workspace, windows) = model.banner();
-    let label = format!(
-        "Workspace {workspace} · {windows} {}",
-        if windows == 1 { "window" } else { "windows" }
-    );
-    let style = TextStyle {
-        family: FontFamily::Text,
-        px: cfg::BANNER_PX,
-        ..TextStyle::default()
-    };
+    let label = format!("Workspace {workspace} · {windows} {}", if windows == 1 { "window" } else { "windows" });
+    let style = TextStyle { family: FontFamily::Text, px: cfg::BANNER_PX, ..TextStyle::default() };
     let size = canvas.measure(&label, &style);
     let w = size.w + 2.0 * cfg::BANNER_PAD;
-    let rect = Rect {
-        x: ((left + right - w) / 2.0).round(),
-        y: bottom + cfg::BANNER_GAP,
-        w,
-        h: cfg::BANNER_HEIGHT,
-    };
+    let rect = Rect { x: ((left + right - w) / 2.0).round(), y: bottom + cfg::BANNER_GAP, w, h: cfg::BANNER_HEIGHT };
     let p = palette();
-    sticker(
-        canvas,
-        rect,
-        metrics::RADIUS_CARD,
-        p.surface,
-        &flat(cfg::WORKSPACE_BORDER_WIDTH),
-    );
-    canvas.text(
-        &label,
-        &style,
-        rect.x + cfg::BANNER_PAD,
-        rect.y + (rect.h - size.h) / 2.0,
-        p.text,
-    );
+    sticker(canvas, rect, metrics::RADIUS_CARD, p.surface, &flat(cfg::WORKSPACE_BORDER_WIDTH));
+    canvas.text(&label, &style, rect.x + cfg::BANNER_PAD, rect.y + (rect.h - size.h) / 2.0, p.text);
 }
 
 /// Paints the open overview; `art` draws a tile's live picture and returns false when it has none,
 /// which leaves the placeholder card.
-pub fn paint<C: Canvas>(
-    canvas: &mut C,
-    model: &mut Model,
-    art: &mut impl FnMut(&mut C, &Tile, Rect, f32) -> bool,
-) {
+pub fn paint<C: Canvas>(canvas: &mut C, model: &mut Model, art: &mut impl FnMut(&mut C, &Tile, Rect, f32) -> bool) {
     if !model.is_open() || model.layout().cells.is_empty() {
         return;
     }
@@ -171,24 +123,9 @@ pub fn paint<C: Canvas>(
     if let Some(indicator) = model.indicator() {
         let p = palette();
         let radius = metrics::RADIUS_CARD * scale;
-        let shadow = Rect {
-            y: indicator.y + metrics::SHADOW_WIDGET * scale,
-            ..indicator
-        };
-        canvas.rounded(
-            shadow,
-            radius,
-            TRANSPARENT,
-            cfg::INDICATOR_BORDER_WIDTH,
-            p.border_outer,
-        );
-        canvas.rounded(
-            indicator,
-            radius,
-            TRANSPARENT,
-            cfg::INDICATOR_BORDER_WIDTH,
-            p.accent,
-        );
+        let shadow = Rect { y: indicator.y + metrics::SHADOW_WIDGET * scale, ..indicator };
+        canvas.rounded(shadow, radius, TRANSPARENT, cfg::INDICATOR_BORDER_WIDTH, p.border_outer);
+        canvas.rounded(indicator, radius, TRANSPARENT, cfg::INDICATOR_BORDER_WIDTH, p.accent);
     }
     canvas.set_opacity(1.0);
 }

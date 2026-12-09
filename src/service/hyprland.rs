@@ -12,8 +12,8 @@ use serde_json::Value;
 use crate::base::signal::Signal;
 use crate::render::tokens::Color;
 use crate::service::compositor::{
-    CloseScope, Compositor, CompositorClient, CompositorMonitor, CompositorState, CursorPosition,
-    Workspace, clients_in, connect_unix, json,
+    CloseScope, Compositor, CompositorClient, CompositorMonitor, CompositorState, CursorPosition, Workspace,
+    clients_in, connect_unix, json,
 };
 use crate::service::runtime;
 
@@ -47,12 +47,7 @@ fn request(socket_path: &str, command: &str) -> String {
 
 /// `std::from_chars` into an `int`: a leading optional `-` and digits, else `fallback`.
 fn to_int(text: &str, fallback: i32) -> i32 {
-    let digits = text
-        .strip_prefix('-')
-        .unwrap_or(text)
-        .bytes()
-        .take_while(u8::is_ascii_digit)
-        .count();
+    let digits = text.strip_prefix('-').unwrap_or(text).bytes().take_while(u8::is_ascii_digit).count();
     if digits == 0 {
         return fallback;
     }
@@ -61,18 +56,12 @@ fn to_int(text: &str, fallback: i32) -> i32 {
 }
 
 fn pair_value(array: Option<&Value>, index: usize, fallback: f64) -> f64 {
-    array
-        .and_then(|a| a.as_array())
-        .and_then(|a| a.get(index))
-        .and_then(Value::as_f64)
-        .unwrap_or(fallback)
+    array.and_then(|a| a.as_array()).and_then(|a| a.get(index)).and_then(Value::as_f64).unwrap_or(fallback)
 }
 
 /// The request and event socket paths of the running Hyprland instance.
 pub fn hypr_socket_paths() -> Option<(String, String)> {
-    let signature = std::env::var("HYPRLAND_INSTANCE_SIGNATURE")
-        .ok()
-        .filter(|s| !s.is_empty())?;
+    let signature = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok().filter(|s| !s.is_empty())?;
     let is_dir = |d: &str| std::path::Path::new(d).is_dir();
     let mut directory = std::env::var("XDG_RUNTIME_DIR")
         .ok()
@@ -85,10 +74,7 @@ pub fn hypr_socket_paths() -> Option<(String, String)> {
     if !is_dir(&directory) {
         return None;
     }
-    Some((
-        format!("{directory}/.socket.sock"),
-        format!("{directory}/.socket2.sock"),
-    ))
+    Some((format!("{directory}/.socket.sock"), format!("{directory}/.socket2.sock")))
 }
 
 pub fn hypr_parse_clients(reply: &str) -> Vec<CompositorClient> {
@@ -102,18 +88,10 @@ pub fn hypr_parse_clients(reply: &str) -> Vec<CompositorClient> {
             window_class: json::string(entry, "class"),
             title: json::string(entry, "title"),
             initial_title: json::string(entry, "initialTitle"),
-            workspace_id: entry
-                .get("workspace")
-                .map_or(-1, |w| json::number(w, "id", -1.0) as i32),
+            workspace_id: entry.get("workspace").map_or(-1, |w| json::number(w, "id", -1.0) as i32),
             monitor_id: json::number(entry, "monitor", -1.0) as i32,
-            at: [
-                pair_value(entry.get("at"), 0, 0.0),
-                pair_value(entry.get("at"), 1, 0.0),
-            ],
-            size: [
-                pair_value(entry.get("size"), 0, 100.0),
-                pair_value(entry.get("size"), 1, 100.0),
-            ],
+            at: [pair_value(entry.get("at"), 0, 0.0), pair_value(entry.get("at"), 1, 0.0)],
+            size: [pair_value(entry.get("size"), 0, 100.0), pair_value(entry.get("size"), 1, 100.0)],
             floating: json::boolean(entry, "floating", false),
             fullscreen: json::number(entry, "fullscreen", 0.0) as i32,
             pinned: json::boolean(entry, "pinned", false),
@@ -148,12 +126,7 @@ pub fn hypr_parse_workspaces(reply: &str, state: &mut CompositorState) {
         if workspace.id < 0 {
             continue;
         }
-        state
-            .by_monitor
-            .entry(json::string(entry, "monitor"))
-            .or_default()
-            .workspaces
-            .push(workspace);
+        state.by_monitor.entry(json::string(entry, "monitor")).or_default().workspaces.push(workspace);
     }
     for entry in state.by_monitor.values_mut() {
         entry.workspaces.sort_by_key(|w| w.id);
@@ -168,8 +141,7 @@ pub fn hypr_parse_monitors(reply: &str, state: &mut CompositorState) {
     for entry in &entries {
         let name = json::string(entry, "name");
         if let Some(workspace) = entry.get("activeWorkspace") {
-            state.by_monitor.entry(name.clone()).or_default().active_id =
-                json::number(workspace, "id", -1.0) as i32;
+            state.by_monitor.entry(name.clone()).or_default().active_id = json::number(workspace, "id", -1.0) as i32;
         }
         if json::boolean(entry, "focused", false) {
             state.focused_monitor = name.clone();
@@ -201,10 +173,7 @@ pub fn hypr_parse_cursor(reply: &str) -> Option<CursorPosition> {
     let v = json::parse(reply)?;
     v.get("x")?;
     v.get("y")?;
-    Some(CursorPosition {
-        x: json::number(&v, "x", 0.0),
-        y: json::number(&v, "y", 0.0),
-    })
+    Some(CursorPosition { x: json::number(&v, "x", 0.0), y: json::number(&v, "y", 0.0) })
 }
 
 const STRUCTURAL_EVENTS: [&str; 16] = [
@@ -237,11 +206,7 @@ pub fn hypr_apply_event(state: &mut CompositorState, line: &str) -> HyprEventKin
                 return HyprEventKind::None;
             }
             state.focused_monitor = parts[0].to_string();
-            state
-                .by_monitor
-                .entry(parts[0].to_string())
-                .or_default()
-                .active_id = to_int(parts[1], -1);
+            state.by_monitor.entry(parts[0].to_string()).or_default().active_id = to_int(parts[1], -1);
             HyprEventKind::Active
         }
         "workspacev2" => {
@@ -249,11 +214,7 @@ pub fn hypr_apply_event(state: &mut CompositorState, line: &str) -> HyprEventKin
                 return HyprEventKind::None;
             }
             let id = to_int(data.split(',').next().unwrap_or(""), -1);
-            state
-                .by_monitor
-                .entry(state.focused_monitor.clone())
-                .or_default()
-                .active_id = id;
+            state.by_monitor.entry(state.focused_monitor.clone()).or_default().active_id = id;
             HyprEventKind::Active
         }
         _ if STRUCTURAL_EVENTS.contains(&event) => HyprEventKind::Structural,
@@ -265,12 +226,7 @@ pub fn hypr_resolve_workspace(state: &CompositorState, id: i32, global: bool) ->
     if global || !(1..=WORKSPACES_PER_MONITOR).contains(&id) {
         return id;
     }
-    let active = state
-        .by_monitor
-        .get(&state.focused_monitor)
-        .map(|m| m.active_id)
-        .filter(|&a| a > 0)
-        .unwrap_or(1);
+    let active = state.by_monitor.get(&state.focused_monitor).map(|m| m.active_id).filter(|&a| a > 0).unwrap_or(1);
     (active - 1) / WORKSPACES_PER_MONITOR * WORKSPACES_PER_MONITOR + id
 }
 
@@ -279,11 +235,7 @@ pub fn hypr_lua_focus(workspace: i32) -> String {
 }
 
 pub fn hypr_lua_move(address: &str, workspace: i32, follow: bool) -> String {
-    let target = if address.is_empty() {
-        "activewindow".to_string()
-    } else {
-        format!("address:{address}")
-    };
+    let target = if address.is_empty() { "activewindow".to_string() } else { format!("address:{address}") };
     format!("hl.dsp.window.move({{window='{target}', workspace={workspace}, follow={follow}}})")
 }
 
@@ -293,10 +245,8 @@ pub fn hypr_lua_close(address: &str) -> String {
 
 pub fn hypr_lua_border(active: Color, inactive: Color) -> String {
     let rgba = |c: Color, alpha: &str| {
-        let hex: String = [c.r, c.g, c.b]
-            .iter()
-            .map(|ch| format!("{:02x}", (ch.clamp(0.0, 1.0) * 255.0 + 0.5) as i32))
-            .collect();
+        let hex: String =
+            [c.r, c.g, c.b].iter().map(|ch| format!("{:02x}", (ch.clamp(0.0, 1.0) * 255.0 + 0.5) as i32)).collect();
         format!("rgba({hex}{alpha})")
     };
     format!(
@@ -379,11 +329,7 @@ impl HyprlandCompositor {
 
     fn request(&self, command: &str) -> String {
         let path = self.request_path.borrow().clone();
-        if path.is_empty() {
-            String::new()
-        } else {
-            request(&path, command)
-        }
+        if path.is_empty() { String::new() } else { request(&path, command) }
     }
 
     fn dispatch(&self, lua: &str) {
@@ -392,23 +338,19 @@ impl HyprlandCompositor {
 
     fn move_all(&self, addresses: &[String], workspace_lua: &str) {
         for address in addresses {
-            self.dispatch(&format!("hl.dsp.window.move({{window='address:{address}', workspace={workspace_lua}, follow=false}})"));
+            self.dispatch(&format!(
+                "hl.dsp.window.move({{window='address:{address}', workspace={workspace_lua}, follow=false}})"
+            ));
         }
     }
 
     fn addresses_in(&self, scope: CloseScope, id: i32) -> Vec<String> {
-        clients_in(&self.state.borrow(), scope, id)
-            .iter()
-            .map(|c| c.address.clone())
-            .collect()
+        clients_in(&self.state.borrow(), scope, id).iter().map(|c| c.address.clone()).collect()
     }
 
     fn active_on_focused(&self) -> i32 {
         let state = self.state.borrow();
-        state
-            .by_monitor
-            .get(&state.focused_monitor)
-            .map_or(-1, |m| m.active_id)
+        state.by_monitor.get(&state.focused_monitor).map_or(-1, |m| m.active_id)
     }
 
     /// Applies one chunk of event lines and emits at most one signal for the batch.
@@ -422,9 +364,7 @@ impl HyprlandCompositor {
                 }
             }
             let kind = hypr_apply_event(&mut self.state.borrow_mut(), line);
-            if kind == HyprEventKind::Structural
-                || (kind == HyprEventKind::Active && result == HyprEventKind::None)
-            {
+            if kind == HyprEventKind::Structural || (kind == HyprEventKind::Active && result == HyprEventKind::None) {
                 result = kind;
             }
         }
@@ -456,10 +396,7 @@ async fn read_events(stream: Async<UnixStream>, compositor: Weak<HyprlandComposi
             continue;
         };
         let complete: Vec<u8> = pending.drain(..=last).collect();
-        let lines: Vec<String> = String::from_utf8_lossy(&complete)
-            .lines()
-            .map(str::to_string)
-            .collect();
+        let lines: Vec<String> = String::from_utf8_lossy(&complete).lines().map(str::to_string).collect();
         let Some(compositor) = compositor.upgrade() else {
             return;
         };
@@ -541,10 +478,7 @@ impl Compositor for HyprlandCompositor {
         if source < 0 || source == destination {
             return;
         }
-        self.move_all(
-            &self.addresses_in(CloseScope::Workspace, source),
-            &destination.to_string(),
-        );
+        self.move_all(&self.addresses_in(CloseScope::Workspace, source), &destination.to_string());
         self.focus_workspace(id, global);
     }
 
@@ -602,10 +536,7 @@ mod tests {
             r#"[{"address":"0x1","class":"kitty","title":"t","initialTitle":"Kitty","workspace":{"id":3,"name":"3"},"monitor":1,"at":[10,20],"size":[300,200],"floating":true,"fullscreen":2,"pinned":true,"focusHistoryID":4,"xwayland":true},{"address":"0x2"}]"#,
         );
         assert_eq!(clients.len(), 2, "two clients parse");
-        assert!(
-            clients[0].initial_title == "Kitty" && clients[1].initial_title.is_empty(),
-            "client initial title"
-        );
+        assert!(clients[0].initial_title == "Kitty" && clients[1].initial_title.is_empty(), "client initial title");
         assert!(
             clients[0].address == "0x1"
                 && clients[0].window_class == "kitty"
@@ -613,10 +544,7 @@ mod tests {
                 && clients[0].monitor_id == 1,
             "client identity"
         );
-        assert!(
-            clients[0].at == [10.0, 20.0] && clients[0].size == [300.0, 200.0],
-            "client geometry"
-        );
+        assert!(clients[0].at == [10.0, 20.0] && clients[0].size == [300.0, 200.0], "client geometry");
         assert!(
             clients[0].floating
                 && clients[0].fullscreen == 2
@@ -625,30 +553,18 @@ mod tests {
                 && clients[0].xwayland,
             "client flags"
         );
-        assert!(
-            clients[1].workspace_id == -1 && clients[1].size[0] == 100.0,
-            "missing fields take the defaults"
-        );
+        assert!(clients[1].workspace_id == -1 && clients[1].size[0] == 100.0, "missing fields take the defaults");
         assert!(
             hypr_parse_clients("garbage").is_empty() && hypr_parse_clients("{}").is_empty(),
             "invalid replies give no clients"
         );
         let mut moved = clients.clone();
-        assert!(
-            !hypr_order_differs(&clients, &moved),
-            "identical lists do not differ"
-        );
+        assert!(!hypr_order_differs(&clients, &moved), "identical lists do not differ");
         moved[0].at[0] = 99.0;
-        assert!(
-            hypr_order_differs(&clients, &moved),
-            "a moved window differs"
-        );
+        assert!(hypr_order_differs(&clients, &moved), "a moved window differs");
         let mut moved = clients.clone();
         moved.pop();
-        assert!(
-            hypr_order_differs(&clients, &moved),
-            "a different count differs"
-        );
+        assert!(hypr_order_differs(&clients, &moved), "a different count differs");
 
         let mut state = CompositorState::default();
         hypr_parse_workspaces(
@@ -660,11 +576,7 @@ mod tests {
             dp.len() == 2 && dp[0].id == 1 && dp[0].occupied && !dp[1].occupied,
             "workspaces are sorted and the special one is dropped"
         );
-        assert_eq!(
-            state.by_monitor["HDMI-1"].workspaces.len(),
-            1,
-            "workspaces group by monitor"
-        );
+        assert_eq!(state.by_monitor["HDMI-1"].workspaces.len(), 1, "workspaces group by monitor");
         hypr_parse_monitors(
             r#"[{"id":0,"name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"scale":1.5,"transform":1,"focused":true,"activeWorkspace":{"id":2},"reserved":[0,40,0,0]},{"id":1,"name":"HDMI-1","width":1280,"height":720,"activeWorkspace":{"id":11}}]"#,
             &mut state,
@@ -710,11 +622,7 @@ mod tests {
             HyprEventKind::Structural,
             "focus change is structural"
         );
-        assert_eq!(
-            hypr_apply_event(&mut state, "submap>>x"),
-            HyprEventKind::None,
-            "unrelated events are ignored"
-        );
+        assert_eq!(hypr_apply_event(&mut state, "submap>>x"), HyprEventKind::None, "unrelated events are ignored");
         let mut empty = CompositorState::default();
         assert_eq!(
             hypr_apply_event(&mut empty, "workspacev2>>3,three"),
@@ -722,24 +630,16 @@ mod tests {
             "a workspace event without a focused monitor is ignored"
         );
 
-        let mut state = CompositorState {
-            focused_monitor: "DP-1".into(),
-            ..Default::default()
-        };
+        let mut state = CompositorState { focused_monitor: "DP-1".into(), ..Default::default() };
         state.by_monitor.entry("DP-1".into()).or_default().active_id = 14;
         assert_eq!(
             hypr_resolve_workspace(&state, 3, false),
             13,
             "workspace ids resolve into the focused monitor's page"
         );
-        assert_eq!(
-            hypr_resolve_workspace(&state, 3, true),
-            3,
-            "global ids are kept"
-        );
+        assert_eq!(hypr_resolve_workspace(&state, 3, true), 3, "global ids are kept");
         assert!(
-            hypr_resolve_workspace(&state, 25, false) == 25
-                && hypr_resolve_workspace(&state, 0, false) == 0,
+            hypr_resolve_workspace(&state, 25, false) == 25 && hypr_resolve_workspace(&state, 0, false) == 0,
             "ids outside a page are kept"
         );
         assert_eq!(
@@ -747,11 +647,7 @@ mod tests {
             4,
             "without an active workspace the first page is used"
         );
-        assert_eq!(
-            hypr_lua_focus(5),
-            "hl.dsp.focus({workspace=5})",
-            "focus command"
-        );
+        assert_eq!(hypr_lua_focus(5), "hl.dsp.focus({workspace=5})", "focus command");
         assert_eq!(
             hypr_lua_move("0x9", 3, true),
             "hl.dsp.window.move({window='address:0x9', workspace=3, follow=true})",
@@ -762,15 +658,10 @@ mod tests {
             "hl.dsp.window.move({window='activewindow', workspace=3, follow=false})",
             "move command without an address targets the active window"
         );
-        assert_eq!(
-            hypr_lua_close("0x9"),
-            "hl.dsp.window.close({window='address:0x9'})",
-            "close command"
-        );
+        assert_eq!(hypr_lua_close("0x9"), "hl.dsp.window.close({window='address:0x9'})", "close command");
 
         assert!(
-            hypr_parse_gaps_out(r#"{"option":"general:gaps_out","css":"20 20 20 20","set":true}"#)
-                == 20
+            hypr_parse_gaps_out(r#"{"option":"general:gaps_out","css":"20 20 20 20","set":true}"#) == 20
                 && hypr_parse_gaps_out("x") == 0
                 && hypr_parse_gaps_out("{}") == 0,
             "gaps_out parses"
@@ -781,13 +672,9 @@ mod tests {
             "rounding parses"
         );
         let cursor = hypr_parse_cursor(r#"{"x":1610,"y":-27}"#).unwrap();
+        assert!(cursor.x == 1610.0 && cursor.y == -27.0, "cursor position parses");
         assert!(
-            cursor.x == 1610.0 && cursor.y == -27.0,
-            "cursor position parses"
-        );
-        assert!(
-            hypr_parse_cursor("unknown request").is_none()
-                && hypr_parse_cursor(r#"{"x":1}"#).is_none(),
+            hypr_parse_cursor("unknown request").is_none() && hypr_parse_cursor(r#"{"x":1}"#).is_none(),
             "a malformed cursor reply yields nothing"
         );
         assert_eq!(
@@ -796,31 +683,14 @@ mod tests {
             "border colours become a Lua config table"
         );
         assert!(
-            hypr_lua_border(
-                Color {
-                    r: 2.0,
-                    g: -1.0,
-                    b: 1.0,
-                    a: 1.0
-                },
-                Color {
-                    r: 0.0,
-                    g: 0.0,
-                    b: 0.0,
-                    a: 1.0
-                }
-            )
-            .contains("rgba(ff00ffee)"),
+            hypr_lua_border(Color { r: 2.0, g: -1.0, b: 1.0, a: 1.0 }, Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 })
+                .contains("rgba(ff00ffee)"),
             "border channels are clamped"
         );
     }
 
     /// Accepts one request, drains it, answers `reply`, then holds the connection open.
-    fn one_shot(
-        listener: UnixListener,
-        reply: Option<&'static str>,
-        hold: Duration,
-    ) -> std::thread::JoinHandle<()> {
+    fn one_shot(listener: UnixListener, reply: Option<&'static str>, hold: Duration) -> std::thread::JoinHandle<()> {
         std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut sink = Vec::new();
@@ -832,7 +702,8 @@ mod tests {
         })
     }
 
-    const ONE_CLIENT: &str = r#"[{"address": "0x1", "class": "kitty", "title": "t", "workspace": {"id": 1}, "monitor": 0, "at": [10, 0]}]"#;
+    const ONE_CLIENT: &str =
+        r#"[{"address": "0x1", "class": "kitty", "title": "t", "workspace": {"id": 1}, "monitor": 0, "at": [10, 0]}]"#;
 
     #[test]
     fn hypr_request_times_out() {
@@ -840,33 +711,19 @@ mod tests {
         let path = dir.path().join("h.sock");
         let compositor = HyprlandCompositor::with_paths(String::new(), String::new());
         compositor.set_request_socket(path.to_str().unwrap().into());
-        let server = one_shot(
-            UnixListener::bind(&path).unwrap(),
-            None,
-            Duration::from_millis(400),
-        );
+        let server = one_shot(UnixListener::bind(&path).unwrap(), None, Duration::from_millis(400));
         let start = Instant::now();
         let changed = compositor.refresh_clients();
         assert!(
             !changed && start.elapsed() < Duration::from_millis(300),
             "a stalled compositor times out and reads as no change"
         );
-        assert!(
-            compositor.state().clients.is_empty(),
-            "a timeout keeps the previous clients"
-        );
+        assert!(compositor.state().clients.is_empty(), "a timeout keeps the previous clients");
         server.join().unwrap();
 
         std::fs::remove_file(&path).unwrap();
-        let server = one_shot(
-            UnixListener::bind(&path).unwrap(),
-            Some(ONE_CLIENT),
-            Duration::ZERO,
-        );
-        assert!(
-            compositor.refresh_clients(),
-            "a new client list is a change"
-        );
+        let server = one_shot(UnixListener::bind(&path).unwrap(), Some(ONE_CLIENT), Duration::ZERO);
+        assert!(compositor.refresh_clients(), "a new client list is a change");
         assert!(
             compositor.state().clients.len() == 1 && compositor.state().clients[0].address == "0x1",
             "clients are stored"
@@ -880,21 +737,13 @@ mod tests {
         let path = dir.path().join("h.sock");
         let compositor = HyprlandCompositor::with_paths(String::new(), String::new());
         compositor.set_request_socket(path.to_str().unwrap().into());
-        let server = one_shot(
-            UnixListener::bind(&path).unwrap(),
-            Some(ONE_CLIENT),
-            Duration::ZERO,
-        );
+        let server = one_shot(UnixListener::bind(&path).unwrap(), Some(ONE_CLIENT), Duration::ZERO);
         assert!(compositor.refresh_clients());
         server.join().unwrap();
         std::fs::remove_file(&path).unwrap();
         let server = one_shot(UnixListener::bind(&path).unwrap(), None, Duration::ZERO);
         assert!(!compositor.refresh_clients(), "an empty reply is no change");
-        assert_eq!(
-            compositor.state().clients.len(),
-            1,
-            "an empty reply keeps the clients"
-        );
+        assert_eq!(compositor.state().clients.len(), 1, "an empty reply keeps the clients");
         server.join().unwrap();
     }
 
@@ -905,43 +754,26 @@ mod tests {
         let listener = UnixListener::bind(&path).unwrap();
         let mut event_loop: EventLoop<'static, ()> = EventLoop::try_new().unwrap();
         runtime::attach(&event_loop.handle()).unwrap();
-        let compositor =
-            HyprlandCompositor::with_paths(String::new(), path.to_str().unwrap().into());
+        let compositor = HyprlandCompositor::with_paths(String::new(), path.to_str().unwrap().into());
         let (mut events, _) = listener.accept().unwrap();
         let (active, structure) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
         let (a, s) = (active.clone(), structure.clone());
-        compositor
-            .active_changed()
-            .connect(move |_| a.set(a.get() + 1));
-        compositor
-            .structure_changed()
-            .connect(move |_| s.set(s.get() + 1));
+        compositor.active_changed().connect(move |_| a.set(a.get() + 1));
+        compositor.structure_changed().connect(move |_| s.set(s.get() + 1));
         let mut pump = |done: &dyn Fn() -> bool| {
             let deadline = Instant::now() + Duration::from_secs(2);
             while !done() && Instant::now() < deadline {
-                event_loop
-                    .dispatch(Duration::from_millis(20), &mut ())
-                    .unwrap();
+                event_loop.dispatch(Duration::from_millis(20), &mut ()).unwrap();
             }
         };
         events.write_all(b"focusedmonv2>>DP-1,2\n").unwrap();
         pump(&|| active.get() > 0);
         assert_eq!(active.get(), 1, "an active event fires active_changed");
         assert_eq!(compositor.state().by_monitor["DP-1"].active_id, 2);
-        events
-            .write_all(b"workspacev2>>3,3\nactivewindowv2>>abc\n")
-            .unwrap();
+        events.write_all(b"workspacev2>>3,3\nactivewindowv2>>abc\n").unwrap();
         pump(&|| structure.get() > 0);
-        assert_eq!(
-            structure.get(),
-            1,
-            "a batch with a structural event fires structure_changed once"
-        );
-        assert_eq!(
-            active.get(),
-            1,
-            "the structural refresh replaces the active signal"
-        );
+        assert_eq!(structure.get(), 1, "a batch with a structural event fires structure_changed once");
+        assert_eq!(active.get(), 1, "the structural refresh replaces the active signal");
         assert_eq!(compositor.state().by_monitor["DP-1"].active_id, 3);
     }
 
@@ -951,17 +783,11 @@ mod tests {
         let path = dir.path().join("h.sock");
         let mut event_loop: EventLoop<'static, ()> = EventLoop::try_new().unwrap();
         runtime::attach(&event_loop.handle()).unwrap();
-        let compositor =
-            HyprlandCompositor::with_paths(path.to_str().unwrap().into(), String::new());
-        assert!(
-            compositor.state().monitors.is_empty(),
-            "no socket yet, nothing loaded"
-        );
+        let compositor = HyprlandCompositor::with_paths(path.to_str().unwrap().into(), String::new());
+        assert!(compositor.state().monitors.is_empty(), "no socket yet, nothing loaded");
         let structure = Rc::new(Cell::new(0));
         let s = structure.clone();
-        compositor
-            .structure_changed()
-            .connect(move |_| s.set(s.get() + 1));
+        compositor.structure_changed().connect(move |_| s.set(s.get() + 1));
         let listener = UnixListener::bind(&path).unwrap();
         std::thread::spawn(move || {
             for stream in listener.incoming() {
@@ -969,12 +795,8 @@ mod tests {
                 let mut command = String::new();
                 let _ = stream.read_to_string(&mut command);
                 let reply = match command.as_str() {
-                    "j/workspaces" => {
-                        r#"[{"id": 1, "name": "1", "monitor": "DP-1", "windows": 1}]"#
-                    }
-                    "j/monitors" => {
-                        r#"[{"id": 0, "name": "DP-1", "focused": true, "activeWorkspace": {"id": 1}}]"#
-                    }
+                    "j/workspaces" => r#"[{"id": 1, "name": "1", "monitor": "DP-1", "windows": 1}]"#,
+                    "j/monitors" => r#"[{"id": 0, "name": "DP-1", "focused": true, "activeWorkspace": {"id": 1}}]"#,
                     "j/clients" => ONE_CLIENT,
                     _ => r#"{"css": "8 8 8 8"}"#,
                 };
@@ -983,20 +805,10 @@ mod tests {
         });
         let deadline = Instant::now() + Duration::from_secs(3);
         while structure.get() == 0 && Instant::now() < deadline {
-            event_loop
-                .dispatch(Duration::from_millis(20), &mut ())
-                .unwrap();
+            event_loop.dispatch(Duration::from_millis(20), &mut ()).unwrap();
         }
-        assert_eq!(
-            structure.get(),
-            1,
-            "a late answer loads the state and fires structure_changed"
-        );
+        assert_eq!(structure.get(), 1, "a late answer loads the state and fires structure_changed");
         assert_eq!(compositor.state().by_monitor["DP-1"].active_id, 1);
-        assert_eq!(
-            compositor.state().gaps_out_px,
-            Some(8),
-            "the gaps load with the retry"
-        );
+        assert_eq!(compositor.state().gaps_out_px, Some(8), "the gaps load with the retry");
     }
 }

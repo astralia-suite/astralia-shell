@@ -30,21 +30,14 @@ pub fn run() -> io::Result<()> {
         ::log::info!("wayland: headless");
         let event_loop: EventLoop<App> = EventLoop::try_new().map_err(io::Error::other)?;
         let services = start(&event_loop)?;
-        let app = App {
-            signal: event_loop.get_signal(),
-            services: Some(services),
-        };
+        let app = App { signal: event_loop.get_signal(), services: Some(services) };
         return serve(event_loop, app);
     }
     let event_loop: EventLoop<wayland::State> = EventLoop::try_new().map_err(io::Error::other)?;
     let services = start(&event_loop)?;
-    let core = App {
-        signal: event_loop.get_signal(),
-        services: Some(services),
-    };
+    let core = App { signal: event_loop.get_signal(), services: Some(services) };
     // Connected before the socket is bound, so a failed start leaves no socket behind.
-    let state = wayland::connect(core, &event_loop.handle())
-        .map_err(|e| io::Error::other(format!("wayland: {e}")))?;
+    let state = wayland::connect(core, &event_loop.handle()).map_err(|e| io::Error::other(format!("wayland: {e}")))?;
     serve(event_loop, state)
 }
 
@@ -62,15 +55,7 @@ fn start<D: AsMut<App> + 'static>(event_loop: &EventLoop<'static, D>) -> io::Res
     Services::start(&handle)
 }
 
-fn serve<D: shell::Host + AsMut<App> + 'static>(
-    mut event_loop: EventLoop<'static, D>,
-    mut data: D,
-) -> io::Result<()> {
-    ipc::insert(
-        &event_loop.handle(),
-        ipc::Server::bind(&paths::runtime_path(".sock"))?,
-    )?;
-    event_loop
-        .run(None, &mut data, |_| {})
-        .map_err(io::Error::other)
+fn serve<D: shell::Host + AsMut<App> + 'static>(mut event_loop: EventLoop<'static, D>, mut data: D) -> io::Result<()> {
+    ipc::insert(&event_loop.handle(), ipc::Server::bind(&paths::runtime_path(".sock"))?)?;
+    event_loop.run(None, &mut data, |_| {}).map_err(io::Error::other)
 }

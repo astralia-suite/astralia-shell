@@ -35,11 +35,7 @@ impl Egl {
         let instance = egl::Instance::new(egl::Static);
         // SAFETY: the surfaceless platform takes no native display.
         let display = unsafe {
-            instance.get_platform_display(
-                PLATFORM_SURFACELESS_MESA,
-                egl::DEFAULT_DISPLAY,
-                &[egl::ATTRIB_NONE],
-            )
+            instance.get_platform_display(PLATFORM_SURFACELESS_MESA, egl::DEFAULT_DISPLAY, &[egl::ATTRIB_NONE])
         }
         .map_err(|e| format!("egl: no surfaceless display: {e}"))?;
         // The surfaceless platform has no window configs.
@@ -51,12 +47,8 @@ impl Egl {
         display: egl::Display,
         surface_type: egl::Int,
     ) -> Result<Egl, String> {
-        instance
-            .initialize(display)
-            .map_err(|e| format!("egl: eglInitialize failed: {e}"))?;
-        instance
-            .bind_api(egl::OPENGL_ES_API)
-            .map_err(|e| format!("egl: eglBindAPI failed: {e}"))?;
+        instance.initialize(display).map_err(|e| format!("egl: eglInitialize failed: {e}"))?;
+        instance.bind_api(egl::OPENGL_ES_API).map_err(|e| format!("egl: eglBindAPI failed: {e}"))?;
         let config_attribs = [
             egl::SURFACE_TYPE,
             surface_type,
@@ -94,10 +86,7 @@ impl Egl {
                 LOSE_CONTEXT_ON_RESET_EXT,
             ];
             if purge {
-                attribs.extend([
-                    GENERATE_RESET_ON_VIDEO_MEMORY_PURGE_NV,
-                    egl::TRUE as egl::Int,
-                ]);
+                attribs.extend([GENERATE_RESET_ON_VIDEO_MEMORY_PURGE_NV, egl::TRUE as egl::Int]);
             }
             attribs.push(egl::NONE);
             match instance.create_context(display, config, None, &attribs) {
@@ -119,44 +108,25 @@ impl Egl {
             Some(c) => c,
             None => instance
                 .create_context(display, config, None, &context_attribs)
-                .map_err(|e| {
-                    format!(
-                        "egl: OpenGL ES 2.0 context creation failed, egl error 0x{:04x}",
-                        e.native()
-                    )
-                })?,
+                .map_err(|e| format!("egl: OpenGL ES 2.0 context creation failed, egl error 0x{:04x}", e.native()))?,
         };
 
         let rest_surface = if has("EGL_KHR_surfaceless_context") {
             None
         } else {
             let surface = instance
-                .create_pbuffer_surface(
-                    display,
-                    config,
-                    &[egl::WIDTH, 1, egl::HEIGHT, 1, egl::NONE],
-                )
+                .create_pbuffer_surface(display, config, &[egl::WIDTH, 1, egl::HEIGHT, 1, egl::NONE])
                 .map_err(|e| format!("egl: rest pbuffer failed: {e}"))?;
             ::log::info!("egl: no EGL_KHR_surfaceless_context, resting on a 1x1 pbuffer");
             Some(surface)
         };
-        Ok(Egl {
-            egl: instance,
-            display,
-            config,
-            context,
-            rest_surface,
-            context_attribs,
-        })
+        Ok(Egl { egl: instance, display, config, context, rest_surface, context_attribs })
     }
 
     /// Makes the context current on `surface`, or on the rest surface for `None`.
     pub fn make_current(&self, surface: Option<egl::Surface>) -> bool {
         let target = surface.or(self.rest_surface);
-        if let Err(e) = self
-            .egl
-            .make_current(self.display, target, target, Some(self.context))
-        {
+        if let Err(e) = self.egl.make_current(self.display, target, target, Some(self.context)) {
             ::log::error!("egl: eglMakeCurrent failed 0x{:04x}", e.native());
             return false;
         }
@@ -170,15 +140,8 @@ impl Egl {
     /// A context sharing objects with the main one, created with its exact attributes, for a render thread.
     pub fn share_context(&self) -> Option<egl::Context> {
         self.egl
-            .create_context(
-                self.display,
-                self.config,
-                Some(self.context),
-                &self.context_attribs,
-            )
-            .inspect_err(|e| {
-                ::log::error!("egl: share context creation failed 0x{:04x}", e.native())
-            })
+            .create_context(self.display, self.config, Some(self.context), &self.context_attribs)
+            .inspect_err(|e| ::log::error!("egl: share context creation failed 0x{:04x}", e.native()))
             .ok()
     }
 
@@ -203,9 +166,7 @@ pub fn load_gl(instance: &egl::Instance<egl::Static>) -> glow::Context {
     // SAFETY: the loader returns EGL's own entry points for the current client API.
     unsafe {
         glow::Context::from_loader_function(|name| {
-            instance
-                .get_proc_address(name)
-                .map_or(std::ptr::null(), |f| f as *const c_void)
+            instance.get_proc_address(name).map_or(std::ptr::null(), |f| f as *const c_void)
         })
     }
 }

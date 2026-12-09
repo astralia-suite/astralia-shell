@@ -2,7 +2,9 @@
 //! and deletions, and tells it where its caret is.
 
 use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
-use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::zwp_text_input_v3::{ChangeCause, ContentHint, ContentPurpose, ZwpTextInputV3};
+use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::zwp_text_input_v3::{
+    ChangeCause, ContentHint, ContentPurpose, ZwpTextInputV3,
+};
 use wayland_client::QueueHandle;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
@@ -105,12 +107,7 @@ pub struct TextInput {
 }
 
 impl TextInput {
-    pub fn bind(
-        &mut self,
-        manager: &ZwpTextInputManagerV3,
-        seat: &WlSeat,
-        qh: &QueueHandle<State>,
-    ) {
+    pub fn bind(&mut self, manager: &ZwpTextInputManagerV3, seat: &WlSeat, qh: &QueueHandle<State>) {
         if self.object.is_some() {
             return;
         }
@@ -119,9 +116,7 @@ impl TextInput {
     }
 
     fn accepts(&self) -> bool {
-        self.active.as_ref().is_some_and(|(s, _)| {
-            self.entered.as_ref() == Some(s) || self.focus.as_ref() == Some(s)
-        })
+        self.active.as_ref().is_some_and(|(s, _)| self.entered.as_ref() == Some(s) || self.focus.as_ref() == Some(s))
     }
 
     /// The field on `surface` takes the input method, with its caret at `state`.
@@ -238,17 +233,10 @@ impl TextInput {
         if !self.enabled || !self.accepts() {
             return;
         }
-        let purpose = if state.purpose == TextInputPurpose::Password {
-            ContentPurpose::Password
-        } else {
-            ContentPurpose::Normal
-        };
+        let purpose =
+            if state.purpose == TextInputPurpose::Password { ContentPurpose::Password } else { ContentPurpose::Normal };
         object.set_content_type(ContentHint::None, purpose);
-        object.set_text_change_cause(if from_input_method {
-            ChangeCause::InputMethod
-        } else {
-            ChangeCause::Other
-        });
+        object.set_text_change_cause(if from_input_method { ChangeCause::InputMethod } else { ChangeCause::Other });
         object.set_cursor_rectangle(
             state.cursor_rect_x,
             state.cursor_rect_y,
@@ -296,16 +284,8 @@ mod tests {
         let edit = pending.take();
         let mut log = Log::default();
         edit.apply(&mut log);
-        assert_eq!(
-            log.0,
-            ["delete 2", "commit a", "preedit か"],
-            "a done applies delete, then commit, then preedit"
-        );
-        assert_eq!(
-            pending.take(),
-            TextInputEdit::default(),
-            "the pending edit starts over after a done"
-        );
+        assert_eq!(log.0, ["delete 2", "commit a", "preedit か"], "a done applies delete, then commit, then preedit");
+        assert_eq!(pending.take(), TextInputEdit::default(), "the pending edit starts over after a done");
         let mut none = Log::default();
         TextInputEdit::default().apply(&mut none);
         assert!(none.0.is_empty(), "an empty edit touches nothing");

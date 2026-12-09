@@ -134,86 +134,27 @@ pub struct FlurrySlash {
 pub const REFERENCE_WIDTH: f32 = 16.0;
 pub const REFERENCE_HEIGHT: f32 = 9.0;
 pub const FLURRY_SLASHES: [FlurrySlash; FLURRY_COUNT] = [
-    FlurrySlash {
-        degrees: -89.0,
-        offset: 0.28,
-        start_ms: 480.0,
-    },
-    FlurrySlash {
-        degrees: 34.0,
-        offset: 0.16,
-        start_ms: 560.0,
-    },
-    FlurrySlash {
-        degrees: -10.0,
-        offset: -0.22,
-        start_ms: 720.0,
-    },
-    FlurrySlash {
-        degrees: -32.0,
-        offset: 0.16,
-        start_ms: 800.0,
-    },
-    FlurrySlash {
-        degrees: -63.0,
-        offset: -0.29,
-        start_ms: 830.0,
-    },
-    FlurrySlash {
-        degrees: 11.0,
-        offset: 0.26,
-        start_ms: 880.0,
-    },
-    FlurrySlash {
-        degrees: 77.0,
-        offset: -0.30,
-        start_ms: 910.0,
-    },
-    FlurrySlash {
-        degrees: 53.0,
-        offset: 0.34,
-        start_ms: 960.0,
-    },
-    FlurrySlash {
-        degrees: -79.0,
-        offset: -0.34,
-        start_ms: 1040.0,
-    },
-    FlurrySlash {
-        degrees: 69.0,
-        offset: 0.30,
-        start_ms: 1070.0,
-    },
-    FlurrySlash {
-        degrees: -71.0,
-        offset: -0.30,
-        start_ms: 1120.0,
-    },
-    FlurrySlash {
-        degrees: -55.0,
-        offset: 0.23,
-        start_ms: 1200.0,
-    },
-    FlurrySlash {
-        degrees: 85.0,
-        offset: -0.29,
-        start_ms: 1220.0,
-    },
-    FlurrySlash {
-        degrees: 61.0,
-        offset: 0.25,
-        start_ms: 1240.0,
-    },
+    FlurrySlash { degrees: -89.0, offset: 0.28, start_ms: 480.0 },
+    FlurrySlash { degrees: 34.0, offset: 0.16, start_ms: 560.0 },
+    FlurrySlash { degrees: -10.0, offset: -0.22, start_ms: 720.0 },
+    FlurrySlash { degrees: -32.0, offset: 0.16, start_ms: 800.0 },
+    FlurrySlash { degrees: -63.0, offset: -0.29, start_ms: 830.0 },
+    FlurrySlash { degrees: 11.0, offset: 0.26, start_ms: 880.0 },
+    FlurrySlash { degrees: 77.0, offset: -0.30, start_ms: 910.0 },
+    FlurrySlash { degrees: 53.0, offset: 0.34, start_ms: 960.0 },
+    FlurrySlash { degrees: -79.0, offset: -0.34, start_ms: 1040.0 },
+    FlurrySlash { degrees: 69.0, offset: 0.30, start_ms: 1070.0 },
+    FlurrySlash { degrees: -71.0, offset: -0.30, start_ms: 1120.0 },
+    FlurrySlash { degrees: -55.0, offset: 0.23, start_ms: 1200.0 },
+    FlurrySlash { degrees: 85.0, offset: -0.29, start_ms: 1220.0 },
+    FlurrySlash { degrees: 61.0, offset: 0.25, start_ms: 1240.0 },
 ];
 
 // Transition timeline as shares of progress
 pub const SLASH_FIRST_START: f32 = SLASH_FIRST_START_MS / SLASH_MS;
 pub const SLASH_DRAW_SPAN: f32 = SLASH_STRIKE_MS / SLASH_MS;
-pub const SLASH_FINAL_START: f32 = (SLASH_FIRST_START_MS
-    + FLURRY_SLASHES[FLURRY_COUNT - 1].start_ms
-    + SLASH_STRIKE_MS
-    + SLASH_WAIT_MS)
-    / SLASH_MS;
+pub const SLASH_FINAL_START: f32 =
+    (SLASH_FIRST_START_MS + FLURRY_SLASHES[FLURRY_COUNT - 1].start_ms + SLASH_STRIKE_MS + SLASH_WAIT_MS) / SLASH_MS;
 pub const SLASH_FINAL_DRAW_SPAN: f32 = SLASH_FINAL_DRAW_MS / SLASH_MS;
 pub const SLASH_FINAL_FADE: f32 = SLASH_FINAL_FADE_MS / SLASH_MS;
 pub const SLASH_IMPACT_SPAN: f32 = SLASH_IMPACT_MS / SLASH_MS;

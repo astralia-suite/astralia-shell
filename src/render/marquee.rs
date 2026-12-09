@@ -1,8 +1,6 @@
 //! Text too wide for its box scrolls back and forth: pause, scroll to the end, pause, snap back.
 
-use crate::base::animation::{
-    AnimationManager, Easing, Value, instant, unique_owner, value, writer,
-};
+use crate::base::animation::{AnimationManager, Easing, Value, instant, unique_owner, value, writer};
 use crate::render::canvas::{Canvas, GroupOptions, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::tokens::Color;
@@ -45,57 +43,25 @@ fn start_pause_at_start(am: &mut AnimationManager, offset: Value, owner: u64, ov
         return;
     }
     let next = move |am: &mut AnimationManager| start_scroll(am, offset, owner, overflow);
-    am.animate(
-        0.0,
-        0.0,
-        MARQUEE_PAUSE_MS,
-        Easing::Linear,
-        |_| {},
-        Some(Box::new(next)),
-        owner,
-    );
+    am.animate(0.0, 0.0, MARQUEE_PAUSE_MS, Easing::Linear, |_| {}, Some(Box::new(next)), owner);
 }
 
 fn start_scroll(am: &mut AnimationManager, offset: Value, owner: u64, overflow: f32) {
     let duration_ms = overflow / MARQUEE_SPEED_PX_PER_SEC * 1000.0;
     let set = writer(&offset);
     let next = move |am: &mut AnimationManager| start_pause_at_end(am, offset, owner, overflow);
-    am.animate(
-        0.0,
-        overflow,
-        duration_ms,
-        Easing::Linear,
-        set,
-        Some(Box::new(next)),
-        owner,
-    );
+    am.animate(0.0, overflow, duration_ms, Easing::Linear, set, Some(Box::new(next)), owner);
 }
 
 fn start_pause_at_end(am: &mut AnimationManager, offset: Value, owner: u64, overflow: f32) {
     let next = move |am: &mut AnimationManager| start_snap(am, offset, owner, overflow);
-    am.animate(
-        overflow,
-        overflow,
-        MARQUEE_PAUSE_MS,
-        Easing::Linear,
-        |_| {},
-        Some(Box::new(next)),
-        owner,
-    );
+    am.animate(overflow, overflow, MARQUEE_PAUSE_MS, Easing::Linear, |_| {}, Some(Box::new(next)), owner);
 }
 
 fn start_snap(am: &mut AnimationManager, offset: Value, owner: u64, overflow: f32) {
     let set = writer(&offset);
     let next = move |am: &mut AnimationManager| start_pause_at_start(am, offset, owner, overflow);
-    am.animate(
-        overflow,
-        0.0,
-        0.0,
-        Easing::Linear,
-        set,
-        Some(Box::new(next)),
-        owner,
-    );
+    am.animate(overflow, 0.0, 0.0, Easing::Linear, set, Some(Box::new(next)), owner);
 }
 
 /// Starts, restarts (new text or box width) or stops the scroll for this frame's inputs.
@@ -158,18 +124,7 @@ pub fn draw_marquee_text(
         canvas.text(text, &style, x, y, color);
         return;
     }
-    canvas.begin_group(
-        Rect {
-            x,
-            y,
-            w: width,
-            h: size.h,
-        },
-        GroupOptions {
-            clip: true,
-            ..GroupOptions::default()
-        },
-    );
+    canvas.begin_group(Rect { x, y, w: width, h: size.h }, GroupOptions { clip: true, ..GroupOptions::default() });
     canvas.text(text, &style, -s.scroll_offset.get(), 0.0, color);
     canvas.end_group();
 }
@@ -184,75 +139,26 @@ mod tests {
 
     #[test]
     fn marquee_fits_draws_plain() {
-        let (mut c, mut am, mut s) = (
-            RecordingCanvas::default(),
-            AnimationManager::default(),
-            MarqueeTextState::new(),
-        );
-        draw_marquee_text(
-            &mut c,
-            &mut am,
-            &mut s,
-            "abc",
-            TextStyle::default(),
-            5.0,
-            6.0,
-            100.0,
-            WHITE,
-        );
+        let (mut c, mut am, mut s) = (RecordingCanvas::default(), AnimationManager::default(), MarqueeTextState::new());
+        draw_marquee_text(&mut c, &mut am, &mut s, "abc", TextStyle::default(), 5.0, 6.0, 100.0, WHITE);
         assert_eq!(c.ops.len(), 1);
-        assert_eq!(
-            (c.ops[0].kind, c.ops[0].rect.x, c.ops[0].rect.y),
-            (OpKind::Text, 5.0, 6.0)
-        );
+        assert_eq!((c.ops[0].kind, c.ops[0].rect.x, c.ops[0].rect.y), (OpKind::Text, 5.0, 6.0));
         assert!(!s.marqueeing && !am.has_active());
     }
 
     #[test]
     fn marquee_overflow_scrolls_clipped() {
-        let (mut c, mut am, mut s) = (
-            RecordingCanvas::default(),
-            AnimationManager::default(),
-            MarqueeTextState::new(),
-        );
+        let (mut c, mut am, mut s) = (RecordingCanvas::default(), AnimationManager::default(), MarqueeTextState::new());
         let start = Instant::now();
-        draw_marquee_text(
-            &mut c,
-            &mut am,
-            &mut s,
-            "abcdefghij",
-            TextStyle::default(),
-            0.0,
-            0.0,
-            40.0,
-            WHITE,
-        ); // 90 px in 40
+        draw_marquee_text(&mut c, &mut am, &mut s, "abcdefghij", TextStyle::default(), 0.0, 0.0, 40.0, WHITE); // 90 px in 40
         assert!(s.marqueeing);
         assert_eq!(c.ops[0].kind, OpKind::BeginGroup);
-        assert_eq!(
-            c.ops[0].rect,
-            Rect {
-                x: 0.0,
-                y: 0.0,
-                w: 40.0,
-                h: 20.0
-            }
-        );
+        assert_eq!(c.ops[0].rect, Rect { x: 0.0, y: 0.0, w: 40.0, h: 20.0 });
         am.tick(start + Duration::from_secs(2)); // the 1.2 s pause ends, the scroll starts
         am.tick(start + Duration::from_secs(5)); // 50 px at 35 px/s has finished
         assert_eq!(s.scroll_offset.get(), 50.0);
         c.ops.clear();
-        draw_marquee_text(
-            &mut c,
-            &mut am,
-            &mut s,
-            "abcdefghij",
-            TextStyle::default(),
-            0.0,
-            0.0,
-            40.0,
-            WHITE,
-        );
+        draw_marquee_text(&mut c, &mut am, &mut s, "abcdefghij", TextStyle::default(), 0.0, 0.0, 40.0, WHITE);
         assert_eq!(c.ops[1].rect.x, -50.0);
     }
 

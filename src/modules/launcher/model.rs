@@ -21,14 +21,11 @@ use crate::service::runtime;
 use super::apps::search_apps;
 use super::desktop_entry::{DesktopEntry, desktop_entry_stamp, scan_desktop_entries};
 use super::files::{
-    FileEntry, collapse_home, fd_search_argv, fd_search_parse_output, list_directory, score_path,
-    to_glob_pattern,
+    FileEntry, collapse_home, fd_search_argv, fd_search_parse_output, list_directory, score_path, to_glob_pattern,
 };
 use super::index::{FileIndex, file_index_build, file_index_search};
 use super::launch::{launch_app, launch_non_drun, launch_submenu_action};
-use super::search::{
-    DrunKind, DrunResult, LauncherMode, combined_drun_results, detect_mode_and_query,
-};
+use super::search::{DrunKind, DrunResult, LauncherMode, combined_drun_results, detect_mode_and_query};
 use super::submenu::{SubmenuEntry, SubmenuIcon, SubmenuScreen, SubmenuState};
 use super::visits::VisitStore;
 
@@ -49,20 +46,9 @@ pub struct Row {
 /// Work finished off the loop, applied by `Model::poll`. Each carries the generation it was started under.
 pub enum Done {
     Debounce(u64),
-    Index {
-        generation: u64,
-        index: Arc<FileIndex>,
-        ms: u128,
-    },
-    Search {
-        generation: u64,
-        files: Vec<FileEntry>,
-    },
-    Fd {
-        generation: u64,
-        dirs: bool,
-        output: Option<String>,
-    },
+    Index { generation: u64, index: Arc<FileIndex>, ms: u128 },
+    Search { generation: u64, files: Vec<FileEntry> },
+    Fd { generation: u64, dirs: bool, output: Option<String> },
 }
 
 /// Where finished work waits for the loop; `wake` tells the host to poll.
@@ -331,11 +317,7 @@ impl Model {
     /// Searches from home, or from `/` when `global`; reloads the apps when their files changed.
     pub fn open(&mut self, global: bool) {
         let home = home();
-        self.search_root = if global || home.is_empty() {
-            "/".into()
-        } else {
-            home
-        };
+        self.search_root = if global || home.is_empty() { "/".into() } else { home };
         let stamp = desktop_entry_stamp();
         if !self.apps_loaded || stamp != self.apps_stamp {
             self.apps = scan_desktop_entries();
@@ -358,16 +340,9 @@ impl Model {
         if self.search_root == "/" || (self.indexing && self.index_root == self.search_root) {
             return;
         }
-        let fresh = self.index_built.is_some_and(|built| {
-            built.elapsed() < Duration::from_secs(cfg::INDEX_REFRESH_S as u64)
-        });
-        if !self.indexing
-            && self
-                .index
-                .as_ref()
-                .is_some_and(|i| i.root == self.search_root)
-            && fresh
-        {
+        let fresh =
+            self.index_built.is_some_and(|built| built.elapsed() < Duration::from_secs(cfg::INDEX_REFRESH_S as u64));
+        if !self.indexing && self.index.as_ref().is_some_and(|i| i.root == self.search_root) && fresh {
             return;
         }
         if let Some(cancel) = &self.index_cancel {
@@ -378,22 +353,11 @@ impl Model {
         self.index_root = self.search_root.clone();
         self.indexing = true;
         self.index_generation += 1;
-        let (generation, root, inbox) = (
-            self.index_generation,
-            self.index_root.clone(),
-            Rc::downgrade(&self.inbox),
-        );
+        let (generation, root, inbox) = (self.index_generation, self.index_root.clone(), Rc::downgrade(&self.inbox));
         runtime::spawn(async move {
             let started = Instant::now();
             let built = blocking::unblock(move || file_index_build(&root, &cancel)).await;
-            post(
-                &inbox,
-                Done::Index {
-                    generation,
-                    index: Arc::new(built),
-                    ms: started.elapsed().as_millis(),
-                },
-            );
+            post(&inbox, Done::Index { generation, index: Arc::new(built), ms: started.elapsed().as_millis() });
         });
     }
 
@@ -410,22 +374,14 @@ impl Model {
         self.selected = None;
         self.hovered = None;
         self.close_requested = false;
-        (
-            self.height_target,
-            self.highlight_target,
-            self.scroll_target,
-        ) = (-1.0, -1.0, -1.0);
+        (self.height_target, self.highlight_target, self.scroll_target) = (-1.0, -1.0, -1.0);
         for owner in [OWNER_HEIGHT, OWNER_HIGHLIGHT, OWNER_SCROLL] {
             self.animations.cancel_owner(owner);
         }
     }
 
     pub fn item_count(&self) -> usize {
-        if self.submenu.screen == SubmenuScreen::Search {
-            self.results.len()
-        } else {
-            self.submenu.items.len()
-        }
+        if self.submenu.screen == SubmenuScreen::Search { self.results.len() } else { self.submenu.items.len() }
     }
 
     pub fn first_visible(&self) -> usize {
@@ -437,11 +393,7 @@ impl Model {
     }
 
     fn reset_selection(&mut self) {
-        self.selected = if self.item_count() == 0 {
-            None
-        } else {
-            Some(0)
-        };
+        self.selected = if self.item_count() == 0 { None } else { Some(0) };
         self.hovered = None;
     }
 
@@ -521,10 +473,9 @@ impl Model {
             self.searching = true;
             let (query, visits) = (self.search_query.clone(), self.visits.clone());
             runtime::spawn(async move {
-                let files = blocking::unblock(move || {
-                    file_index_search(&index, &query, &visits, cfg::MAX_RESULTS as usize)
-                })
-                .await;
+                let files =
+                    blocking::unblock(move || file_index_search(&index, &query, &visits, cfg::MAX_RESULTS as usize))
+                        .await;
                 post(&inbox, Done::Search { generation, files });
             });
             return;
@@ -533,33 +484,15 @@ impl Model {
         self.searching = true;
         self.pending_searches = 2;
         for dirs in [true, false] {
-            let mut argv = fd_search_argv(
-                &pattern,
-                &self.search_root,
-                dirs,
-                cfg::MAX_RESULTS,
-                -1,
-                true,
-            );
+            let mut argv = fd_search_argv(&pattern, &self.search_root, dirs, cfg::MAX_RESULTS, -1, true);
             argv[0] = self.fd_program.to_string();
             let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
-            let process = if dirs {
-                &mut self.dirs_proc
-            } else {
-                &mut self.files_proc
-            };
+            let process = if dirs { &mut self.dirs_proc } else { &mut self.files_proc };
             let run = process.start(&argv, false);
             let inbox = inbox.clone();
             runtime::spawn(async move {
                 let output = run.await;
-                post(
-                    &inbox,
-                    Done::Fd {
-                        generation,
-                        dirs,
-                        output,
-                    },
-                );
+                post(&inbox, Done::Fd { generation, dirs, output });
             });
         }
     }
@@ -578,11 +511,7 @@ impl Model {
         self.searching = false;
         let mut files = Vec::new();
         for dirs in [true, false] {
-            let output = if dirs {
-                &self.dirs_output
-            } else {
-                &self.files_output
-            };
+            let output = if dirs { &self.dirs_output } else { &self.files_output };
             for mut file in fd_search_parse_output(output, dirs) {
                 file.score = score_path(&file.name, &self.search_query);
                 if file.score >= 0.0 {
@@ -595,19 +524,9 @@ impl Model {
 
     fn publish(&mut self, files: &[FileEntry]) {
         let apps = search_apps(&self.apps, &self.search_query);
-        self.results = combined_drun_results(
-            &self.apps,
-            &apps,
-            files,
-            &self.visits,
-            cfg::MAX_RESULTS as usize,
-        );
+        self.results = combined_drun_results(&self.apps, &apps, files, &self.visits, cfg::MAX_RESULTS as usize);
         if self.submenu.screen == SubmenuScreen::Search {
-            self.selected = if self.results.is_empty() {
-                None
-            } else {
-                Some(0)
-            };
+            self.selected = if self.results.is_empty() { None } else { Some(0) };
         }
         self.changed();
     }
@@ -618,39 +537,19 @@ impl Model {
         let any = !done.is_empty();
         for done in done {
             match done {
-                Done::Debounce(generation) if generation == self.debounce_generation => {
-                    self.debounce_fired()
-                }
-                Done::Index {
-                    generation,
-                    index,
-                    ms,
-                } if generation == self.index_generation => {
+                Done::Debounce(generation) if generation == self.debounce_generation => self.debounce_fired(),
+                Done::Index { generation, index, ms } if generation == self.index_generation => {
                     self.indexing = false;
-                    ::log::info!(
-                        "launcher: indexed {} entries under {} in {ms}ms",
-                        index.nodes.len(),
-                        index.root
-                    );
+                    ::log::info!("launcher: indexed {} entries under {} in {ms}ms", index.nodes.len(), index.root);
                     self.index = Some(index);
                     self.index_built = Some(Instant::now());
                 }
-                Done::Search { generation, files }
-                    if generation == self.search_generation && self.searching =>
-                {
+                Done::Search { generation, files } if generation == self.search_generation && self.searching => {
                     self.searching = false;
                     self.publish(&files);
                 }
-                Done::Fd {
-                    generation,
-                    dirs,
-                    output,
-                } if generation == self.search_generation && self.searching => {
-                    *(if dirs {
-                        &mut self.dirs_output
-                    } else {
-                        &mut self.files_output
-                    }) = output.unwrap_or_default();
+                Done::Fd { generation, dirs, output } if generation == self.search_generation && self.searching => {
+                    *(if dirs { &mut self.dirs_output } else { &mut self.files_output }) = output.unwrap_or_default();
                     self.pending_searches = self.pending_searches.saturating_sub(1);
                     if self.pending_searches == 0 {
                         self.finish_search();
@@ -670,11 +569,7 @@ impl Model {
 
     fn launch_selected(&mut self) {
         if self.submenu.screen != SubmenuScreen::Search {
-            let Some(entry) = self
-                .selected
-                .and_then(|s| self.submenu.items.get(s))
-                .cloned()
-            else {
+            let Some(entry) = self.selected.and_then(|s| self.submenu.items.get(s)).cloned() else {
                 return;
             };
             if self.submenu.handle_entry(&entry, &list_dir) {
@@ -719,11 +614,7 @@ impl Model {
                 let count = self.item_count() as i64;
                 let step = if step == InputKey::Down { 1 } else { -1 };
                 let from = self.selected.map_or(-1, |s| s as i64);
-                self.selected = if count == 0 {
-                    None
-                } else {
-                    Some((from + step).clamp(0, count - 1) as usize)
-                };
+                self.selected = if count == 0 { None } else { Some((from + step).clamp(0, count - 1) as usize) };
             }
             InputKey::Escape => {
                 if self.submenu.screen == SubmenuScreen::Search {
@@ -797,29 +688,12 @@ impl Model {
                 .map(|result| match result.kind {
                     DrunKind::App => {
                         let app = result.app.unwrap_or_default();
-                        let label = self
-                            .apps
-                            .get(app)
-                            .map(|a| a.name.clone())
-                            .unwrap_or_default();
-                        let icon_path = if app < self.apps.len() {
-                            self.icon_path_for(app)
-                        } else {
-                            String::new()
-                        };
-                        Row {
-                            glyph: icons::APPS,
-                            label,
-                            subtitle: String::new(),
-                            icon_path,
-                        }
+                        let label = self.apps.get(app).map(|a| a.name.clone()).unwrap_or_default();
+                        let icon_path = if app < self.apps.len() { self.icon_path_for(app) } else { String::new() };
+                        Row { glyph: icons::APPS, label, subtitle: String::new(), icon_path }
                     }
                     DrunKind::Dir | DrunKind::File => Row {
-                        glyph: if result.kind == DrunKind::Dir {
-                            icons::FOLDER
-                        } else {
-                            icons::EDIT
-                        },
+                        glyph: if result.kind == DrunKind::Dir { icons::FOLDER } else { icons::EDIT },
                         label: result.file.name.clone(),
                         subtitle: collapse_home(&result.file.path, &home),
                         icon_path: String::new(),
@@ -833,11 +707,7 @@ impl Model {
             .map(|entry| Row {
                 glyph: submenu_glyph(entry),
                 label: entry.name.clone(),
-                subtitle: if entry.path.is_empty() {
-                    String::new()
-                } else {
-                    collapse_home(&entry.path, &home)
-                },
+                subtitle: if entry.path.is_empty() { String::new() } else { collapse_home(&entry.path, &home) },
                 icon_path: String::new(),
             })
             .collect()
@@ -944,9 +814,7 @@ pub(crate) mod tests {
         fn until(&mut self, model: &mut Model, done: impl Fn(&Model) -> bool) -> bool {
             let deadline = Instant::now() + Duration::from_secs(10);
             while Instant::now() < deadline {
-                self.0
-                    .dispatch(Some(Duration::from_millis(5)), &mut ())
-                    .unwrap();
+                self.0.dispatch(Some(Duration::from_millis(5)), &mut ()).unwrap();
                 model.poll();
                 if done(model) {
                     return true;
@@ -957,11 +825,7 @@ pub(crate) mod tests {
     }
 
     pub fn key(kind: KeyKind, text: &str) -> KeyEvent {
-        KeyEvent {
-            kind,
-            text: text.to_string(),
-            ..KeyEvent::default()
-        }
+        KeyEvent { kind, text: text.to_string(), ..KeyEvent::default() }
     }
 
     pub fn type_text(model: &mut Model, text: &str) {
@@ -971,23 +835,12 @@ pub(crate) mod tests {
     }
 
     fn chord(kind: KeyKind, shift: bool, ctrl: bool) -> KeyEvent {
-        KeyEvent {
-            kind,
-            shift,
-            ctrl,
-            ..KeyEvent::default()
-        }
+        KeyEvent { kind, shift, ctrl, ..KeyEvent::default() }
     }
 
     fn shortcut(letter: char) -> KeyEvent {
         let text = char::from(letter as u8 - b'a' + 1).to_string();
-        KeyEvent {
-            kind: KeyKind::Text,
-            ctrl: true,
-            base_sym: letter as u32,
-            text,
-            ..KeyEvent::default()
-        }
+        KeyEvent { kind: KeyKind::Text, ctrl: true, base_sym: letter as u32, text, ..KeyEvent::default() }
     }
 
     fn firefox() -> Vec<DesktopEntry> {
@@ -1051,74 +904,41 @@ pub(crate) mod tests {
         model.set_apps(firefox());
 
         type_text(&mut model, "gg cats");
-        assert!(
-            model.mode() == LauncherMode::Google && model.field().text == "gg cats",
-            "a prefix switches the mode"
-        );
+        assert!(model.mode() == LauncherMode::Google && model.field().text == "gg cats", "a prefix switches the mode");
         assert_eq!(changes.get(), 7, "each key reports a change");
         model.key(&key(KeyKind::Backspace, ""));
         model.key(&key(KeyKind::Backspace, ""));
-        assert_eq!(
-            model.field().text,
-            "gg ca",
-            "backspace removes whole characters"
-        );
-        assert_eq!(
-            model.query_anim().chars.len(),
-            5,
-            "the typing animation follows the text"
-        );
+        assert_eq!(model.field().text, "gg ca", "backspace removes whole characters");
+        assert_eq!(model.query_anim().chars.len(), 5, "the typing animation follows the text");
 
         model.hover(Some(2));
         model.key(&key(KeyKind::Up, ""));
         assert_eq!(model.hovered(), None, "a key press clears the hover");
 
         model.sync_layout();
-        assert_eq!(
-            model.box_height(),
-            content_height(0),
-            "an empty list shows only the search row"
-        );
+        assert_eq!(model.box_height(), content_height(0), "an empty list shows only the search row");
         assert_eq!(
             content_height(6),
-            cfg::MENU_PAD * 2.0
-                + cfg::SEARCH_HEIGHT
-                + cfg::LIST_GAP
-                + 6.0 * cfg::ROW_HEIGHT
-                + 5.0 * cfg::ROW_SPACING,
+            cfg::MENU_PAD * 2.0 + cfg::SEARCH_HEIGHT + cfg::LIST_GAP + 6.0 * cfg::ROW_HEIGHT + 5.0 * cfg::ROW_SPACING,
             "full list height"
         );
 
         model.set_preedit("ni");
-        assert_eq!(
-            model.field().preedit,
-            "ni",
-            "preedit is kept apart from the text"
-        );
+        assert_eq!(model.field().preedit, "ni", "preedit is kept apart from the text");
         model.commit_text("x");
         assert!(
             model.field().text == "gg cax" && model.field().preedit.is_empty(),
             "committing appends and drops the preedit"
         );
         model.delete_before(2);
-        assert_eq!(
-            model.field().text,
-            "gg c",
-            "deleting before the cursor removes characters"
-        );
+        assert_eq!(model.field().text, "gg c", "deleting before the cursor removes characters");
         model.toggle_caret();
-        assert!(
-            !model.field().cursor_idle_visible,
-            "the caret blink toggles"
-        );
+        assert!(!model.field().cursor_idle_visible, "the caret blink toggles");
         model.key(&key(KeyKind::Text, "a"));
         assert!(model.field().cursor_idle_visible, "typing shows the caret");
 
         model.key(&key(KeyKind::Escape, ""));
-        assert!(
-            model.take_close_request(),
-            "escape on the main screen asks to close"
-        );
+        assert!(model.take_close_request(), "escape on the main screen asks to close");
         model.key(&key(KeyKind::Left, ""));
         model.key(&key(KeyKind::Right, ""));
         assert!(!model.take_close_request(), "other keys do nothing");
@@ -1144,31 +964,17 @@ pub(crate) mod tests {
 
         type_text(&mut model, "firefox");
         changed.set(false);
-        assert!(
-            pump.until(&mut model, |m| !m.searching() && m.results().len() == 3),
-            "the search finishes"
-        );
+        assert!(pump.until(&mut model, |m| !m.searching() && m.results().len() == 3), "the search finishes");
         assert!(changed.get(), "finishing the search reports a change");
         let results = model.results();
-        assert!(
-            results.len() == 3 && results[0].kind == DrunKind::App,
-            "the app comes first"
-        );
-        assert!(
-            results[1].kind == DrunKind::Dir && results[1].file.name == "firefoxdir",
-            "then the directory"
-        );
-        assert!(
-            results[2].kind == DrunKind::File && results[2].file.name == "firefox_notes.txt",
-            "then the file"
-        );
+        assert!(results.len() == 3 && results[0].kind == DrunKind::App, "the app comes first");
+        assert!(results[1].kind == DrunKind::Dir && results[1].file.name == "firefoxdir", "then the directory");
+        assert!(results[2].kind == DrunKind::File && results[2].file.name == "firefox_notes.txt", "then the file");
         assert_eq!(model.selected(), Some(0), "the first result is selected");
 
         let rows = model.rows();
         assert!(
-            rows.len() == 3
-                && rows[0].label == "Firefox"
-                && rows[1].subtitle.contains("firefoxdir"),
+            rows.len() == 3 && rows[0].label == "Firefox" && rows[1].subtitle.contains("firefoxdir"),
             "rows describe the results"
         );
 
@@ -1183,10 +989,7 @@ pub(crate) mod tests {
             model.submenu().screen == SubmenuScreen::Browse && model.selected() == Some(0),
             "enter on a directory opens it"
         );
-        assert!(
-            !model.submenu().items.is_empty(),
-            "the directory listing has entries"
-        );
+        assert!(!model.submenu().items.is_empty(), "the directory listing has entries");
         model.key(&key(KeyKind::Escape, ""));
         assert!(
             model.submenu().screen == SubmenuScreen::Search && model.selected() == Some(0),
@@ -1198,19 +1001,12 @@ pub(crate) mod tests {
             "clicking a file opens its actions"
         );
         model.key(&key(KeyKind::Text, "z"));
-        assert_eq!(
-            model.submenu().screen,
-            SubmenuScreen::Search,
-            "typing leaves the submenu"
-        );
+        assert_eq!(model.submenu().screen, SubmenuScreen::Search, "typing leaves the submenu");
 
         for _ in 0..8 {
             model.key(&key(KeyKind::Backspace, ""));
         }
-        assert!(
-            pump.until(&mut model, |m| m.results().is_empty()),
-            "an empty query clears the results"
-        );
+        assert!(pump.until(&mut model, |m| m.results().is_empty()), "an empty query clears the results");
         assert_eq!(model.selected(), None, "and the selection");
 
         model.close();
@@ -1232,16 +1028,10 @@ pub(crate) mod tests {
         model.open(false);
         model.set_search_root(root.path().to_str().unwrap());
         model.set_apps(firefox());
-        assert!(
-            pump.until(&mut model, |m| !m.indexing()),
-            "the index finishes"
-        );
+        assert!(pump.until(&mut model, |m| !m.indexing()), "the index finishes");
 
         type_text(&mut model, "firefox");
-        assert!(
-            pump.until(&mut model, |m| m.results().len() == 3),
-            "the indexed search answers"
-        );
+        assert!(pump.until(&mut model, |m| m.results().len() == 3), "the indexed search answers");
         assert!(!model.searching(), "the search is done");
         let results = model.results();
         let dir = format!("{}/", root.path().join("firefoxdir").display());
@@ -1258,10 +1048,7 @@ pub(crate) mod tests {
         for _ in 0..7 {
             model.key(&key(KeyKind::Backspace, ""));
         }
-        assert!(
-            pump.until(&mut model, |m| m.results().is_empty()),
-            "an empty query shows no list"
-        );
+        assert!(pump.until(&mut model, |m| m.results().is_empty()), "an empty query shows no list");
         model.close();
     }
 
@@ -1275,15 +1062,9 @@ pub(crate) mod tests {
         model.set_search_root("/nonexistent-root");
         model.set_apps(firefox());
         type_text(&mut model, "fire");
-        assert!(
-            pump.until(&mut model, |m| !m.searching() && !m.results().is_empty()),
-            "the search ends without fd"
-        );
+        assert!(pump.until(&mut model, |m| !m.searching() && !m.results().is_empty()), "the search ends without fd");
         let results = model.results();
-        assert!(
-            results.len() == 1 && results[0].kind == DrunKind::App,
-            "only the app row shows: {results:?}"
-        );
+        assert!(results.len() == 1 && results[0].kind == DrunKind::App, "only the app row shows: {results:?}");
 
         // A result from an older search is dropped.
         let generation = model.search_generation;
@@ -1293,11 +1074,7 @@ pub(crate) mod tests {
             output: Some("/tmp/fire.txt\n".into()),
         });
         model.poll();
-        assert_eq!(
-            model.results().len(),
-            1,
-            "a stale fd answer changes nothing"
-        );
+        assert_eq!(model.results().len(), 1, "a stale fd answer changes nothing");
         model.close();
     }
 
@@ -1306,15 +1083,8 @@ pub(crate) mod tests {
         let _snap = Snap::on();
         let mut model = Model::default();
         model.sync_layout();
-        assert_eq!(
-            model.box_height(),
-            content_height(0),
-            "starts at the search row"
-        );
-        assert!(
-            model.highlight_offset() == 0.0 && model.scroll_offset() == 0.0,
-            "nothing selected, nothing offset"
-        );
+        assert_eq!(model.box_height(), content_height(0), "starts at the search row");
+        assert!(model.highlight_offset() == 0.0 && model.scroll_offset() == 0.0, "nothing selected, nothing offset");
     }
 
     #[test]
@@ -1328,33 +1098,17 @@ pub(crate) mod tests {
         type_text(&mut model, "hello");
         model.key(&key(KeyKind::Left, ""));
         model.key(&key(KeyKind::Left, ""));
-        assert!(
-            model.cursor().pos == 3 && !model.cursor().has_selection(),
-            "left moves the caret back"
-        );
+        assert!(model.cursor().pos == 3 && !model.cursor().has_selection(), "left moves the caret back");
         type_text(&mut model, "X");
-        assert!(
-            model.field().text == "helXlo" && model.cursor().pos == 4,
-            "typing inserts at the caret"
-        );
+        assert!(model.field().text == "helXlo" && model.cursor().pos == 4, "typing inserts at the caret");
         model.key(&key(KeyKind::Backspace, ""));
-        assert!(
-            model.field().text == "hello" && model.cursor().pos == 3,
-            "backspace removes before the caret"
-        );
+        assert!(model.field().text == "hello" && model.cursor().pos == 3, "backspace removes before the caret");
         model.key(&key(KeyKind::Delete, ""));
-        assert!(
-            model.field().text == "helo" && model.cursor().pos == 3,
-            "delete removes after the caret"
-        );
+        assert!(model.field().text == "helo" && model.cursor().pos == 3, "delete removes after the caret");
         model.key(&key(KeyKind::Home, ""));
         assert_eq!(model.cursor().pos, 0, "home goes to the start");
         model.key(&key(KeyKind::Backspace, ""));
-        assert_eq!(
-            model.field().text,
-            "helo",
-            "backspace at the start does nothing"
-        );
+        assert_eq!(model.field().text, "helo", "backspace at the start does nothing");
         model.key(&key(KeyKind::End, ""));
         assert_eq!(model.cursor().pos, 4, "end goes to the end");
         model.key(&key(KeyKind::Delete, ""));
@@ -1364,35 +1118,19 @@ pub(crate) mod tests {
 
         model.key(&chord(KeyKind::Left, true, false));
         model.key(&chord(KeyKind::Left, true, false));
-        assert!(
-            selected(&model) == "lo" && model.cursor().pos == 2,
-            "shift and left extend the selection"
-        );
+        assert!(selected(&model) == "lo" && model.cursor().pos == 2, "shift and left extend the selection");
         model.key(&chord(KeyKind::Right, true, false));
-        assert_eq!(
-            selected(&model),
-            "o",
-            "shift and right shrink the selection"
-        );
+        assert_eq!(selected(&model), "o", "shift and right shrink the selection");
         model.key(&chord(KeyKind::Left, true, false));
         model.key(&key(KeyKind::Left, ""));
-        assert!(
-            !model.cursor().has_selection() && model.cursor().pos == 2,
-            "left collapses a selection to its start"
-        );
+        assert!(!model.cursor().has_selection() && model.cursor().pos == 2, "left collapses a selection to its start");
         model.key(&chord(KeyKind::End, true, false));
         assert_eq!(selected(&model), "lo", "shift and end select to the end");
         model.key(&key(KeyKind::Right, ""));
-        assert!(
-            !model.cursor().has_selection() && model.cursor().pos == 4,
-            "right collapses a selection to its end"
-        );
+        assert!(!model.cursor().has_selection() && model.cursor().pos == 4, "right collapses a selection to its end");
         model.key(&chord(KeyKind::Home, true, false));
         type_text(&mut model, "go");
-        assert!(
-            model.field().text == "go" && model.cursor().pos == 2,
-            "typing replaces the selection"
-        );
+        assert!(model.field().text == "go" && model.cursor().pos == 2, "typing replaces the selection");
         model.key(&key(KeyKind::Left, ""));
         model.key(&chord(KeyKind::Right, true, false));
         model.key(&key(KeyKind::Backspace, ""));
@@ -1403,20 +1141,13 @@ pub(crate) mod tests {
         words.set_apps(Vec::new());
         type_text(&mut words, "foo bar");
         words.key(&chord(KeyKind::Left, false, true));
-        assert_eq!(
-            words.cursor().pos,
-            4,
-            "ctrl and left jump to the word start"
-        );
+        assert_eq!(words.cursor().pos, 4, "ctrl and left jump to the word start");
         words.key(&chord(KeyKind::Left, false, true));
         assert_eq!(words.cursor().pos, 0, "ctrl and left jump again");
         words.key(&chord(KeyKind::Right, false, true));
         assert_eq!(words.cursor().pos, 3, "ctrl and right jump to the word end");
         words.key(&chord(KeyKind::Right, true, true));
-        assert!(
-            selected(&words) == " bar" && words.cursor().pos == 7,
-            "ctrl, shift and right select by word"
-        );
+        assert!(selected(&words) == " bar" && words.cursor().pos == 7, "ctrl, shift and right select by word");
 
         let mut utf = Model::default();
         utf.open(false);
@@ -1425,29 +1156,14 @@ pub(crate) mod tests {
         utf.key(&key(KeyKind::Text, "ñ"));
         type_text(&mut utf, "b");
         utf.key(&key(KeyKind::Left, ""));
-        assert_eq!(
-            utf.cursor().pos,
-            3,
-            "the caret steps over a whole character"
-        );
+        assert_eq!(utf.cursor().pos, 3, "the caret steps over a whole character");
         utf.key(&key(KeyKind::Left, ""));
-        assert_eq!(
-            utf.cursor().pos,
-            1,
-            "the caret steps over a two byte character"
-        );
+        assert_eq!(utf.cursor().pos, 1, "the caret steps over a two byte character");
         utf.key(&key(KeyKind::Delete, ""));
         assert_eq!(utf.field().text, "ab", "delete removes a whole character");
         utf.key(&key(KeyKind::Backspace, ""));
-        assert!(
-            utf.field().text == "b" && utf.cursor().pos == 0,
-            "backspace removes a whole character"
-        );
-        assert_eq!(
-            utf.query_anim().chars.len(),
-            1,
-            "the typing animation follows edits in the middle"
-        );
+        assert!(utf.field().text == "b" && utf.cursor().pos == 0, "backspace removes a whole character");
+        assert_eq!(utf.query_anim().chars.len(), 1, "the typing animation follows edits in the middle");
     }
 
     #[test]
@@ -1467,11 +1183,7 @@ pub(crate) mod tests {
             "copy without a selection does nothing and inserts no text"
         );
         model.key(&shortcut('a'));
-        assert_eq!(
-            selected(&model),
-            "hello world",
-            "ctrl and a select everything"
-        );
+        assert_eq!(selected(&model), "hello world", "ctrl and a select everything");
         model.key(&shortcut('c'));
         assert!(
             *clipboard.stored.borrow() == "hello world" && model.field().text == "hello world",
@@ -1493,36 +1205,17 @@ pub(crate) mod tests {
         );
         *clipboard.stored.borrow_mut() = "a\nb\tc".into();
         model.key(&shortcut('v'));
-        assert_eq!(
-            model.field().text,
-            "a b c",
-            "pasted line breaks become spaces"
-        );
+        assert_eq!(model.field().text, "a b c", "pasted line breaks become spaces");
         model.key(&key(KeyKind::Left, ""));
         clipboard.stored.borrow_mut().clear();
         model.key(&shortcut('v'));
-        assert_eq!(
-            model.field().text,
-            "a b c",
-            "pasting nothing changes nothing"
-        );
+        assert_eq!(model.field().text, "a b c", "pasting nothing changes nothing");
 
-        let chord_text = KeyEvent {
-            ctrl: true,
-            base_sym: 'q' as u32,
-            ..key(KeyKind::Text, "q")
-        };
+        let chord_text = KeyEvent { ctrl: true, base_sym: 'q' as u32, ..key(KeyKind::Text, "q") };
         model.key(&chord_text);
-        let alt_text = KeyEvent {
-            alt: true,
-            ..key(KeyKind::Text, "q")
-        };
+        let alt_text = KeyEvent { alt: true, ..key(KeyKind::Text, "q") };
         model.key(&alt_text);
-        assert_eq!(
-            model.field().text,
-            "a b c",
-            "ctrl and alt chords are not typed"
-        );
+        assert_eq!(model.field().text, "a b c", "ctrl and alt chords are not typed");
 
         clipboard.defer.set(true);
         model.key(&shortcut('v'));
@@ -1530,10 +1223,7 @@ pub(crate) mod tests {
         let late = clipboard.waiting.borrow_mut().take().unwrap();
         late("late".into());
         model.poll();
-        assert!(
-            model.field().text.is_empty(),
-            "a paste that arrives after closing is dropped"
-        );
+        assert!(model.field().text.is_empty(), "a paste that arrives after closing is dropped");
 
         let mut loose = Model::default();
         loose.open(false);
@@ -1542,11 +1232,7 @@ pub(crate) mod tests {
         loose.key(&shortcut('a'));
         loose.key(&shortcut('c'));
         loose.key(&shortcut('v'));
-        assert_eq!(
-            loose.field().text,
-            "abc",
-            "clipboard keys without a clipboard do nothing"
-        );
+        assert_eq!(loose.field().text, "abc", "clipboard keys without a clipboard do nothing");
     }
 
     #[test]
@@ -1568,16 +1254,9 @@ pub(crate) mod tests {
         assert_eq!(selected(&model), "llo", "dragging selects");
         model.pointer_up();
         model.pointer_drag(9.0);
-        assert_eq!(
-            selected(&model),
-            "llo",
-            "moving without the button leaves the selection alone"
-        );
+        assert_eq!(selected(&model), "llo", "moving without the button leaves the selection alone");
         model.pointer_down(40.0, t0 + Duration::from_secs(2));
-        assert!(
-            model.cursor().pos == 11 && !model.cursor().has_selection(),
-            "a click past the text goes to the end"
-        );
+        assert!(model.cursor().pos == 11 && !model.cursor().has_selection(), "a click past the text goes to the end");
         model.pointer_up();
 
         let t1 = t0 + Duration::from_secs(10);
@@ -1586,44 +1265,22 @@ pub(crate) mod tests {
         model.pointer_down(7.1, t1 + Duration::from_millis(100));
         assert_eq!(selected(&model), "world", "a double click selects the word");
         model.pointer_drag(0.0);
-        assert_eq!(
-            selected(&model),
-            "world",
-            "a double click does not start a drag"
-        );
+        assert_eq!(selected(&model), "world", "a double click does not start a drag");
         model.pointer_up();
 
         model.pointer_down(7.1, t1 + Duration::from_secs(5));
         model.pointer_up();
-        model.pointer_down(
-            7.1,
-            t1 + Duration::from_secs(5) + Duration::from_millis(900),
-        );
-        assert!(
-            !model.cursor().has_selection(),
-            "slow clicks are not a double click"
-        );
+        model.pointer_down(7.1, t1 + Duration::from_secs(5) + Duration::from_millis(900));
+        assert!(!model.cursor().has_selection(), "slow clicks are not a double click");
 
         assert_eq!(model.input.window(20), 0, "short text needs no scrolling");
         model.key(&key(KeyKind::End, ""));
-        assert_eq!(
-            model.input.window(5),
-            6,
-            "long text scrolls to keep the caret visible"
-        );
+        assert_eq!(model.input.window(5), 6, "long text scrolls to keep the caret visible");
         model.key(&key(KeyKind::Home, ""));
-        assert_eq!(
-            model.input.window(5),
-            0,
-            "moving the caret back scrolls back"
-        );
+        assert_eq!(model.input.window(5), 0, "moving the caret back scrolls back");
         model.key(&key(KeyKind::End, ""));
         assert_eq!(model.input.window(5), 6, "the end scrolls forward again");
         model.key(&key(KeyKind::Left, ""));
-        assert_eq!(
-            model.input.window(5),
-            6,
-            "the window stays while the caret is inside it"
-        );
+        assert_eq!(model.input.window(5), 6, "the window stays while the caret is inside it");
     }
 }

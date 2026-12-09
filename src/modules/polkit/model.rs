@@ -10,8 +10,7 @@ use crate::config::polkit_config as cfg;
 use crate::render::marquee::MarqueeTextState;
 use crate::render::text_field::{
     TextFieldResult, TextFieldState, TextFieldTypeAnim, text_field_handle_key, text_field_secret,
-    text_field_secret_reserve, text_field_type_anim_clear, text_field_type_anim_sync,
-    text_field_wipe,
+    text_field_secret_reserve, text_field_type_anim_clear, text_field_type_anim_sync, text_field_wipe,
 };
 use crate::service::polkit::PolkitService;
 
@@ -38,11 +37,7 @@ pub enum Key {
 pub fn prompt(service: &PolkitService) -> Prompt {
     let request = service.request();
     Prompt {
-        message: if request.message.is_empty() {
-            request.action_id
-        } else {
-            request.message
-        },
+        message: if request.message.is_empty() { request.action_id } else { request.message },
         needs_input: service.response_required(),
         info: service.info(),
         info_is_error: service.info_is_error(),
@@ -73,10 +68,7 @@ impl Default for Model {
             card_scale: value(0.0),
             last_error: false,
             prompt: Prompt::default(),
-            field: TextFieldState {
-                text: text_field_secret(),
-                ..Default::default()
-            },
+            field: TextFieldState { text: text_field_secret(), ..Default::default() },
             dot_anim: TextFieldTypeAnim::default(),
             marquee: MarqueeTextState::new(),
             animations: AnimationManager::default(),
@@ -177,12 +169,7 @@ impl Model {
         }
         match text_field_handle_key(&mut self.field, event) {
             TextFieldResult::Changed => {
-                text_field_type_anim_sync(
-                    &mut self.dot_anim,
-                    &mut self.animations,
-                    OWNER_DOTS,
-                    &self.field.text,
-                );
+                text_field_type_anim_sync(&mut self.dot_anim, &mut self.animations, OWNER_DOTS, &self.field.text);
                 Key::Changed
             }
             TextFieldResult::Committed if self.field.text.is_empty() => Key::None,
@@ -272,20 +259,11 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn key(kind: KeyKind, text: &str) -> KeyEvent {
-        KeyEvent {
-            kind,
-            text: text.into(),
-            ..Default::default()
-        }
+        KeyEvent { kind, text: text.into(), ..Default::default() }
     }
 
     pub(crate) fn prompt(needs_input: bool, info: &str, is_error: bool) -> Prompt {
-        Prompt {
-            message: "Install software".into(),
-            needs_input,
-            info: info.into(),
-            info_is_error: is_error,
-        }
+        Prompt { message: "Install software".into(), needs_input, info: info.into(), info_is_error: is_error }
     }
 
     #[test]
@@ -296,58 +274,30 @@ pub(crate) mod tests {
         let c = closed.clone();
         model.on_closed = Some(Box::new(move || c.set(c.get() + 1)));
 
-        assert!(
-            !model.open() && !model.sync(false),
-            "starts closed and ignores a close"
-        );
-        assert!(
-            model.sync(true) && model.open() && model.card_scale() == 1.0,
-            "opens at full size when instant"
-        );
+        assert!(!model.open() && !model.sync(false), "starts closed and ignores a close");
+        assert!(model.sync(true) && model.open() && model.card_scale() == 1.0, "opens at full size when instant");
         assert!(!model.sync(true), "a second open is not a change");
 
         model.set_prompt(prompt(true, "", false));
-        assert_eq!(
-            model.key(&key(KeyKind::Enter, "")),
-            Key::None,
-            "enter with no password does nothing"
-        );
+        assert_eq!(model.key(&key(KeyKind::Enter, "")), Key::None, "enter with no password does nothing");
         assert!(
-            model.key(&key(KeyKind::Text, "h")) == Key::Changed
-                && model.key(&key(KeyKind::Text, "é")) == Key::Changed,
+            model.key(&key(KeyKind::Text, "h")) == Key::Changed && model.key(&key(KeyKind::Text, "é")) == Key::Changed,
             "typing changes the field"
         );
-        assert!(
-            model.password() == "hé" && model.dot_anim().chars.len() == 2,
-            "two characters and two dots"
-        );
+        assert!(model.password() == "hé" && model.dot_anim().chars.len() == 2, "two characters and two dots");
         assert!(
             model.key(&key(KeyKind::Backspace, "")) == Key::Changed
                 && model.password() == "h"
                 && model.dot_anim().chars.len() == 1,
             "backspace removes a whole character"
         );
-        assert_eq!(
-            model.key(&key(KeyKind::Up, "")),
-            Key::None,
-            "arrows are ignored"
-        );
-        assert_eq!(
-            model.key(&key(KeyKind::Enter, "")),
-            Key::Submit,
-            "enter submits"
-        );
+        assert_eq!(model.key(&key(KeyKind::Up, "")), Key::None, "arrows are ignored");
+        assert_eq!(model.key(&key(KeyKind::Enter, "")), Key::Submit, "enter submits");
         assert!(
-            model.take_password() == "h"
-                && model.password().is_empty()
-                && model.dot_anim().chars.is_empty(),
+            model.take_password() == "h" && model.password().is_empty() && model.dot_anim().chars.is_empty(),
             "taking the password empties the field"
         );
-        assert_eq!(
-            model.key(&key(KeyKind::Escape, "")),
-            Key::Cancel,
-            "escape cancels"
-        );
+        assert_eq!(model.key(&key(KeyKind::Escape, "")), Key::Cancel, "escape cancels");
 
         model.set_prompt(prompt(true, "Sorry, try again.", true));
         assert!(
@@ -357,39 +307,20 @@ pub(crate) mod tests {
         model.key(&key(KeyKind::Text, "x"));
         assert!(model.error().is_empty(), "typing clears the error");
         model.set_prompt(prompt(true, "Sorry, try again.", true));
-        assert!(
-            model.error().is_empty(),
-            "the same failure does not raise the error twice"
-        );
+        assert!(model.error().is_empty(), "the same failure does not raise the error twice");
         model.set_prompt(prompt(true, "Touch the sensor", false));
-        assert!(
-            model.show_info() && model.error().is_empty(),
-            "plain info is shown"
-        );
+        assert!(model.show_info() && model.error().is_empty(), "plain info is shown");
         model.set_prompt(prompt(true, "Sorry, try again.", true));
-        assert_eq!(
-            model.error(),
-            cfg::ERROR_TEXT,
-            "a new failure raises it again"
-        );
+        assert_eq!(model.error(), cfg::ERROR_TEXT, "a new failure raises it again");
 
-        assert!(
-            model.sync(false) && !model.open() && closed.get() == 1,
-            "closing reports once"
-        );
-        assert!(
-            model.password().is_empty() && model.error().is_empty(),
-            "closing wipes the field"
-        );
+        assert!(model.sync(false) && !model.open() && closed.get() == 1, "closing reports once");
+        assert!(model.password().is_empty() && model.error().is_empty(), "closing wipes the field");
 
         model.sync(true);
         model.key(&key(KeyKind::Text, "a"));
         model.reset();
         assert!(
-            !model.open()
-                && model.password().is_empty()
-                && model.card_scale() == 0.0
-                && closed.get() == 1,
+            !model.open() && model.password().is_empty() && model.card_scale() == 0.0 && closed.get() == 1,
             "reset closes silently"
         );
     }
@@ -398,15 +329,9 @@ pub(crate) mod tests {
     fn check_polkit_animation() {
         let mut model = Model::default();
         model.sync(true);
-        assert!(
-            model.open() && model.animating() && model.card_scale() == 0.0,
-            "opening animates from zero"
-        );
+        assert!(model.open() && model.animating() && model.card_scale() == 0.0, "opening animates from zero");
         model.tick(Instant::now() + Duration::from_secs(1));
-        assert!(
-            model.card_scale() == 1.0 && !model.animating(),
-            "opening finishes"
-        );
+        assert!(model.card_scale() == 1.0 && !model.animating(), "opening finishes");
         let closed = Rc::new(Cell::new(0));
         let c = closed.clone();
         model.on_closed = Some(Box::new(move || c.set(c.get() + 1)));
@@ -427,15 +352,11 @@ pub(crate) mod tests {
         model.sync(true);
         model.key(&key(KeyKind::Text, "secret"));
         let mut taken = model.take_password();
-        assert_eq!(
-            taken.capacity(),
-            crate::render::text_field::TEXT_FIELD_SECRET_CAPACITY
-        );
+        assert_eq!(taken.capacity(), crate::render::text_field::TEXT_FIELD_SECRET_CAPACITY);
         text_field_wipe(&mut taken);
         assert!(
             model.password().is_empty()
-                && model.password_capacity()
-                    >= crate::render::text_field::TEXT_FIELD_SECRET_CAPACITY,
+                && model.password_capacity() >= crate::render::text_field::TEXT_FIELD_SECRET_CAPACITY,
             "a fresh secret buffer is left behind"
         );
         model.key(&key(KeyKind::Text, "again"));
@@ -443,10 +364,7 @@ pub(crate) mod tests {
         model.sync(false);
         // SAFETY: the buffer is still owned by the field (wiping keeps the allocation); it is read, not freed.
         let bytes = unsafe { std::slice::from_raw_parts(ptr, cap) };
-        assert!(
-            bytes.iter().all(|&b| b == 0),
-            "closing zeroes the field's buffer"
-        );
+        assert!(bytes.iter().all(|&b| b == 0), "closing zeroes the field's buffer");
     }
 
     impl Model {

@@ -41,15 +41,9 @@ pub fn detect_mode_and_query(raw: &str) -> ModeQuery {
         if word && rest.chars().next().is_some_and(|c| !c.is_whitespace()) {
             continue;
         }
-        return ModeQuery {
-            mode,
-            query: rest.trim_start().to_string(),
-        };
+        return ModeQuery { mode, query: rest.trim_start().to_string() };
     }
-    ModeQuery {
-        mode: LauncherMode::Drun,
-        query: trimmed.to_string(),
-    }
+    ModeQuery { mode: LauncherMode::Drun, query: trimmed.to_string() }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,11 +81,7 @@ pub fn combined_drun_results(
         .map(|a| {
             let e = &entries[a.entry];
             Ranked {
-                result: DrunResult {
-                    kind: DrunKind::App,
-                    app: Some(a.entry),
-                    file: FileEntry::default(),
-                },
+                result: DrunResult { kind: DrunKind::App, app: Some(a.entry), file: FileEntry::default() },
                 tier: 0,
                 visits: visits.get(&visit_store_app_key(&e.id)),
                 score: a.score,
@@ -100,15 +90,7 @@ pub fn combined_drun_results(
         })
         .collect();
     ranked.extend(files.iter().map(|f| Ranked {
-        result: DrunResult {
-            kind: if f.is_dir {
-                DrunKind::Dir
-            } else {
-                DrunKind::File
-            },
-            app: None,
-            file: f.clone(),
-        },
+        result: DrunResult { kind: if f.is_dir { DrunKind::Dir } else { DrunKind::File }, app: None, file: f.clone() },
         tier: if f.is_dir { 1 } else { 2 },
         visits: visits.get(&visit_store_file_key(&f.path)),
         score: f.score,
@@ -121,11 +103,7 @@ pub fn combined_drun_results(
             .then(b.score.total_cmp(&a.score))
             .then_with(|| a.name.cmp(&b.name))
     });
-    ranked
-        .into_iter()
-        .take(max_results)
-        .map(|r| r.result)
-        .collect()
+    ranked.into_iter().take(max_results).map(|r| r.result).collect()
 }
 
 #[cfg(test)]
@@ -142,91 +120,35 @@ mod tests {
 
     #[test]
     fn launcher_modes() {
-        assert_eq!(
-            mode("  fire").mode,
-            LauncherMode::Drun,
-            "plain text is drun"
-        );
+        assert_eq!(mode("  fire").mode, LauncherMode::Drun, "plain text is drun");
         assert_eq!(mode("  fire").query, "fire", "leading space is trimmed");
-        assert!(
-            mode("").mode == LauncherMode::Drun && mode("").query.is_empty(),
-            "empty is drun"
-        );
-        assert!(
-            mode("> ls -l").mode == LauncherMode::Run && mode("> ls -l").query == "ls -l",
-            "> is run mode"
-        );
+        assert!(mode("").mode == LauncherMode::Drun && mode("").query.is_empty(), "empty is drun");
+        assert!(mode("> ls -l").mode == LauncherMode::Run && mode("> ls -l").query == "ls -l", "> is run mode");
         assert_eq!(mode("gg cats").mode, LauncherMode::Google, "gg is google");
         assert_eq!(mode("gg cat pictures").query, "cat pictures", "gg query");
-        assert_eq!(
-            mode("ggx").mode,
-            LauncherMode::Drun,
-            "word prefix needs a space"
-        );
-        assert_eq!(
-            mode("ggwp").mode,
-            LauncherMode::Drun,
-            "gg inside a word is not a prefix"
-        );
-        assert_eq!(
-            mode("yt").mode,
-            LauncherMode::Youtube,
-            "bare prefix switches mode"
-        );
-        assert_eq!(
-            mode("  yt lofi beats").query,
-            "lofi beats",
-            "yt query after leading space"
-        );
-        assert_eq!(
-            mode("ddg x").mode,
-            LauncherMode::Duckduckgo,
-            "ddg is duckduckgo"
-        );
+        assert_eq!(mode("ggx").mode, LauncherMode::Drun, "word prefix needs a space");
+        assert_eq!(mode("ggwp").mode, LauncherMode::Drun, "gg inside a word is not a prefix");
+        assert_eq!(mode("yt").mode, LauncherMode::Youtube, "bare prefix switches mode");
+        assert_eq!(mode("  yt lofi beats").query, "lofi beats", "yt query after leading space");
+        assert_eq!(mode("ddg x").mode, LauncherMode::Duckduckgo, "ddg is duckduckgo");
         assert_eq!(mode("url example.com").query, "example.com", "url query");
     }
 
     #[test]
     fn launcher_drun_results() {
         let entries = [
-            DesktopEntry {
-                id: "a.desktop".into(),
-                name: "Alpha".into(),
-                exec: "a".into(),
-                ..DesktopEntry::default()
-            },
-            DesktopEntry {
-                id: "b.desktop".into(),
-                name: "Beta".into(),
-                exec: "b".into(),
-                ..DesktopEntry::default()
-            },
+            DesktopEntry { id: "a.desktop".into(), name: "Alpha".into(), exec: "a".into(), ..DesktopEntry::default() },
+            DesktopEntry { id: "b.desktop".into(), name: "Beta".into(), exec: "b".into(), ..DesktopEntry::default() },
         ];
-        let apps = [
-            ScoredApp {
-                entry: 0,
-                score: 900.0,
-            },
-            ScoredApp {
-                entry: 1,
-                score: 100.0,
-            },
-        ];
-        let file = |name: &str, path: &str, is_dir, score| FileEntry {
-            name: name.into(),
-            path: path.into(),
-            is_dir,
-            score,
-        };
+        let apps = [ScoredApp { entry: 0, score: 900.0 }, ScoredApp { entry: 1, score: 100.0 }];
+        let file =
+            |name: &str, path: &str, is_dir, score| FileEntry { name: name.into(), path: path.into(), is_dir, score };
         let files = [file("f", "/f", false, 999.0), file("d", "/d", true, 1.0)];
         let mut visits = VisitStore::default();
         visits.counts.insert(visit_store_app_key("b.desktop"), 3);
         let results = combined_drun_results(&entries, &apps, &files, &visits, 3);
         assert_eq!(results.len(), 3, "results are capped");
-        assert!(
-            results[0].app == Some(1) && results[1].app == Some(0),
-            "visits outrank score among apps"
-        );
+        assert!(results[0].app == Some(1) && results[1].app == Some(0), "visits outrank score among apps");
         assert_eq!(results[2].kind, DrunKind::Dir, "dirs come before files");
         assert_eq!(
             combined_drun_results(&entries, &apps, &files, &visits, 10).len(),

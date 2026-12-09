@@ -33,11 +33,7 @@ mod tests {
     }
 
     fn key(kind: KeyKind, text: &str) -> KeyEvent {
-        KeyEvent {
-            kind,
-            text: text.into(),
-            ..KeyEvent::default()
-        }
+        KeyEvent { kind, text: text.into(), ..KeyEvent::default() }
     }
 
     struct Harness {
@@ -51,15 +47,9 @@ mod tests {
         let executed = Rc::new(RefCell::new(Vec::new()));
         let closed = Rc::new(RefCell::new(0));
         let (e, c) = (executed.clone(), closed.clone());
-        model.on_execute = Some(Box::new(move |command: &str| {
-            e.borrow_mut().push(command.to_string())
-        }));
+        model.on_execute = Some(Box::new(move |command: &str| e.borrow_mut().push(command.to_string())));
         model.on_closed = Some(Box::new(move || *c.borrow_mut() += 1));
-        Harness {
-            model,
-            executed,
-            closed,
-        }
+        Harness { model, executed, closed }
     }
 
     #[test]
@@ -75,21 +65,9 @@ mod tests {
             (right.x - 800.0).abs() < 1e-6 && (right.y - 400.0).abs() < 1e-6,
             "third button sits right of the center"
         );
-        assert_eq!(
-            button_at(Point { x: 500.0, y: 100.0 }, center),
-            Some(0),
-            "button center hits"
-        );
-        assert_eq!(
-            button_at(Point { x: 554.0, y: 154.0 }, center),
-            Some(0),
-            "button corner hits"
-        );
-        assert_eq!(
-            button_at(center, center),
-            None,
-            "logo center hits no button"
-        );
+        assert_eq!(button_at(Point { x: 500.0, y: 100.0 }, center), Some(0), "button center hits");
+        assert_eq!(button_at(Point { x: 554.0, y: 154.0 }, center), Some(0), "button corner hits");
+        assert_eq!(button_at(center, center), None, "logo center hits no button");
     }
 
     #[test]
@@ -99,39 +77,21 @@ mod tests {
             commands[0] == "systemctl poweroff" && commands[1] == "systemctl reboot",
             "default commands come from the config"
         );
-        assert_eq!(
-            commands[cfg::LOCK_INDEX as usize],
-            "astralia lock",
-            "the lock command sits in its slot"
-        );
+        assert_eq!(commands[cfg::LOCK_INDEX as usize], "astralia lock", "the lock command sits in its slot");
     }
 
     #[test]
     fn logout_model() {
         let _snap = Snap::on();
-        let Harness {
-            model: mut m,
-            executed,
-            closed,
-        } = harness();
-        assert!(
-            !m.open_state() && !m.key(&key(KeyKind::Right, "")),
-            "closed model ignores keys"
-        );
+        let Harness { model: mut m, executed, closed } = harness();
+        assert!(!m.open_state() && !m.key(&key(KeyKind::Right, "")), "closed model ignores keys");
 
         m.open();
         assert!(
-            m.open_state()
-                && m.input_ready()
-                && !m.exiting()
-                && m.logo_scale() == 1.0
-                && m.burst() == 1.0,
+            m.open_state() && m.input_ready() && !m.exiting() && m.logo_scale() == 1.0 && m.burst() == 1.0,
             "instant open runs the whole choreography"
         );
-        assert!(
-            m.travel(0) == 1.0 && m.travel(7) == 1.0 && m.slash(3) == 1.0,
-            "buttons sit on the ring"
-        );
+        assert!(m.travel(0) == 1.0 && m.travel(7) == 1.0 && m.slash(3) == 1.0, "buttons sit on the ring");
         assert!(
             m.selected() == 0 && m.highlight_scale(0) == 1.0 && m.highlight_border(0) == 1.0,
             "the first button starts selected and highlighted"
@@ -149,40 +109,22 @@ mod tests {
             m.key(&key(KeyKind::Left, "")) && m.key(&key(KeyKind::Left, "")) && m.selected() == 7,
             "left wraps around"
         );
+        assert!(m.key(&key(KeyKind::Text, "3")) && m.selected() == 2, "digits select a button");
         assert!(
-            m.key(&key(KeyKind::Text, "3")) && m.selected() == 2,
-            "digits select a button"
-        );
-        assert!(
-            !m.key(&key(KeyKind::Text, "9"))
-                && !m.key(&key(KeyKind::Text, "ab"))
-                && m.selected() == 2,
+            !m.key(&key(KeyKind::Text, "9")) && !m.key(&key(KeyKind::Text, "ab")) && m.selected() == 2,
             "other text is ignored"
         );
 
-        assert!(
-            !m.hover(0.0, 0.0, 1920.0, 1200.0),
-            "hover on empty space changes nothing"
-        );
+        assert!(!m.hover(0.0, 0.0, 1920.0, 1200.0), "hover on empty space changes nothing");
         let center = Point { x: 960.0, y: 600.0 };
         let first = button_center(0, center);
-        assert!(
-            m.hover(first.x, first.y, 1920.0, 1200.0) && m.hovered() == Some(0),
-            "hover finds a button"
-        );
-        assert!(
-            !m.hover(first.x + 1.0, first.y + 1.0, 1920.0, 1200.0),
-            "same button is not a change"
-        );
-        assert!(
-            m.clear_hover() && m.hovered().is_none() && !m.clear_hover(),
-            "leaving clears the hover once"
-        );
+        assert!(m.hover(first.x, first.y, 1920.0, 1200.0) && m.hovered() == Some(0), "hover finds a button");
+        assert!(!m.hover(first.x + 1.0, first.y + 1.0, 1920.0, 1200.0), "same button is not a change");
+        assert!(m.clear_hover() && m.hovered().is_none() && !m.clear_hover(), "leaving clears the hover once");
 
         m.key(&key(KeyKind::Text, "1"));
         assert!(
-            m.key(&key(KeyKind::Enter, ""))
-                && executed.borrow().as_slice() == ["systemctl poweroff"],
+            m.key(&key(KeyKind::Enter, "")) && executed.borrow().as_slice() == ["systemctl poweroff"],
             "enter runs the selected command"
         );
         assert!(
@@ -208,46 +150,31 @@ mod tests {
 
         m.open();
         assert!(
-            m.key(&key(KeyKind::Escape, ""))
-                && !m.open_state()
-                && *closed.borrow() == 4
-                && m.exit_fade() == 0.0,
+            m.key(&key(KeyKind::Escape, "")) && !m.open_state() && *closed.borrow() == 4 && m.exit_fade() == 0.0,
             "escape closes through the exit sequence"
         );
 
         m.open();
         m.click(10.0, 10.0, 1920.0, 1200.0);
-        assert!(
-            !m.open_state() && *closed.borrow() == 5,
-            "a click outside closes"
-        );
+        assert!(!m.open_state() && *closed.borrow() == 5, "a click outside closes");
         m.open();
         let second = button_center(1, center);
         m.click(second.x, second.y, 1920.0, 1200.0);
         assert!(
-            executed.borrow().len() == 3
-                && executed.borrow()[2] == "systemctl reboot"
-                && !m.open_state(),
+            executed.borrow().len() == 3 && executed.borrow()[2] == "systemctl reboot" && !m.open_state(),
             "a click on a button runs it"
         );
     }
 
     #[test]
     fn logout_choreography() {
-        let Harness {
-            model: mut m,
-            closed,
-            ..
-        } = harness();
+        let Harness { model: mut m, closed, .. } = harness();
         m.open();
         assert!(
             m.open_state() && !m.input_ready() && m.animating() && m.logo_scale() == 0.0,
             "animated open starts from nothing"
         );
-        assert!(
-            !m.key(&key(KeyKind::Right, "")),
-            "keys wait for the burst to finish"
-        );
+        assert!(!m.key(&key(KeyKind::Right, "")), "keys wait for the burst to finish");
         let start = Instant::now();
         m.tick(start + Duration::from_millis(700));
         assert_eq!(m.logo_scale(), 1.0, "the logo has scaled in");
@@ -258,25 +185,16 @@ mod tests {
         }
         assert!(m.input_ready(), "input opens once the choreography ends");
         m.toggle();
-        assert!(
-            m.open_state() && m.exiting() && !m.input_ready(),
-            "closing plays the exit first"
-        );
+        assert!(m.open_state() && m.exiting() && !m.input_ready(), "closing plays the exit first");
         let mut ms = 0;
         while ms < 4000 && m.open_state() {
             m.tick(Instant::now() + Duration::from_millis(ms + 5000));
             ms += 50;
         }
-        assert!(
-            !m.open_state() && *closed.borrow() == 1,
-            "the card closes when the exit ends"
-        );
+        assert!(!m.open_state() && *closed.borrow() == 1, "the card closes when the exit ends");
         m.open();
         m.fast_hide();
-        assert!(
-            !m.open_state() && !m.animating() && *closed.borrow() == 2,
-            "fast hide stops everything"
-        );
+        assert!(!m.open_state() && !m.animating() && *closed.borrow() == 2, "fast hide stops everything");
     }
 
     #[test]
@@ -295,16 +213,10 @@ mod tests {
             canvas.count(OpKind::Rounded) == 17 && canvas.count(OpKind::Text) == 8,
             "eight buttons with a glyph each"
         );
-        assert!(
-            canvas.count(OpKind::BeginGroup) == 1 && canvas.count(OpKind::EndGroup) == 1,
-            "one logo group"
-        );
+        assert!(canvas.count(OpKind::BeginGroup) == 1 && canvas.count(OpKind::EndGroup) == 1, "one logo group");
         let face = cfg::BUTTON_SIZE as f32;
         let top = &canvas.ops[1];
-        assert!(
-            top.rect.w > face && top.rect.w < face * 1.06,
-            "the selected button is enlarged"
-        );
+        assert!(top.rect.w > face && top.rect.w < face * 1.06, "the selected button is enlarged");
         assert_eq!(canvas.ops[5].rect.w, face, "the others keep their size");
         let centered = canvas
             .ops

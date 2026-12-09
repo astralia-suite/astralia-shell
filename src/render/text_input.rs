@@ -11,13 +11,11 @@ use crate::render::canvas::Canvas;
 use crate::render::field_view::{FieldCursor, FieldDraw, draw_field_input};
 use crate::render::geometry::Rect;
 use crate::render::text_field::{
-    CursorDir, TextCursor, TextFieldState, TextFieldTypeAnim, text_cursor_backspace,
-    text_cursor_clamp, text_cursor_delete, text_cursor_delete_selection, text_cursor_end,
-    text_cursor_home, text_cursor_insert, text_cursor_move, text_cursor_move_word,
-    text_cursor_select_all, text_cursor_select_word, text_cursor_selected_text, text_cursor_set,
-    text_field_byte_offset, text_field_char_index, text_field_idle_toggle,
-    text_field_type_anim_clear, text_field_type_anim_settle, text_field_type_anim_sync,
-    text_field_utf8_len,
+    CursorDir, TextCursor, TextFieldState, TextFieldTypeAnim, text_cursor_backspace, text_cursor_clamp,
+    text_cursor_delete, text_cursor_delete_selection, text_cursor_end, text_cursor_home, text_cursor_insert,
+    text_cursor_move, text_cursor_move_word, text_cursor_select_all, text_cursor_select_word,
+    text_cursor_selected_text, text_cursor_set, text_field_byte_offset, text_field_char_index, text_field_idle_toggle,
+    text_field_type_anim_clear, text_field_type_anim_settle, text_field_type_anim_sync, text_field_utf8_len,
 };
 
 /// Two presses on the same spot within this are a double click.
@@ -58,11 +56,7 @@ impl InputFrame {
 
     pub fn shifted(self, dx: f32, dy: f32) -> InputFrame {
         InputFrame {
-            caret: Rect {
-                x: self.caret.x + dx,
-                y: self.caret.y + dy,
-                ..self.caret
-            },
+            caret: Rect { x: self.caret.x + dx, y: self.caret.y + dy, ..self.caret },
             text_x: self.text_x + dx,
             ..self
         }
@@ -134,10 +128,7 @@ impl TextInput {
 
     /// Replaces the text, caret at the end, without the typing animation.
     pub fn set_text(&mut self, am: &mut AnimationManager, text: String) {
-        self.cursor = TextCursor {
-            pos: text.len(),
-            anchor: text.len(),
-        };
+        self.cursor = TextCursor { pos: text.len(), anchor: text.len() };
         self.field.text = text;
         self.field.preedit.clear();
         self.field.cursor_idle_visible = true;
@@ -196,11 +187,7 @@ impl TextInput {
             }
             KeyKind::Delete => text_cursor_delete(text, cursor),
             KeyKind::Left | KeyKind::Right => {
-                let dir = if event.kind == KeyKind::Left {
-                    CursorDir::Left
-                } else {
-                    CursorDir::Right
-                };
+                let dir = if event.kind == KeyKind::Left { CursorDir::Left } else { CursorDir::Right };
                 if event.ctrl {
                     text_cursor_move_word(text, cursor, dir, event.shift);
                 } else {
@@ -252,9 +239,7 @@ impl TextInput {
                 {
                     clipboard.set(text_cursor_selected_text(&self.field.text, &self.cursor));
                 }
-                if sym == 'x'
-                    && text_cursor_delete_selection(&mut self.field.text, &mut self.cursor)
-                {
+                if sym == 'x' && text_cursor_delete_selection(&mut self.field.text, &mut self.cursor) {
                     self.edited(am);
                     return InputKey::Edited;
                 }
@@ -286,13 +271,7 @@ impl TextInput {
         for text in pastes {
             let line: String = text
                 .chars()
-                .map(|c| {
-                    if matches!(c, '\n' | '\r' | '\t') {
-                        ' '
-                    } else {
-                        c
-                    }
-                })
+                .map(|c| if matches!(c, '\n' | '\r' | '\t') { ' ' } else { c })
                 .filter(|&c| c >= ' ' && c != '\u{7f}')
                 .collect();
             if !line.is_empty() {
@@ -335,8 +314,7 @@ impl TextInput {
     pub fn pointer_down(&mut self, column: f32, now: Instant) {
         let byte = self.byte_at_column(column);
         let double_click = self.last_click.is_some_and(|(at, at_byte)| {
-            at_byte == byte
-                && now.saturating_duration_since(at) <= Duration::from_millis(DOUBLE_CLICK_MS)
+            at_byte == byte && now.saturating_duration_since(at) <= Duration::from_millis(DOUBLE_CLICK_MS)
         });
         self.field.cursor_idle_visible = true;
         if double_click {
@@ -388,8 +366,7 @@ impl TextInput {
         let first = self.window(width);
         let text = &self.field.text;
         let last = text_field_utf8_len(text).min(first + width);
-        let display =
-            &text[text_field_byte_offset(text, first)..text_field_byte_offset(text, last)];
+        let display = &text[text_field_byte_offset(text, first)..text_field_byte_offset(text, last)];
         let column_of = |byte: usize| text_field_char_index(text, byte).clamp(first, last) - first;
         let c = &self.cursor;
         let cursor = FieldCursor {
@@ -397,24 +374,9 @@ impl TextInput {
             selection_from: column_of(c.begin()),
             selection_to: column_of(c.end()),
         };
-        let draw = FieldDraw {
-            first_index: first,
-            ..draw
-        };
-        let caret = draw_field_input(
-            canvas,
-            display,
-            &self.field,
-            &self.anim,
-            &draw,
-            Some(&cursor),
-        );
-        InputFrame {
-            caret,
-            text_x: draw.x,
-            cell_w: canvas.advance(&draw.style),
-            first,
-        }
+        let draw = FieldDraw { first_index: first, ..draw };
+        let caret = draw_field_input(canvas, display, &self.field, &self.anim, &draw, Some(&cursor));
+        InputFrame { caret, text_x: draw.x, cell_w: canvas.advance(&draw.style), first }
     }
 }
 
@@ -435,28 +397,9 @@ mod tests {
         }
     }
 
-    fn press(
-        input: &mut TextInput,
-        am: &mut AnimationManager,
-        kind: KeyKind,
-        ctrl: bool,
-        letter: char,
-    ) -> InputKey {
-        let text = if ctrl {
-            String::new()
-        } else {
-            letter.to_string()
-        };
-        input.key(
-            am,
-            &KeyEvent {
-                kind,
-                ctrl,
-                base_sym: letter as u32,
-                text,
-                ..KeyEvent::default()
-            },
-        )
+    fn press(input: &mut TextInput, am: &mut AnimationManager, kind: KeyKind, ctrl: bool, letter: char) -> InputKey {
+        let text = if ctrl { String::new() } else { letter.to_string() };
+        input.key(am, &KeyEvent { kind, ctrl, base_sym: letter as u32, text, ..KeyEvent::default() })
     }
 
     #[test]
@@ -466,20 +409,11 @@ mod tests {
         let board = Rc::new(Board(RefCell::new("x\ny".into())));
         input.set_clipboard(Some(board.clone()));
         input.set_text(&mut am, "/home/me".into());
-        assert_eq!(
-            press(&mut input, &mut am, KeyKind::Text, true, 'a'),
-            InputKey::Moved
-        );
-        assert_eq!(
-            press(&mut input, &mut am, KeyKind::Text, false, 'q'),
-            InputKey::Edited
-        );
+        assert_eq!(press(&mut input, &mut am, KeyKind::Text, true, 'a'), InputKey::Moved);
+        assert_eq!(press(&mut input, &mut am, KeyKind::Text, false, 'q'), InputKey::Edited);
         assert_eq!(input.text(), "q", "typing replaces the selection");
         press(&mut input, &mut am, KeyKind::Text, true, 'v');
-        assert!(
-            input.poll(&mut am) && input.text() == "qx y",
-            "a paste lands at the caret as one line"
-        );
+        assert!(input.poll(&mut am) && input.text() == "qx y", "a paste lands at the caret as one line");
         assert_eq!(
             press(&mut input, &mut am, KeyKind::Up, false, ' '),
             InputKey::Up,
@@ -488,29 +422,13 @@ mod tests {
 
         press(&mut input, &mut am, KeyKind::Text, true, 'v');
         input.clear(&mut am);
-        assert!(
-            !input.poll(&mut am) && input.text().is_empty(),
-            "a paste queued before a clear is dropped"
-        );
+        assert!(!input.poll(&mut am) && input.text().is_empty(), "a paste queued before a clear is dropped");
 
         input.set_text(&mut am, "abcdef".into());
         let mut canvas = RecordingCanvas::default();
-        let frame = input.draw(
-            &mut canvas,
-            FieldDraw {
-                x: 10.0,
-                ..FieldDraw::new(TextStyle::default())
-            },
-            3,
-        );
+        let frame = input.draw(&mut canvas, FieldDraw { x: 10.0, ..FieldDraw::new(TextStyle::default()) }, 3);
         assert_eq!(frame.first, 3, "a long text scrolls to the caret");
-        assert!(
-            canvas
-                .ops
-                .iter()
-                .any(|o| o.kind == OpKind::Text && o.text == "def"),
-            "only the window is drawn"
-        );
+        assert!(canvas.ops.iter().any(|o| o.kind == OpKind::Text && o.text == "def"), "only the window is drawn");
         input.pointer_down(frame.column(10.0), Instant::now());
         assert_eq!(input.cursor().pos, 3, "a click maps through the window");
     }

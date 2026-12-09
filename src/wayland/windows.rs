@@ -42,18 +42,9 @@ impl WindowId {
 
     fn default_size(self) -> (i32, i32) {
         match self {
-            WindowId::Rain => (
-                rain_config::DEFAULT_WINDOW_WIDTH,
-                rain_config::DEFAULT_WINDOW_HEIGHT,
-            ),
-            WindowId::Bamboo => (
-                bamboo_config::DEFAULT_WINDOW_WIDTH,
-                bamboo_config::DEFAULT_WINDOW_HEIGHT,
-            ),
-            WindowId::Visualizer => (
-                visualizer_config::DEFAULT_WINDOW,
-                visualizer_config::DEFAULT_WINDOW,
-            ),
+            WindowId::Rain => (rain_config::DEFAULT_WINDOW_WIDTH, rain_config::DEFAULT_WINDOW_HEIGHT),
+            WindowId::Bamboo => (bamboo_config::DEFAULT_WINDOW_WIDTH, bamboo_config::DEFAULT_WINDOW_HEIGHT),
+            WindowId::Visualizer => (visualizer_config::DEFAULT_WINDOW, visualizer_config::DEFAULT_WINDOW),
         }
     }
 }
@@ -70,10 +61,7 @@ pub struct Windows {
 /// The palette colours the visualizer's render thread draws with.
 fn visualizer_colors() -> Colors {
     let p = palette();
-    Colors {
-        accent: [p.accent.r, p.accent.g, p.accent.b],
-        backdrop: p.window_backdrop.rgba(),
-    }
+    Colors { accent: [p.accent.r, p.accent.g, p.accent.b], backdrop: p.window_backdrop.rgba() }
 }
 
 impl Windows {
@@ -94,9 +82,7 @@ impl Windows {
     }
 
     pub fn owner_of(&self, surface: &WlSurface) -> Option<WindowId> {
-        WindowId::ALL
-            .into_iter()
-            .find(|&id| self.get(id).is_some_and(|w| w.window.owns(surface)))
+        WindowId::ALL.into_iter().find(|&id| self.get(id).is_some_and(|w| w.window.owns(surface)))
     }
 
     fn owner_of_window(&self, window: &Window) -> Option<WindowId> {
@@ -118,14 +104,8 @@ impl State {
             ::log::warn!("{}: no xdg_wm_base, cannot open the window", id.title());
             return;
         };
-        let window = ToplevelWindow::create(
-            &self.compositor,
-            xdg,
-            &self.qh,
-            id.title(),
-            id.app_id(),
-            id.default_size(),
-        );
+        let window =
+            ToplevelWindow::create(&self.compositor, xdg, &self.qh, id.title(), id.app_id(), id.default_size());
         self.windows.slots[id as usize] = Some(window);
     }
 
@@ -135,11 +115,7 @@ impl State {
             return;
         };
         self.window_closing(id);
-        if self
-            .keyboard_focus
-            .as_ref()
-            .is_some_and(|s| window.window.owns(s))
-        {
+        if self.keyboard_focus.as_ref().is_some_and(|s| window.window.owns(s)) {
             self.keyboard_focus = None;
         }
         window.destroy(&self.egl);
@@ -233,23 +209,14 @@ impl State {
         let Some(window) = self.windows.get(WindowId::Visualizer) else {
             return;
         };
-        let (Some(surface), size) = (
-            window.window.egl_surface,
-            (window.window.width, window.window.height),
-        ) else {
+        let (Some(surface), size) = (window.window.egl_surface, (window.window.width, window.window.height)) else {
             return;
         };
         self.egl.rest();
         let cfg = self.config();
         let visualizer = &mut self.windows.visualizer;
         visualizer.capture.start();
-        visualizer.start_thread(
-            &self.egl,
-            surface,
-            size,
-            &cfg.visualizer,
-            visualizer_colors(),
-        );
+        visualizer.start_thread(&self.egl, surface, size, &cfg.visualizer, visualizer_colors());
     }
 
     /// The window is about to be destroyed: its content stops.
@@ -269,16 +236,9 @@ impl State {
 
     /// New settings and palette reach the windows; a changed rain mode rebuilds an open window.
     pub fn windows_apply_config(&mut self, cfg: &crate::config::settings::Config) {
-        self.windows
-            .visualizer
-            .apply_params(&cfg.visualizer, visualizer_colors());
+        self.windows.visualizer.apply_params(&cfg.visualizer, visualizer_colors());
         let open = self.windows.is_open(WindowId::Rain);
-        if self
-            .windows
-            .rain
-            .as_mut()
-            .is_some_and(|rain| rain.apply_params(&cfg.rain, open))
-        {
+        if self.windows.rain.as_mut().is_some_and(|rain| rain.apply_params(&cfg.rain, open)) {
             self.request_window_frame(WindowId::Rain);
         }
     }

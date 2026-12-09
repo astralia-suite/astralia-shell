@@ -9,11 +9,7 @@ pub fn card_height(show_info: bool) -> f64 {
         + cfg::MESSAGE_LINE_HEIGHT
         + cfg::SPACING
         + cfg::FIELD_HEIGHT;
-    if show_info {
-        height + cfg::SPACING + cfg::INFO_LINE_HEIGHT
-    } else {
-        height
-    }
+    if show_info { height + cfg::SPACING + cfg::INFO_LINE_HEIGHT } else { height }
 }
 
 /// How many password dots fit in `width`.

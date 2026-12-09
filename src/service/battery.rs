@@ -67,15 +67,7 @@ pub fn battery_parse_status(p: &Properties) -> BatteryStatus {
         charging,
         full: state == UPOWER_STATE_FULLY_CHARGED,
         pending: state == UPOWER_STATE_PENDING_CHARGE,
-        seconds_left: value::<i64>(
-            p,
-            if charging {
-                "TimeToFull"
-            } else {
-                "TimeToEmpty"
-            },
-        )
-        .unwrap_or(0) as i32,
+        seconds_left: value::<i64>(p, if charging { "TimeToFull" } else { "TimeToEmpty" }).unwrap_or(0) as i32,
     }
 }
 
@@ -164,71 +156,50 @@ impl BatteryService {
     }
 
     fn refresh_display(&self) {
-        self.fetch(
-            &self.display_refresh,
-            DISPLAY_PATH.into(),
-            DEVICE_INTERFACE,
-            |service, _, p| {
-                let next = battery_parse_status(p);
-                if service.status.replace(next) != next {
-                    ::log::info!("battery: {next:?}");
-                    service.changed.emit(&());
-                }
-            },
-        );
+        self.fetch(&self.display_refresh, DISPLAY_PATH.into(), DEVICE_INTERFACE, |service, _, p| {
+            let next = battery_parse_status(p);
+            if service.status.replace(next) != next {
+                ::log::info!("battery: {next:?}");
+                service.changed.emit(&());
+            }
+        });
     }
 
     fn refresh_manager(&self) {
-        self.fetch(
-            &self.manager_refresh,
-            MANAGER_PATH.into(),
-            MANAGER_INTERFACE,
-            |service, _, p| {
-                let next = value::<bool>(p, "OnBattery").unwrap_or(false);
-                if service.on_battery.replace(next) != next {
-                    ::log::info!("battery: on battery {next}");
-                    service.changed.emit(&());
-                }
-            },
-        );
+        self.fetch(&self.manager_refresh, MANAGER_PATH.into(), MANAGER_INTERFACE, |service, _, p| {
+            let next = value::<bool>(p, "OnBattery").unwrap_or(false);
+            if service.on_battery.replace(next) != next {
+                ::log::info!("battery: on battery {next}");
+                service.changed.emit(&());
+            }
+        });
     }
 
     fn refresh_device(&self, path: &str) {
         let Some(coalesce) = self.tracked.borrow().get(path).map(|t| t.refresh.clone()) else {
             return;
         };
-        self.fetch(
-            &coalesce,
-            path.into(),
-            DEVICE_INTERFACE,
-            |service, path, p| {
-                let next = battery_parse_device(path, p);
-                {
-                    let mut tracked = service.tracked.borrow_mut();
-                    let Some(entry) = tracked.get_mut(path) else {
-                        return;
-                    };
-                    if entry.device.as_ref() == Some(&next) {
-                        return;
-                    }
-                    entry.device = Some(next);
+        self.fetch(&coalesce, path.into(), DEVICE_INTERFACE, |service, path, p| {
+            let next = battery_parse_device(path, p);
+            {
+                let mut tracked = service.tracked.borrow_mut();
+                let Some(entry) = tracked.get_mut(path) else {
+                    return;
+                };
+                if entry.device.as_ref() == Some(&next) {
+                    return;
                 }
-                service.publish_devices();
-            },
-        );
+                entry.device = Some(next);
+            }
+            service.publish_devices();
+        });
     }
 
     fn add_device(&self, path: &str) {
         if self.tracked.borrow().contains_key(path) {
             return;
         }
-        self.tracked.borrow_mut().insert(
-            path.into(),
-            Tracked {
-                device: None,
-                refresh: Coalesce::default(),
-            },
-        );
+        self.tracked.borrow_mut().insert(path.into(), Tracked { device: None, refresh: Coalesce::default() });
         self.refresh_device(path);
     }
 
@@ -239,21 +210,11 @@ impl BatteryService {
     }
 
     fn publish_devices(&self) {
-        let next: Vec<BatteryDevice> = self
-            .tracked
-            .borrow()
-            .values()
-            .filter_map(|t| t.device.clone())
-            .collect();
+        let next: Vec<BatteryDevice> = self.tracked.borrow().values().filter_map(|t| t.device.clone()).collect();
         if *self.devices.borrow() == next {
             return;
         }
-        ::log::info!(
-            "battery: devices {:?}",
-            next.iter()
-                .map(|d| (&d.native_path, d.percent))
-                .collect::<Vec<_>>()
-        );
+        ::log::info!("battery: devices {:?}", next.iter().map(|d| (&d.native_path, d.percent)).collect::<Vec<_>>());
         *self.devices.borrow_mut() = next;
         self.changed.emit(&());
     }
@@ -284,10 +245,7 @@ impl BatteryService {
 
 /// Subscribes to every UPower signal, then reads the initial state, so no change falls between.
 async fn listen(bus: zbus::Connection, service: Weak<BatteryService>) {
-    let rule = zbus::MatchRule::builder()
-        .msg_type(MessageType::Signal)
-        .sender(UPOWER_SERVICE)
-        .map(|b| b.build());
+    let rule = zbus::MatchRule::builder().msg_type(MessageType::Signal).sender(UPOWER_SERVICE).map(|b| b.build());
     let stream = match rule {
         Ok(rule) => zbus::MessageStream::for_match_rule(rule, &bus, None).await,
         Err(e) => Err(e),
@@ -307,10 +265,7 @@ async fn listen(bus: zbus::Connection, service: Weak<BatteryService>) {
         service.refresh_manager();
     }
     match zbus::Proxy::new(&bus, UPOWER_SERVICE, MANAGER_PATH, MANAGER_INTERFACE).await {
-        Ok(manager) => match manager
-            .call::<_, _, Vec<OwnedObjectPath>>("EnumerateDevices", &())
-            .await
-        {
+        Ok(manager) => match manager.call::<_, _, Vec<OwnedObjectPath>>("EnumerateDevices", &()).await {
             Ok(paths) => {
                 let Some(service) = service.upgrade() else {
                     return;
@@ -345,10 +300,7 @@ mod tests {
     use zbus::zvariant::{OwnedObjectPath, Value};
 
     fn props(entries: &[(&str, Value<'static>)]) -> Properties {
-        entries
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.try_to_owned().unwrap()))
-            .collect()
+        entries.iter().map(|(k, v)| (k.to_string(), v.try_to_owned().unwrap())).collect()
     }
 
     #[test]
@@ -362,11 +314,7 @@ mod tests {
         ]);
         let status = battery_parse_status(&charging);
         assert!(
-            status.present
-                && status.percent == 80
-                && status.charging
-                && !status.full
-                && !status.pending,
+            status.present && status.percent == 80 && status.charging && !status.full && !status.pending,
             "charging display device"
         );
         assert_eq!(status.seconds_left, 1800, "charging reports time to full");
@@ -378,10 +326,7 @@ mod tests {
             ("TimeToEmpty", Value::from(5400i64)),
         ]);
         let status = battery_parse_status(&discharging);
-        assert!(
-            !status.charging && status.seconds_left == 5400,
-            "discharging reports time to empty"
-        );
+        assert!(!status.charging && status.seconds_left == 5400, "discharging reports time to empty");
         assert_eq!(
             battery_parse_status(&props(&[("IsPresent", Value::from(false))])),
             BatteryStatus::default(),
@@ -406,10 +351,7 @@ mod tests {
             "device fields parse"
         );
         assert!(!device.is_battery(), "a mouse is not a laptop battery");
-        assert!(
-            battery_parse_device("/b", &props(&[("Type", Value::from(2u32))])).is_battery(),
-            "type 2 is a battery"
-        );
+        assert!(battery_parse_device("/b", &props(&[("Type", Value::from(2u32))])).is_battery(), "type 2 is a battery");
         assert!(
             battery_parse_device("/m", &props(&[("Type", Value::from(4u32))])).is_battery(),
             "type 4 is a monitor battery"
@@ -464,9 +406,7 @@ mod tests {
     fn pump(event_loop: &mut EventLoop<'static, ()>, done: impl Fn() -> bool) -> bool {
         let deadline = Instant::now() + Duration::from_secs(2);
         while !done() && Instant::now() < deadline {
-            event_loop
-                .dispatch(Duration::from_millis(20), &mut ())
-                .unwrap();
+            event_loop.dispatch(Duration::from_millis(20), &mut ()).unwrap();
         }
         done()
     }
@@ -483,10 +423,7 @@ mod tests {
                 .unwrap()
                 .serve_at(DISPLAY_PATH, FakeDevice { percentage: 40.0 })
                 .unwrap()
-                .serve_at(
-                    "/org/freedesktop/UPower/devices/battery_BAT0",
-                    FakeDevice { percentage: 40.0 },
-                )
+                .serve_at("/org/freedesktop/UPower/devices/battery_BAT0", FakeDevice { percentage: 40.0 })
                 .unwrap()
                 .build()
                 .await
@@ -503,42 +440,19 @@ mod tests {
             && service.on_battery()
             && service.devices().len() == 1));
         let status = service.status();
-        assert!(
-            status.percent == 40 && !status.charging && status.seconds_left == 3600,
-            "{status:?}"
-        );
+        assert!(status.percent == 40 && !status.charging && status.seconds_left == 3600, "{status:?}");
         assert!(service.devices()[0].is_battery());
-        event_loop
-            .dispatch(Duration::from_millis(100), &mut ())
-            .unwrap();
-        assert_eq!(
-            service.devices().len(),
-            1,
-            "a device whose properties were never read is not published"
-        );
+        event_loop.dispatch(Duration::from_millis(100), &mut ()).unwrap();
+        assert_eq!(service.devices().len(), 1, "a device whose properties were never read is not published");
         let settled = count.get();
 
         block_on(async {
-            let iface = server
-                .object_server()
-                .interface::<_, FakeDevice>(DISPLAY_PATH)
-                .await
-                .unwrap();
+            let iface = server.object_server().interface::<_, FakeDevice>(DISPLAY_PATH).await.unwrap();
             iface.get_mut().await.percentage = 41.0;
-            iface
-                .get()
-                .await
-                .percentage_changed(iface.signal_emitter())
-                .await
-                .unwrap();
+            iface.get().await.percentage_changed(iface.signal_emitter()).await.unwrap();
         });
-        assert!(
-            pump(&mut event_loop, || service.status().percent == 41),
-            "a PropertiesChanged refreshes the status"
-        );
-        event_loop
-            .dispatch(Duration::from_millis(100), &mut ())
-            .unwrap();
+        assert!(pump(&mut event_loop, || service.status().percent == 41), "a PropertiesChanged refreshes the status");
+        event_loop.dispatch(Duration::from_millis(100), &mut ()).unwrap();
         assert_eq!(count.get(), settled + 1, "one change fires changed once");
     }
 }

@@ -28,12 +28,7 @@ mod tests {
 
     #[test]
     fn rect_contains_is_half_open() {
-        let r = Rect {
-            x: 10.0,
-            y: 10.0,
-            w: 5.0,
-            h: 5.0,
-        };
+        let r = Rect { x: 10.0, y: 10.0, w: 5.0, h: 5.0 };
         assert!(r.contains(10.0, 10.0) && r.contains(14.9, 14.9));
         assert!(!r.contains(15.0, 12.0) && !r.contains(12.0, 15.0) && !r.contains(9.9, 12.0));
     }

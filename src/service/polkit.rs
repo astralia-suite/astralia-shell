@@ -59,10 +59,7 @@ pub enum Subject {
 impl Subject {
     fn arg(&self) -> (&'static str, HashMap<&'static str, Value<'_>>) {
         match self {
-            Subject::Session(id) => (
-                "unix-session",
-                HashMap::from([("session-id", Value::from(id.as_str()))]),
-            ),
+            Subject::Session(id) => ("unix-session", HashMap::from([("session-id", Value::from(id.as_str()))])),
             Subject::User(uid) => ("unix-user", HashMap::from([("uid", Value::from(*uid))])),
         }
     }
@@ -137,10 +134,7 @@ fn helper_event(line: &[u8]) -> HelperEvent {
 }
 
 /// The unix-user whose uid is `euid`, else the first unix-user; groups are skipped.
-pub fn choose_identity(
-    identities: &[PolkitRequestIdentity],
-    euid: u32,
-) -> Option<&PolkitRequestIdentity> {
+pub fn choose_identity(identities: &[PolkitRequestIdentity], euid: u32) -> Option<&PolkitRequestIdentity> {
     let mut users = identities.iter().filter(|i| i.kind == "unix-user");
     let first = users.clone().next();
     users.find(|i| i.id == euid).or(first)
@@ -162,25 +156,15 @@ fn connect_helper(user: &str) -> io::Result<HelperIo> {
         match UnixStream::connect(HELPER_SOCKET) {
             Ok(stream) => {
                 let write = File::from(OwnedFd::from(stream.try_clone()?));
-                let mut io = HelperIo {
-                    read: File::from(OwnedFd::from(stream)),
-                    write,
-                    pid: None,
-                };
+                let mut io = HelperIo { read: File::from(OwnedFd::from(stream)), write, pid: None };
                 io.write.write_all(format!("{user}\n").as_bytes())?;
                 return Ok(io);
             }
-            Err(e) => ::log::warn!(
-                "polkit: cannot connect to {HELPER_SOCKET}, spawning the setuid helper: {e}"
-            ),
+            Err(e) => ::log::warn!("polkit: cannot connect to {HELPER_SOCKET}, spawning the setuid helper: {e}"),
         }
     }
     let (pid, stdin, stdout) = spawn_piped(&[HELPER_PATH, user])?;
-    Ok(HelperIo {
-        read: File::from(OwnedFd::from(stdout)),
-        write: File::from(OwnedFd::from(stdin)),
-        pid: Some(pid),
-    })
+    Ok(HelperIo { read: File::from(OwnedFd::from(stdout)), write: File::from(OwnedFd::from(stdin)), pid: Some(pid) })
 }
 
 /// A running helper conversation; dropping it closes the connection and stops the helper.
@@ -202,8 +186,7 @@ impl Drop for Helper {
                 // SAFETY: reaps our own child; nothing else waits for it.
                 while unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) } < 0
                     && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted
-                {
-                }
+                {}
             })
             .detach();
         }
@@ -271,36 +254,18 @@ async fn from_authority(conn: &zbus::Connection, header: &zbus::message::Header<
     let Ok(name) = zbus::names::BusName::try_from(AUTHORITY_NAME) else {
         return false;
     };
-    dbus.get_name_owner(name)
-        .await
-        .is_ok_and(|owner| owner.as_str() == sender.as_str())
+    dbus.get_name_owner(name).await.is_ok_and(|owner| owner.as_str() == sender.as_str())
 }
 
 fn request_identity(kind: String, details: &HashMap<String, OwnedValue>) -> PolkitRequestIdentity {
-    let number = |key: &str| {
-        details
-            .get(key)
-            .and_then(|v| v.try_clone().ok())
-            .and_then(|v| u32::try_from(v).ok())
-    };
+    let number = |key: &str| details.get(key).and_then(|v| v.try_clone().ok()).and_then(|v| u32::try_from(v).ok());
     match kind.as_str() {
         "unix-user" => {
             let id = number("uid").unwrap_or(0);
-            PolkitRequestIdentity {
-                kind,
-                id,
-                user_name: login_name_of(id).unwrap_or_else(|| id.to_string()),
-            }
+            PolkitRequestIdentity { kind, id, user_name: login_name_of(id).unwrap_or_else(|| id.to_string()) }
         }
-        "unix-group" => PolkitRequestIdentity {
-            kind,
-            id: number("gid").unwrap_or(0),
-            user_name: String::new(),
-        },
-        _ => PolkitRequestIdentity {
-            kind,
-            ..Default::default()
-        },
+        "unix-group" => PolkitRequestIdentity { kind, id: number("gid").unwrap_or(0), user_name: String::new() },
+        _ => PolkitRequestIdentity { kind, ..Default::default() },
     }
 }
 
@@ -319,37 +284,19 @@ impl Agent {
         identities: Vec<(String, HashMap<String, OwnedValue>)>,
     ) -> Result<(), AgentError> {
         if !from_authority(conn, &header).await {
-            return Err(AgentError::Cancelled(
-                "Caller is not the polkit authority".into(),
-            ));
+            return Err(AgentError::Cancelled("Caller is not the polkit authority".into()));
         }
         let mut unique: Vec<PolkitRequestIdentity> = Vec::new();
         for (kind, details) in identities {
             let identity = request_identity(kind, &details);
-            if !unique
-                .iter()
-                .any(|u| u.kind == identity.kind && u.id == identity.id)
-            {
+            if !unique.iter().any(|u| u.kind == identity.kind && u.id == identity.id) {
                 unique.push(identity);
             }
         }
-        let request = PolkitRequest {
-            action_id,
-            message,
-            icon_name,
-            cookie,
-            identities: unique,
-        };
+        let request = PolkitRequest { action_id, message, icon_name, cookie, identities: unique };
         let (reply, answer) = async_channel::bounded(1);
-        if self
-            .calls
-            .send(AgentCall::Begin(request, reply))
-            .await
-            .is_err()
-        {
-            return Err(AgentError::Cancelled(
-                "Polkit listener is not attached".into(),
-            ));
+        if self.calls.send(AgentCall::Begin(request, reply)).await.is_err() {
+            return Err(AgentError::Cancelled("Polkit listener is not attached".into()));
         }
         answer
             .recv()
@@ -372,43 +319,22 @@ impl Agent {
 
 /// `XDG_SESSION_ID`, else logind's session for this pid, else the unix user when logind knows no session.
 async fn resolve_subject(bus: &zbus::Connection) -> Result<Subject, String> {
-    if let Some(id) = std::env::var("XDG_SESSION_ID")
-        .ok()
-        .filter(|s| !s.is_empty())
-    {
+    if let Some(id) = std::env::var("XDG_SESSION_ID").ok().filter(|s| !s.is_empty()) {
         return Ok(Subject::Session(id));
     }
     let pid = std::process::id();
-    let manager = zbus::Proxy::new(
-        bus,
-        "org.freedesktop.login1",
-        "/org/freedesktop/login1",
-        "org.freedesktop.login1.Manager",
-    )
-    .await
-    .map_err(|e| e.to_string())?;
-    match manager
-        .call::<_, _, OwnedObjectPath>("GetSessionByPID", &(pid,))
-        .await
-    {
-        Ok(path) => {
-            let session = zbus::Proxy::new(
-                bus,
-                "org.freedesktop.login1",
-                path,
-                "org.freedesktop.login1.Session",
-            )
+    let manager =
+        zbus::Proxy::new(bus, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager")
             .await
             .map_err(|e| e.to_string())?;
-            session
-                .get_property::<String>("Id")
+    match manager.call::<_, _, OwnedObjectPath>("GetSessionByPID", &(pid,)).await {
+        Ok(path) => {
+            let session = zbus::Proxy::new(bus, "org.freedesktop.login1", path, "org.freedesktop.login1.Session")
                 .await
-                .map(Subject::Session)
-                .map_err(|e| e.to_string())
+                .map_err(|e| e.to_string())?;
+            session.get_property::<String>("Id").await.map(Subject::Session).map_err(|e| e.to_string())
         }
-        Err(zbus::Error::MethodError(name, _, _))
-            if name.as_str() == "org.freedesktop.login1.NoSessionForPID" =>
-        {
+        Err(zbus::Error::MethodError(name, _, _)) if name.as_str() == "org.freedesktop.login1.NoSessionForPID" => {
             ::log::info!("polkit: no logind session for pid, registering for the unix user");
             // SAFETY: getuid cannot fail.
             Ok(Subject::User(unsafe { libc::getuid() }))
@@ -475,11 +401,7 @@ impl PolkitService {
     }
 
     #[cfg(test)]
-    fn start_with(
-        bus: &zbus::Connection,
-        subject: Subject,
-        connect: HelperConnect,
-    ) -> Rc<PolkitService> {
+    fn start_with(bus: &zbus::Connection, subject: Subject, connect: HelperConnect) -> Rc<PolkitService> {
         let service = PolkitService::new(bus, connect);
         let weak = Rc::downgrade(&service);
         runtime::spawn(async move {
@@ -493,36 +415,16 @@ impl PolkitService {
     /// Exports the agent, then registers it once; a refusal leaves the agent idle.
     async fn register(&self, subject: Subject) {
         let (calls, incoming) = async_channel::unbounded();
-        if let Err(e) = self
-            .bus
-            .object_server()
-            .at(AGENT_OBJECT_PATH, Agent { calls })
-            .await
-        {
+        if let Err(e) = self.bus.object_server().at(AGENT_OBJECT_PATH, Agent { calls }).await {
             self.registration_failed(e.to_string());
             return;
         }
         let call = async {
-            let authority = zbus::Proxy::new(
-                &self.bus,
-                AUTHORITY_NAME,
-                AUTHORITY_PATH,
-                AUTHORITY_INTERFACE,
-            )
-            .await?;
-            authority
-                .call_method(
-                    "RegisterAuthenticationAgent",
-                    &(subject.arg(), locale(), AGENT_OBJECT_PATH),
-                )
-                .await
+            let authority = zbus::Proxy::new(&self.bus, AUTHORITY_NAME, AUTHORITY_PATH, AUTHORITY_INTERFACE).await?;
+            authority.call_method("RegisterAuthenticationAgent", &(subject.arg(), locale(), AGENT_OBJECT_PATH)).await
         };
         if let Err(e) = call.await {
-            let _ = self
-                .bus
-                .object_server()
-                .remove::<Agent, _>(AGENT_OBJECT_PATH)
-                .await;
+            let _ = self.bus.object_server().remove::<Agent, _>(AGENT_OBJECT_PATH).await;
             let reason = match e {
                 zbus::Error::MethodError(_, Some(message), _) => message,
                 e => e.to_string(),
@@ -562,11 +464,7 @@ impl PolkitService {
     }
 
     pub fn request(&self) -> PolkitRequest {
-        self.pending
-            .borrow()
-            .as_ref()
-            .map(|p| p.request.clone())
-            .unwrap_or_default()
+        self.pending.borrow().as_ref().map(|p| p.request.clone()).unwrap_or_default()
     }
 
     pub fn response_required(&self) -> bool {
@@ -607,25 +505,16 @@ impl PolkitService {
         if self.pending() {
             self.clear_pending("Replaced by a newer authentication request", true);
         }
-        let mut pending = Pending {
-            request,
-            reply: Some(reply),
-        };
+        let mut pending = Pending { request, reply: Some(reply) };
         if pending.request.identities.is_empty() {
-            ::log::error!(
-                "polkit: request {} has no identities",
-                pending.request.action_id
-            );
+            ::log::error!("polkit: request {} has no identities", pending.request.action_id);
             pending.finish(Err("Authentication request has no identities".into()));
             return;
         }
         *self.pending.borrow_mut() = Some(pending);
         *self.conversation.borrow_mut() = Conversation::default();
         if !self.start_session() {
-            ::log::error!(
-                "polkit: cannot start a session for {}",
-                self.request().action_id
-            );
+            ::log::error!("polkit: cannot start a session for {}", self.request().action_id);
             self.clear_pending("Failed to start authentication session", false);
             return;
         }
@@ -653,10 +542,7 @@ impl PolkitService {
                 return false;
             }
         };
-        if let Err(e) = io
-            .write
-            .write_all(format!("{}\n", request.cookie).as_bytes())
-        {
+        if let Err(e) = io.write.write_all(format!("{}\n", request.cookie).as_bytes()) {
             ::log::error!("polkit: cannot write to the helper: {e}");
             return false;
         }
@@ -669,11 +555,7 @@ impl PolkitService {
         };
         let id = self.next_session.get() + 1;
         self.next_session.set(id);
-        *self.helper.borrow_mut() = Some(Helper {
-            id,
-            write: io.write,
-            pid: io.pid,
-        });
+        *self.helper.borrow_mut() = Some(Helper { id, write: io.write, pid: io.pid });
         ::log::info!("polkit: authenticating {} as {user}", request.action_id);
         let weak = self.this.clone();
         runtime::spawn(async move {
@@ -689,11 +571,7 @@ impl PolkitService {
                     return;
                 }
                 // EOF without a verdict counts as a failure.
-                let event = if read == 0 {
-                    HelperEvent::Completed(false)
-                } else {
-                    helper_event(&line)
-                };
+                let event = if read == 0 { HelperEvent::Completed(false) } else { helper_event(&line) };
                 let done = matches!(event, HelperEvent::Completed(_));
                 service.on_helper(event);
                 if done {
@@ -708,11 +586,7 @@ impl PolkitService {
         match event {
             HelperEvent::Request(prompt, echo) => {
                 let mut c = self.conversation.borrow_mut();
-                c.prompt = if prompt.is_empty() {
-                    "Password:".into()
-                } else {
-                    prompt
-                };
+                c.prompt = if prompt.is_empty() { "Password:".into() } else { prompt };
                 c.response_visible = echo;
                 c.response_required = true;
             }
@@ -750,11 +624,8 @@ impl PolkitService {
             self.clear_pending("Authentication request cancelled", false);
             return;
         }
-        *self.conversation.borrow_mut() = Conversation {
-            info: INCORRECT_TEXT.into(),
-            info_error: true,
-            ..Default::default()
-        };
+        *self.conversation.borrow_mut() =
+            Conversation { info: INCORRECT_TEXT.into(), info_error: true, ..Default::default() };
         self.changed();
         if !self.start_session() {
             self.clear_pending("Failed to restart authentication session", false);
@@ -762,12 +633,7 @@ impl PolkitService {
     }
 
     fn cancel_from_authority(&self, cookie: &str) {
-        if self
-            .pending
-            .borrow()
-            .as_ref()
-            .is_none_or(|p| p.request.cookie != cookie)
-        {
+        if self.pending.borrow().as_ref().is_none_or(|p| p.request.cookie != cookie) {
             return;
         }
         self.cancelling.set(true);
@@ -814,15 +680,8 @@ impl Drop for PolkitService {
         };
         let bus = self.bus.clone();
         let unregister = async move {
-            let authority =
-                zbus::Proxy::new(&bus, AUTHORITY_NAME, AUTHORITY_PATH, AUTHORITY_INTERFACE).await?;
-            authority
-                .call_method(
-                    "UnregisterAuthenticationAgent",
-                    &(subject.arg(), AGENT_OBJECT_PATH),
-                )
-                .await
-                .map(drop)
+            let authority = zbus::Proxy::new(&bus, AUTHORITY_NAME, AUTHORITY_PATH, AUTHORITY_INTERFACE).await?;
+            authority.call_method("UnregisterAuthenticationAgent", &(subject.arg(), AGENT_OBJECT_PATH)).await.map(drop)
         };
         let timeout = async {
             async_io::Timer::after(UNREGISTER_TIMEOUT).await;
@@ -856,74 +715,33 @@ mod tests {
             (b"end\\", b"end"),
         ];
         for (escaped, plain) in cases {
-            assert_eq!(
-                strcompress(escaped),
-                plain,
-                "{:?}",
-                String::from_utf8_lossy(escaped)
-            );
+            assert_eq!(strcompress(escaped), plain, "{:?}", String::from_utf8_lossy(escaped));
         }
-        assert_eq!(
-            strcompress(b"\\1234"),
-            b"\x534",
-            "octal takes at most three digits"
-        );
+        assert_eq!(strcompress(b"\\1234"), b"\x534", "octal takes at most three digits");
     }
 
     #[test]
     fn helper_line_dispatch() {
-        assert_eq!(
-            helper_event(b"PAM_PROMPT_ECHO_OFF Password: \n"),
-            HelperEvent::Request("Password: ".into(), false)
-        );
-        assert_eq!(
-            helper_event(b"PAM_PROMPT_ECHO_ON Login:"),
-            HelperEvent::Request("Login:".into(), true)
-        );
-        assert_eq!(
-            helper_event(b"PAM_ERROR_MSG bad\\nthing"),
-            HelperEvent::Error("bad\nthing".into())
-        );
-        assert_eq!(
-            helper_event(b"PAM_TEXT_INFO hi"),
-            HelperEvent::Info("hi".into())
-        );
+        assert_eq!(helper_event(b"PAM_PROMPT_ECHO_OFF Password: \n"), HelperEvent::Request("Password: ".into(), false));
+        assert_eq!(helper_event(b"PAM_PROMPT_ECHO_ON Login:"), HelperEvent::Request("Login:".into(), true));
+        assert_eq!(helper_event(b"PAM_ERROR_MSG bad\\nthing"), HelperEvent::Error("bad\nthing".into()));
+        assert_eq!(helper_event(b"PAM_TEXT_INFO hi"), HelperEvent::Info("hi".into()));
         assert_eq!(helper_event(b"SUCCESS\n"), HelperEvent::Completed(true));
         assert_eq!(helper_event(b"FAILURE\n"), HelperEvent::Completed(false));
-        assert_eq!(
-            helper_event(b"GARBAGE\n"),
-            HelperEvent::Completed(false),
-            "an unknown line fails the session"
-        );
+        assert_eq!(helper_event(b"GARBAGE\n"), HelperEvent::Completed(false), "an unknown line fails the session");
     }
 
     #[test]
     fn agent_choose_identity() {
-        let id = |kind: &str, id| PolkitRequestIdentity {
-            kind: kind.into(),
-            id,
-            user_name: String::new(),
-        };
-        let list = [
-            id("unix-group", 1000),
-            id("unix-user", 0),
-            id("unix-user", 1000),
-        ];
+        let id = |kind: &str, id| PolkitRequestIdentity { kind: kind.into(), id, user_name: String::new() };
+        let list = [id("unix-group", 1000), id("unix-user", 0), id("unix-user", 1000)];
         assert_eq!(
             choose_identity(&list, 1000),
             Some(&list[2]),
             "own uid beats the first unix-user, groups are skipped"
         );
-        assert_eq!(
-            choose_identity(&list, 4242),
-            Some(&list[1]),
-            "else the first unix-user"
-        );
-        assert_eq!(
-            choose_identity(&list[..1], 1000),
-            None,
-            "groups alone choose nothing"
-        );
+        assert_eq!(choose_identity(&list, 4242), Some(&list[1]), "else the first unix-user");
+        assert_eq!(choose_identity(&list[..1], 1000), None, "groups alone choose nothing");
     }
 
     /// Stands in for polkitd: owns the polkit name and records who registered.
@@ -944,20 +762,13 @@ mod tests {
             let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
             self.registrations.lock().unwrap().push(sender);
             if self.refuse {
-                Err(zbus::fdo::Error::Failed(
-                    "An authentication agent already exists for the given subject".into(),
-                ))
+                Err(zbus::fdo::Error::Failed("An authentication agent already exists for the given subject".into()))
             } else {
                 Ok(())
             }
         }
 
-        fn unregister_authentication_agent(
-            &self,
-            _subject: (String, HashMap<String, OwnedValue>),
-            _path: String,
-        ) {
-        }
+        fn unregister_authentication_agent(&self, _subject: (String, HashMap<String, OwnedValue>), _path: String) {}
     }
 
     struct Fixture {
@@ -977,10 +788,7 @@ mod tests {
         let event_loop: EventLoop<'static, ()> = EventLoop::try_new().unwrap();
         runtime::attach(&event_loop.handle()).unwrap();
         let registrations = Arc::new(Mutex::new(Vec::new()));
-        let fake = FakeAuthority {
-            refuse,
-            registrations: registrations.clone(),
-        };
+        let fake = FakeAuthority { refuse, registrations: registrations.clone() };
         let authority = future::block_on(async {
             zbus::connection::Builder::address(bus.address())
                 .unwrap()
@@ -1004,31 +812,17 @@ mod tests {
             theirs.set_read_timeout(Some(Duration::from_secs(2)))?;
             h.borrow_mut().push(theirs);
             let write = File::from(OwnedFd::from(ours.try_clone()?));
-            Ok(HelperIo {
-                read: File::from(OwnedFd::from(ours)),
-                write,
-                pid: None,
-            })
+            Ok(HelperIo { read: File::from(OwnedFd::from(ours)), write, pid: None })
         });
         let service = PolkitService::start_with(&conn, Subject::User(1000), connect);
-        Some(Fixture {
-            _bus: bus,
-            event_loop,
-            authority,
-            registrations,
-            service,
-            helpers,
-            helper_ok,
-        })
+        Some(Fixture { _bus: bus, event_loop, authority, registrations, service, helpers, helper_ok })
     }
 
     impl Fixture {
         fn pump(&mut self, done: impl Fn(&Fixture) -> bool) -> bool {
             let deadline = Instant::now() + Duration::from_secs(3);
             while !done(self) && Instant::now() < deadline {
-                self.event_loop
-                    .dispatch(Duration::from_millis(10), &mut ())
-                    .unwrap();
+                self.event_loop.dispatch(Duration::from_millis(10), &mut ()).unwrap();
             }
             done(self)
         }
@@ -1038,11 +832,7 @@ mod tests {
         }
 
         /// Calls `method` on the agent from the authority's connection on another thread; joins to the D-Bus error name, `None` for success.
-        fn call(
-            &self,
-            method: &'static str,
-            cookie: &str,
-        ) -> std::thread::JoinHandle<Option<String>> {
+        fn call(&self, method: &'static str, cookie: &str) -> std::thread::JoinHandle<Option<String>> {
             let (conn, agent, cookie) = (self.authority.clone(), self.agent(), cookie.to_string());
             std::thread::spawn(move || {
                 future::block_on(async {
@@ -1089,18 +879,14 @@ mod tests {
             let before = self.helpers.borrow().len();
             let call = self.call("BeginAuthentication", cookie);
             let cookie = cookie.to_string();
-            assert!(self.pump(
-                |f| f.service.request().cookie == cookie && f.helpers.borrow().len() > before
-            ));
+            assert!(self.pump(|f| f.service.request().cookie == cookie && f.helpers.borrow().len() > before));
             call
         }
 
         fn helper_line(&self, at: usize) -> String {
             let stream = self.helpers.borrow()[at].try_clone().unwrap();
             let mut line = String::new();
-            std::io::BufReader::new(stream)
-                .read_line(&mut line)
-                .unwrap();
+            std::io::BufReader::new(stream).read_line(&mut line).unwrap();
             line
         }
 
@@ -1128,9 +914,7 @@ mod tests {
         let call = f.begin("c1");
         assert_eq!(identities(&f), 1, "identities are deduplicated");
         assert_eq!(f.helper_line(0), "c1\n", "the cookie is the first line");
-        f.helpers.borrow_mut()[0]
-            .write_all(b"PAM_PROMPT_ECHO_OFF Password: \n")
-            .unwrap();
+        f.helpers.borrow_mut()[0].write_all(b"PAM_PROMPT_ECHO_OFF Password: \n").unwrap();
         assert!(f.pump(|f| f.service.response_required()));
         assert_eq!(f.service.input_prompt(), "Password: ");
         let other = f.call("CancelAuthentication", "other");
@@ -1156,18 +940,14 @@ mod tests {
 
         // The helper exits without a verdict and cannot be restarted.
         f.helper_ok.set(false);
-        f.helpers.borrow_mut()[3]
-            .shutdown(std::net::Shutdown::Both)
-            .unwrap();
+        f.helpers.borrow_mut()[3].shutdown(std::net::Shutdown::Both).unwrap();
         assert_eq!(f.finish(second).as_deref(), Some(CANCELLED));
         assert!(!f.service.pending());
 
         // A wrong answer restarts the session; the right one succeeds.
         f.helper_ok.set(true);
         let call = f.begin("c5");
-        f.helpers.borrow_mut()[4]
-            .write_all(b"PAM_PROMPT_ECHO_OFF Password:\n")
-            .unwrap();
+        f.helpers.borrow_mut()[4].write_all(b"PAM_PROMPT_ECHO_OFF Password:\n").unwrap();
         assert!(f.pump(|f| f.service.response_required()));
         let mut password = String::from("hunter2");
         f.service.respond(&mut password);
@@ -1177,17 +957,10 @@ mod tests {
         let (mut cookie, mut answer) = (String::new(), String::new());
         lines.read_line(&mut cookie).unwrap();
         lines.read_line(&mut answer).unwrap();
-        assert_eq!(
-            (cookie.as_str(), answer.as_str()),
-            ("c5\n", "hunter2\n"),
-            "the cookie, then the answer"
-        );
+        assert_eq!((cookie.as_str(), answer.as_str()), ("c5\n", "hunter2\n"), "the cookie, then the answer");
         f.helpers.borrow_mut()[4].write_all(b"FAILURE\n").unwrap();
         assert!(f.pump(|f| f.helpers.borrow().len() == 6));
-        assert_eq!(
-            (f.service.info(), f.service.info_is_error()),
-            (INCORRECT_TEXT.to_string(), true)
-        );
+        assert_eq!((f.service.info(), f.service.info_is_error()), (INCORRECT_TEXT.to_string(), true));
         assert_eq!(f.helper_line(5), "c5\n");
         f.helpers.borrow_mut()[5].write_all(b"SUCCESS\n").unwrap();
         assert_eq!(f.finish(call), None, "success returns an empty reply");
@@ -1199,27 +972,16 @@ mod tests {
         let Some(mut f) = fixture(true) else { return };
         let result: Rc<RefCell<Vec<(bool, String)>>> = Rc::default();
         let r = result.clone();
-        f.service
-            .ready
-            .connect(move |v| r.borrow_mut().push(v.clone()));
+        f.service.ready.connect(move |v| r.borrow_mut().push(v.clone()));
         assert!(f.pump(|_| !result.borrow().is_empty()));
         for _ in 0..30 {
-            f.event_loop
-                .dispatch(Duration::from_millis(10), &mut ())
-                .unwrap();
+            f.event_loop.dispatch(Duration::from_millis(10), &mut ()).unwrap();
         }
         assert_eq!(
             *result.borrow(),
-            [(
-                false,
-                "An authentication agent already exists for the given subject".to_string()
-            )]
+            [(false, "An authentication agent already exists for the given subject".to_string())]
         );
-        assert_eq!(
-            f.registrations.lock().unwrap().len(),
-            1,
-            "registration is not retried"
-        );
+        assert_eq!(f.registrations.lock().unwrap().len(), 1, "registration is not retried");
         assert!(!f.service.registered());
     }
 }

@@ -15,10 +15,7 @@ use crate::wayland::State;
 
 /// Size for a configure: each axis of the compositor's size when non-zero, else the window's default.
 pub fn toplevel_size(last: (i32, i32), pending: (i32, i32)) -> (i32, i32) {
-    (
-        if last.0 > 0 { last.0 } else { pending.0 },
-        if last.1 > 0 { last.1 } else { pending.1 },
-    )
+    (if last.0 > 0 { last.0 } else { pending.0 }, if last.1 > 0 { last.1 } else { pending.1 })
 }
 
 /// Where a window is in its life.
@@ -65,11 +62,7 @@ pub struct ToplevelState {
 
 impl Default for ToplevelState {
     fn default() -> Self {
-        ToplevelState {
-            open: false,
-            opacity: value(0.0),
-            animations: AnimationManager::default(),
-        }
+        ToplevelState { open: false, opacity: value(0.0), animations: AnimationManager::default() }
     }
 }
 
@@ -122,19 +115,13 @@ impl ToplevelWindow {
     }
 
     pub fn slot(&self) -> Slot {
-        if self.state.open {
-            Slot::Open
-        } else {
-            Slot::Pending
-        }
+        if self.state.open { Slot::Open } else { Slot::Pending }
     }
 
     /// Takes the configured size and creates or resizes the EGL window; true on the first configure.
     pub fn configure(&mut self, egl: &Egl, configure: &WindowConfigure) -> bool {
-        let last = (
-            configure.new_size.0.map_or(0, |v| v.get() as i32),
-            configure.new_size.1.map_or(0, |v| v.get() as i32),
-        );
+        let last =
+            (configure.new_size.0.map_or(0, |v| v.get() as i32), configure.new_size.1.map_or(0, |v| v.get() as i32));
         let (width, height) = toplevel_size(last, self.pending);
         let first = self.window.egl_surface.is_none();
         self.window.height = height.max(1);
@@ -156,58 +143,28 @@ mod tests {
 
     #[test]
     fn toplevel_size_picks() {
-        assert_eq!(
-            toplevel_size((0, 0), (480, 600)),
-            (480, 600),
-            "a zero toplevel size uses the pending default"
-        );
-        assert_eq!(
-            toplevel_size((800, 0), (480, 600)),
-            (800, 600),
-            "each axis falls back on its own"
-        );
-        assert_eq!(
-            toplevel_size((800, 700), (480, 600)),
-            (800, 700),
-            "a non-zero size wins"
-        );
-        assert_eq!(
-            toplevel_size((800, 700), (480, 600)),
-            (800, 700),
-            "and sticks while the compositor repeats it"
-        );
+        assert_eq!(toplevel_size((0, 0), (480, 600)), (480, 600), "a zero toplevel size uses the pending default");
+        assert_eq!(toplevel_size((800, 0), (480, 600)), (800, 600), "each axis falls back on its own");
+        assert_eq!(toplevel_size((800, 700), (480, 600)), (800, 700), "a non-zero size wins");
+        assert_eq!(toplevel_size((800, 700), (480, 600)), (800, 700), "and sticks while the compositor repeats it");
     }
 
     fn key(kind: KeyKind) -> KeyEvent {
-        KeyEvent {
-            kind,
-            text: String::new(),
-            shift: false,
-            alt: false,
-            ctrl: false,
-            base_sym: 0,
-        }
+        KeyEvent { kind, text: String::new(), shift: false, alt: false, ctrl: false, base_sym: 0 }
     }
 
     #[test]
     fn toplevel_close_paths() {
         let escape = key(KeyKind::Escape);
         let other = key(KeyKind::Enter);
-        assert_eq!(
-            window_request(Slot::Absent, Request::Toggle),
-            Action::Create,
-            "the verb creates a missing window"
-        );
+        assert_eq!(window_request(Slot::Absent, Request::Toggle), Action::Create, "the verb creates a missing window");
         assert_eq!(
             window_request(Slot::Pending, Request::Toggle),
             Action::Ignore,
             "a verb before the first configure is ignored"
         );
         assert_eq!(window_request(Slot::Absent, Request::Close), Action::Ignore);
-        assert_eq!(
-            window_request(Slot::Absent, Request::Key(&escape)),
-            Action::Ignore
-        );
+        assert_eq!(window_request(Slot::Absent, Request::Key(&escape)), Action::Ignore);
         for request in [Request::Toggle, Request::Close, Request::Key(&escape)] {
             assert_eq!(
                 window_request(Slot::Open, request),
@@ -215,18 +172,11 @@ mod tests {
                 "the verb, close and Escape each close an open window"
             );
         }
-        assert_eq!(
-            window_request(Slot::Open, Request::Key(&other)),
-            Action::Ignore,
-            "a window only sees Escape"
-        );
+        assert_eq!(window_request(Slot::Open, Request::Key(&other)), Action::Ignore, "a window only sees Escape");
 
         let mut state = ToplevelState::default();
         state.open();
-        assert!(
-            state.open && state.animations.has_active(),
-            "opening fades in"
-        );
+        assert!(state.open && state.animations.has_active(), "opening fades in");
         state.close();
         assert!(
             !state.open && !state.animations.has_active() && state.opacity.get() == 0.0,

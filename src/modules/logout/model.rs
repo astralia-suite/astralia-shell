@@ -37,8 +37,7 @@ fn owner_gate(i: usize) -> u64 {
 
 /// The commands of the ring, with the lock command in its slot.
 pub fn commands() -> [String; COUNT] {
-    let mut commands: [String; COUNT] =
-        std::array::from_fn(|i| cfg::ACTIONS[i].command.to_string());
+    let mut commands: [String; COUNT] = std::array::from_fn(|i| cfg::ACTIONS[i].command.to_string());
     commands[cfg::LOCK_INDEX as usize] = cfg::LOCK_COMMAND.to_string();
     commands
 }
@@ -109,15 +108,12 @@ impl Model {
 
     fn then(&self, step: Step) -> Option<crate::base::animation::OnComplete> {
         let steps = self.steps.clone();
-        Some(Box::new(move |_: &mut AnimationManager| {
-            steps.borrow_mut().push(step)
-        }))
+        Some(Box::new(move |_: &mut AnimationManager| steps.borrow_mut().push(step)))
     }
 
     fn schedule_after(&mut self, delay_ms: f32, owner: u64, step: Step) {
         let done = self.then(step);
-        self.animations
-            .animate(0.0, 1.0, delay_ms, Easing::Linear, |_| {}, done, owner);
+        self.animations.animate(0.0, 1.0, delay_ms, Easing::Linear, |_| {}, done, owner);
     }
 
     /// Runs queued steps until none is left; a step may queue more (at once when tweens snap).
@@ -129,9 +125,7 @@ impl Model {
             }
             for step in steps {
                 match step {
-                    Step::LogoDone => {
-                        self.schedule_after(cfg::HOLD_MS, OWNER_HOLD, Step::StartSlashes)
-                    }
+                    Step::LogoDone => self.schedule_after(cfg::HOLD_MS, OWNER_HOLD, Step::StartSlashes),
                     Step::StartSlashes => self.start_slashes(),
                     Step::Gate(i) => {
                         let slash = &self.slash[i];
@@ -196,14 +190,7 @@ impl Model {
     }
 
     fn cancel_sequence(&mut self) {
-        for owner in [
-            OWNER_LOGO,
-            OWNER_CLOSE_CHAIN,
-            OWNER_EXIT,
-            OWNER_BURST,
-            OWNER_HOLD,
-            OWNER_CHARGE,
-        ] {
+        for owner in [OWNER_LOGO, OWNER_CLOSE_CHAIN, OWNER_EXIT, OWNER_BURST, OWNER_HOLD, OWNER_CHARGE] {
             self.animations.cancel_owner(owner);
         }
         for i in 0..COUNT {
@@ -223,15 +210,7 @@ impl Model {
     fn start_burst(&mut self) {
         self.burst.set(0.0);
         let done = self.then(Step::BurstDone);
-        self.animations.animate(
-            0.0,
-            1.0,
-            cfg::BURST_MS,
-            Easing::EaseOutCubic,
-            writer(&self.burst),
-            done,
-            OWNER_BURST,
-        );
+        self.animations.animate(0.0, 1.0, cfg::BURST_MS, Easing::EaseOutCubic, writer(&self.burst), done, OWNER_BURST);
         for i in 0..COUNT {
             self.animations.animate(
                 0.0,
@@ -249,15 +228,7 @@ impl Model {
         self.burst.set(0.0);
         self.exit_fade.set(1.0);
         let done = self.then(Step::ExitBurstDone);
-        self.animations.animate(
-            0.0,
-            1.0,
-            cfg::BURST_MS,
-            Easing::EaseOutCubic,
-            writer(&self.burst),
-            done,
-            OWNER_BURST,
-        );
+        self.animations.animate(0.0, 1.0, cfg::BURST_MS, Easing::EaseOutCubic, writer(&self.burst), done, OWNER_BURST);
         self.animations.animate(
             1.0,
             0.0,
@@ -282,15 +253,7 @@ impl Model {
     }
 
     fn start_slashes(&mut self) {
-        self.animations.animate(
-            0.0,
-            1.0,
-            cfg::CHARGE_MS,
-            Easing::Linear,
-            writer(&self.charge),
-            None,
-            OWNER_CHARGE,
-        );
+        self.animations.animate(0.0, 1.0, cfg::CHARGE_MS, Easing::Linear, writer(&self.charge), None, OWNER_CHARGE);
         let step = cfg::SLASH_MS * cfg::SLASH_ADVANCE_FRAC;
         for e in 0..COUNT {
             self.schedule_after(e as f32 * step, owner_gate(e), Step::Gate(e));
@@ -307,10 +270,7 @@ impl Model {
             v.set(0.0);
         }
         self.burst_started = Instant::now();
-        self.slash
-            .iter()
-            .chain(&self.travel)
-            .for_each(|v| v.set(0.0));
+        self.slash.iter().chain(&self.travel).for_each(|v| v.set(0.0));
         let done = self.then(Step::LogoDone);
         self.animations.animate(
             0.0,
@@ -342,12 +302,7 @@ impl Model {
     pub fn fast_hide(&mut self) {
         self.cancel_sequence();
         for i in 0..COUNT {
-            for v in [
-                &self.slash[i],
-                &self.travel[i],
-                &self.highlight_scale[i],
-                &self.highlight_border[i],
-            ] {
+            for v in [&self.slash[i], &self.travel[i], &self.highlight_scale[i], &self.highlight_border[i]] {
                 v.set(0.0);
             }
             self.animations.cancel_owner(owner_scale(i));
@@ -428,13 +383,7 @@ impl Model {
 
     /// A click on a button runs it once input is ready; a click anywhere else closes.
     pub fn click(&mut self, x: f64, y: f64, width: f64, height: f64) {
-        if let Some(button) = button_at(
-            Point { x, y },
-            Point {
-                x: width / 2.0,
-                y: height / 2.0,
-            },
-        ) {
+        if let Some(button) = button_at(Point { x, y }, Point { x: width / 2.0, y: height / 2.0 }) {
             if self.input_ready {
                 self.execute(button);
             }
@@ -448,13 +397,7 @@ impl Model {
         if !self.input_ready {
             return false;
         }
-        let found = button_at(
-            Point { x, y },
-            Point {
-                x: width / 2.0,
-                y: height / 2.0,
-            },
-        );
+        let found = button_at(Point { x, y }, Point { x: width / 2.0, y: height / 2.0 });
         if found == self.hovered {
             return false;
         }
@@ -516,18 +459,12 @@ impl Model {
     }
 
     pub fn scrim(&self) -> f32 {
-        cfg::SCRIM_PEAK
-            * self.charge.get()
-            * (1.0 - (self.burst.get() / cfg::SCRIM_OUT_FRAC).min(1.0))
+        cfg::SCRIM_PEAK * self.charge.get() * (1.0 - (self.burst.get() / cfg::SCRIM_OUT_FRAC).min(1.0))
     }
 
     pub fn flash(&self) -> f32 {
         let burst = self.burst.get();
-        if burst > 0.0 {
-            cfg::FLASH_PEAK * (1.0 - (burst / cfg::FLASH_FRAC).min(1.0))
-        } else {
-            0.0
-        }
+        if burst > 0.0 { cfg::FLASH_PEAK * (1.0 - (burst / cfg::FLASH_FRAC).min(1.0)) } else { 0.0 }
     }
 
     pub fn slash(&self, i: usize) -> f32 {

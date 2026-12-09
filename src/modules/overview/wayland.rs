@@ -80,11 +80,7 @@ impl Overview {
                 self.output = output.to_string();
                 // Before the first configure the open waits in the overlay; `configure` starts the model then.
                 if self.overlay.is_open() {
-                    self.model.open(
-                        &self.output,
-                        self.overlay.width() as f32,
-                        self.overlay.height() as f32,
-                    );
+                    self.model.open(&self.output, self.overlay.width() as f32, self.overlay.height() as f32);
                 }
             }
             return;
@@ -194,9 +190,7 @@ impl Overview {
             view::paint(
                 &mut frame,
                 &mut self.model,
-                &mut |frame: &mut GlFrame, tile: &Tile, rect: Rect, radius: f32| match capture
-                    .texture(&tile.address)
-                {
+                &mut |frame: &mut GlFrame, tile: &Tile, rect: Rect, radius: f32| match capture.texture(&tile.address) {
                     Some(tex) => {
                         frame.texture(tex, rect, radius);
                         true
@@ -209,27 +203,14 @@ impl Overview {
         if let Some(window) = self.overlay.window_mut() {
             window.end(egl);
         }
-        let live: Vec<String> = if open {
-            self.compositor
-                .state()
-                .clients
-                .iter()
-                .map(|c| c.address.clone())
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let live: Vec<String> =
+            if open { self.compositor.state().clients.iter().map(|c| c.address.clone()).collect() } else { Vec::new() };
         capture.prune(renderer, &live);
         self.model.animating() || self.model.dragging()
     }
 
     /// One capture request per tile, through its toplevel handle where the compositor needs one.
-    fn request_captures(
-        &self,
-        capture: &mut ToplevelExportState,
-        toplevels: &ToplevelList,
-        qh: &QueueHandle<State>,
-    ) {
+    fn request_captures(&self, capture: &mut ToplevelExportState, toplevels: &ToplevelList, qh: &QueueHandle<State>) {
         let by_handle = self.compositor.capture_by_toplevel_handle();
         let handles = if by_handle {
             toplevel_handles_for(toplevels, &self.compositor.state().clients)

@@ -74,10 +74,7 @@ pub fn layout_from(value: &Value<'_>) -> Option<TrayMenuLayout> {
         return None;
     };
     let props = HashMap::<String, OwnedValue>::try_from(props.try_clone().ok()?).ok()?;
-    let children = children
-        .iter()
-        .filter_map(|c| OwnedValue::try_from(c.try_clone().ok()?).ok())
-        .collect();
+    let children = children.iter().filter_map(|c| OwnedValue::try_from(c.try_clone().ok()?).ok()).collect();
     Some((*id, props, children))
 }
 
@@ -92,11 +89,7 @@ pub fn tray_parse_menu(node: &TrayMenuLayout) -> TrayMenuEntry {
         separator: text("type") == "separator",
         checkbox: !text("toggle-type").is_empty(),
         checked: value::<i32>(props, "toggle-state").unwrap_or(0) == 1,
-        children: children
-            .iter()
-            .filter_map(|c| layout_from(c))
-            .map(|c| tray_parse_menu(&c))
-            .collect(),
+        children: children.iter().filter_map(|c| layout_from(c)).map(|c| tray_parse_menu(&c)).collect(),
     }
 }
 
@@ -153,17 +146,9 @@ struct Watcher {
 
 #[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
 impl Watcher {
-    async fn register_status_notifier_item(
-        &self,
-        service: String,
-        #[zbus(header)] header: zbus::message::Header<'_>,
-    ) {
+    async fn register_status_notifier_item(&self, service: String, #[zbus(header)] header: zbus::message::Header<'_>) {
         let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
-        let path = if service.starts_with('/') {
-            service
-        } else {
-            DEFAULT_ITEM_PATH.to_string()
-        };
+        let path = if service.starts_with('/') { service } else { DEFAULT_ITEM_PATH.to_string() };
         let _ = self.registrations.send((sender, path)).await;
     }
 
@@ -171,10 +156,7 @@ impl Watcher {
 
     #[zbus(property)]
     fn registered_status_notifier_items(&self) -> Vec<String> {
-        self.registered
-            .lock()
-            .map(|r| r.clone())
-            .unwrap_or_default()
+        self.registered.lock().map(|r| r.clone()).unwrap_or_default()
     }
 
     #[zbus(property)]
@@ -235,10 +217,7 @@ impl TrayService {
     /// Exports the watcher, then asks for its name without queueing or replacing another owner.
     async fn serve(&self) {
         let (registrations, incoming) = async_channel::unbounded();
-        let watcher = Watcher {
-            registrations,
-            registered: self.registered.clone(),
-        };
+        let watcher = Watcher { registrations, registered: self.registered.clone() };
         if let Err(e) = self.bus.object_server().at(WATCHER_PATH, watcher).await {
             ::log::error!("tray: cannot export {WATCHER_PATH}: {e}");
             return;
@@ -249,11 +228,7 @@ impl TrayService {
                 if ownership == Ownership::Taken {
                     ::log::info!("tray: {WATCHER_NAME} is owned by another process");
                 }
-                let _ = self
-                    .bus
-                    .object_server()
-                    .remove::<Watcher, _>(WATCHER_PATH)
-                    .await;
+                let _ = self.bus.object_server().remove::<Watcher, _>(WATCHER_PATH).await;
                 return;
             }
         }
@@ -288,35 +263,21 @@ impl TrayService {
     }
 
     fn publish_registered(&self) {
-        let list = self
-            .items
-            .borrow()
-            .iter()
-            .map(|i| format!("{}{}", i.bus_name, i.object_path))
-            .collect();
+        let list = self.items.borrow().iter().map(|i| format!("{}{}", i.bus_name, i.object_path)).collect();
         if let Ok(mut registered) = self.registered.lock() {
             *registered = list;
         }
     }
 
     fn register_item(&self, bus_name: &str, object_path: &str) {
-        let item = TrayItem {
-            bus_name: bus_name.into(),
-            object_path: object_path.into(),
-            ..Default::default()
-        };
+        let item = TrayItem { bus_name: bus_name.into(), object_path: object_path.into(), ..Default::default() };
         let key = item.key();
         if self.find(&key).is_some() {
             return;
         }
         let (stop, stopped) = async_channel::bounded::<()>(1);
         self.watches.borrow_mut().insert(key.clone(), stop);
-        runtime::spawn(watch_item(
-            self.bus.clone(),
-            self.this.clone(),
-            item.clone(),
-            stopped,
-        ));
+        runtime::spawn(watch_item(self.bus.clone(), self.this.clone(), item.clone(), stopped));
         self.items.borrow_mut().push(item);
         self.publish_registered();
         ::log::info!("tray: {key} added");
@@ -328,8 +289,7 @@ impl TrayService {
         let Some(item) = self.find(key) else { return };
         let (weak, bus, key) = (self.this.clone(), self.bus.clone(), key.to_string());
         runtime::spawn(async move {
-            let props = match get_all(&bus, &item.bus_name, &item.object_path, ITEM_INTERFACE).await
-            {
+            let props = match get_all(&bus, &item.bus_name, &item.object_path, ITEM_INTERFACE).await {
                 Ok(props) => props,
                 Err(e) => {
                     ::log::error!("tray: GetAll failed for {key}: {e}");
@@ -358,20 +318,12 @@ impl TrayService {
         let prefix = format!("{name}|");
         let removed: Vec<String> = {
             let mut items = self.items.borrow_mut();
-            let removed = items
-                .iter()
-                .filter(|i| i.bus_name == name)
-                .map(TrayItem::key)
-                .collect();
+            let removed = items.iter().filter(|i| i.bus_name == name).map(TrayItem::key).collect();
             items.retain(|i| i.bus_name != name);
             removed
         };
-        self.watches
-            .borrow_mut()
-            .retain(|k, _| !k.starts_with(&prefix));
-        self.menus
-            .borrow_mut()
-            .retain(|k, _| !k.starts_with(&prefix));
+        self.watches.borrow_mut().retain(|k, _| !k.starts_with(&prefix));
+        self.menus.borrow_mut().retain(|k, _| !k.starts_with(&prefix));
         if removed.is_empty() {
             return;
         }
@@ -393,29 +345,18 @@ impl TrayService {
     where
         R: for<'d> zbus::export::serde::Deserialize<'d> + zbus::zvariant::Type,
     {
-        let proxy =
-            zbus::Proxy::new(bus, dest.to_owned(), path.to_owned(), interface.to_owned()).await?;
+        let proxy = zbus::Proxy::new(bus, dest.to_owned(), path.to_owned(), interface.to_owned()).await?;
         proxy.call(method, body).await
     }
 
     pub fn activate(&self, key: &str, secondary: bool) {
         let Some(item) = self.find(key) else { return };
         let bus = self.bus.clone();
-        let method = if secondary {
-            "SecondaryActivate"
-        } else {
-            "Activate"
-        };
+        let method = if secondary { "SecondaryActivate" } else { "Activate" };
         runtime::spawn(async move {
-            if let Err(e) = TrayService::call::<()>(
-                &bus,
-                &item.bus_name,
-                &item.object_path,
-                ITEM_INTERFACE,
-                method,
-                &(0i32, 0i32),
-            )
-            .await
+            if let Err(e) =
+                TrayService::call::<()>(&bus, &item.bus_name, &item.object_path, ITEM_INTERFACE, method, &(0i32, 0i32))
+                    .await
             {
                 ::log::error!("tray: Activate failed: {e}");
             }
@@ -459,10 +400,7 @@ impl TrayService {
             if service.find(&key).is_none() {
                 return;
             }
-            service
-                .menus
-                .borrow_mut()
-                .insert(key, tray_parse_menu(&layout).children);
+            service.menus.borrow_mut().insert(key, tray_parse_menu(&layout).children);
             service.changed.emit(&());
         });
     }
@@ -474,15 +412,8 @@ impl TrayService {
         let bus = self.bus.clone();
         runtime::spawn(async move {
             let body = (id, "clicked", Value::from(0i32), 0u32);
-            if let Err(e) = TrayService::call::<()>(
-                &bus,
-                &item.bus_name,
-                &item.menu_path,
-                MENU_INTERFACE,
-                "Event",
-                &body,
-            )
-            .await
+            if let Err(e) =
+                TrayService::call::<()>(&bus, &item.bus_name, &item.menu_path, MENU_INTERFACE, "Event", &body).await
             {
                 ::log::error!("tray: menu Event failed: {e}");
             }
@@ -510,15 +441,8 @@ async fn watch_item(
     let Ok(mut stream) = stream else { return };
     let signals = async {
         while let Some(Ok(message)) = stream.next().await {
-            let member = message
-                .header()
-                .member()
-                .map(|m| m.to_string())
-                .unwrap_or_default();
-            if !matches!(
-                member.as_str(),
-                "PropertiesChanged" | "NewIcon" | "NewStatus" | "NewMenu"
-            ) {
+            let member = message.header().member().map(|m| m.to_string()).unwrap_or_default();
+            if !matches!(member.as_str(), "PropertiesChanged" | "NewIcon" | "NewStatus" | "NewMenu") {
                 continue;
             }
             let Some(service) = service.upgrade() else {
@@ -535,12 +459,7 @@ async fn watch_item(
 
 /// Drops the items of a name that leaves the bus.
 async fn watch_owners(bus: zbus::Connection, service: Weak<TrayService>) {
-    let stream = async {
-        zbus::fdo::DBusProxy::new(&bus)
-            .await?
-            .receive_name_owner_changed()
-            .await
-    };
+    let stream = async { zbus::fdo::DBusProxy::new(&bus).await?.receive_name_owner_changed().await };
     let mut stream = match stream.await {
         Ok(stream) => stream,
         Err(e) => {
@@ -569,33 +488,16 @@ mod tests {
     use std::time::{Duration, Instant};
     use zbus::zvariant::Value;
 
-    fn node(
-        id: i32,
-        props: &[(&str, Value<'static>)],
-        children: Vec<Value<'static>>,
-    ) -> Value<'static> {
-        let props: HashMap<String, Value<'static>> = props
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.try_clone().unwrap()))
-            .collect();
+    fn node(id: i32, props: &[(&str, Value<'static>)], children: Vec<Value<'static>>) -> Value<'static> {
+        let props: HashMap<String, Value<'static>> =
+            props.iter().map(|(k, v)| (k.to_string(), v.try_clone().unwrap())).collect();
         Value::from((id, props, children))
     }
 
     #[test]
     fn tray_parsing() {
-        assert_eq!(
-            tray_strip_mnemonic("_Open __file"),
-            "Open _file",
-            "mnemonics stripped, doubled kept"
-        );
-        let leaf = node(
-            3,
-            &[
-                ("label", Value::from("_Quit")),
-                ("enabled", Value::from(false)),
-            ],
-            vec![],
-        );
+        assert_eq!(tray_strip_mnemonic("_Open __file"), "Open _file", "mnemonics stripped, doubled kept");
+        let leaf = node(3, &[("label", Value::from("_Quit")), ("enabled", Value::from(false))], vec![]);
         let separator = node(2, &[("type", Value::from("separator"))], vec![]);
         let toggle = node(
             4,
@@ -608,20 +510,13 @@ mod tests {
         );
         let sub = node(
             1,
-            &[
-                ("label", Value::from("More")),
-                ("children-display", Value::from("submenu")),
-            ],
+            &[("label", Value::from("More")), ("children-display", Value::from("submenu"))],
             vec![Value::Value(Box::new(toggle))],
         );
         let root = node(
             0,
             &[],
-            vec![
-                Value::Value(Box::new(sub)),
-                Value::Value(Box::new(separator)),
-                Value::Value(Box::new(leaf)),
-            ],
+            vec![Value::Value(Box::new(sub)), Value::Value(Box::new(separator)), Value::Value(Box::new(leaf))],
         );
         let root = layout_from(&root).unwrap();
         let menu = tray_parse_menu(&root);
@@ -633,16 +528,10 @@ mod tests {
             "nested checked toggle"
         );
         assert!(menu.children[1].separator, "separator parsed");
-        assert!(
-            menu.children[2].label == "Quit" && !menu.children[2].enabled,
-            "disabled leaf label"
-        );
+        assert!(menu.children[2].label == "Quit" && !menu.children[2].enabled, "disabled leaf label");
 
-        let item = TrayItem {
-            bus_name: ":1.5".into(),
-            object_path: "/StatusNotifierItem".into(),
-            ..Default::default()
-        };
+        let item =
+            TrayItem { bus_name: ":1.5".into(), object_path: "/StatusNotifierItem".into(), ..Default::default() };
         assert!(item.key() == ":1.5|/StatusNotifierItem" && !item.has_menu());
         assert_eq!(tray_item_icon_path(&item), "", "no icon name, no path");
         let dir = tempfile::tempdir().unwrap();
@@ -658,15 +547,8 @@ mod tests {
             "the item's own theme path wins"
         );
         let absolute = dir.path().join("app.png").to_str().unwrap().to_string();
-        let looked_up = TrayItem {
-            icon_name: absolute.clone(),
-            ..Default::default()
-        };
-        assert_eq!(
-            tray_item_icon_path(&looked_up),
-            absolute,
-            "no theme path falls back to the icon lookup"
-        );
+        let looked_up = TrayItem { icon_name: absolute.clone(), ..Default::default() };
+        assert_eq!(tray_item_icon_path(&looked_up), absolute, "no theme path falls back to the icon lookup");
         let missing = TrayItem {
             icon_name: "app-gone".into(),
             icon_theme_path: dir.path().to_str().unwrap().into(),
@@ -712,35 +594,23 @@ mod tests {
         });
         let own_name = client.unique_name().unwrap().to_string();
         block_on(async {
-            let watcher = zbus::Proxy::new(&client, WATCHER_NAME, WATCHER_PATH, WATCHER_NAME)
-                .await
-                .unwrap();
-            watcher
-                .call_method("RegisterStatusNotifierItem", &(own_name.as_str(),))
-                .await
-                .unwrap();
+            let watcher = zbus::Proxy::new(&client, WATCHER_NAME, WATCHER_PATH, WATCHER_NAME).await.unwrap();
+            watcher.call_method("RegisterStatusNotifierItem", &(own_name.as_str(),)).await.unwrap();
         });
         let mut pump = |done: &dyn Fn() -> bool| {
             let deadline = Instant::now() + Duration::from_secs(2);
             while !done() && Instant::now() < deadline {
-                event_loop
-                    .dispatch(Duration::from_millis(10), &mut ())
-                    .unwrap();
+                event_loop.dispatch(Duration::from_millis(10), &mut ()).unwrap();
             }
             done()
         };
         let key = format!("{own_name}|/StatusNotifierItem");
         assert!(
-            pump(&|| service
-                .find(&key)
-                .is_some_and(|i| i.icon_name == "fake-icon")),
+            pump(&|| service.find(&key).is_some_and(|i| i.icon_name == "fake-icon")),
             "the item is registered and its properties read"
         );
         assert_eq!(service.items().len(), 1);
         drop(client);
-        assert!(
-            pump(&|| service.items().is_empty()),
-            "the item goes when its owner leaves the bus"
-        );
+        assert!(pump(&|| service.items().is_empty()), "the item goes when its owner leaves the bus");
     }
 }

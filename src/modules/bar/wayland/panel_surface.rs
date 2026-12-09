@@ -83,11 +83,7 @@ impl PanelSurface {
     /// Every surface this panel host has, for dropping input focus when they go.
     pub fn surface_ids(&self) -> Vec<ObjectId> {
         let mut ids = vec![self.overlay.window.layer.wl_surface().id()];
-        ids.extend(
-            self.popup
-                .as_ref()
-                .map(|p| p.window.layer.wl_surface().id()),
-        );
+        ids.extend(self.popup.as_ref().map(|p| p.window.layer.wl_surface().id()));
         ids
     }
 
@@ -97,14 +93,11 @@ impl PanelSurface {
 
     /// The bar item whose panel is open (the active one first), and whether a clock panel is open.
     pub fn open_item(&self) -> (Option<Item>, bool) {
-        let open = self.set.active_id().or_else(|| {
-            PanelId::ALL
-                .into_iter()
-                .find(|&id| self.set.find(id).is_some_and(|p| p.is_open()))
-        });
-        let clock = [PanelId::Time, PanelId::Date]
-            .into_iter()
-            .any(|id| self.set.find(id).is_some_and(|p| p.is_open()));
+        let open = self
+            .set
+            .active_id()
+            .or_else(|| PanelId::ALL.into_iter().find(|&id| self.set.find(id).is_some_and(|p| p.is_open())));
+        let clock = [PanelId::Time, PanelId::Date].into_iter().any(|id| self.set.find(id).is_some_and(|p| p.is_open()));
         (open.and_then(item_for), clock)
     }
 
@@ -242,13 +235,7 @@ impl PanelSurface {
     }
 
     /// The compositor placed `popup`; true when it is this host's.
-    pub fn popup_configure(
-        &mut self,
-        ctx: &mut Ctx,
-        popup: &Popup,
-        width: i32,
-        height: i32,
-    ) -> bool {
+    pub fn popup_configure(&mut self, ctx: &mut Ctx, popup: &Popup, width: i32, height: i32) -> bool {
         let Some(mine) = self.popup.as_mut().filter(|p| p.is(popup)) else {
             return false;
         };
@@ -270,15 +257,7 @@ impl PanelSurface {
         true
     }
 
-    pub fn press(
-        &mut self,
-        ctx: &mut Ctx,
-        surface: &WlSurface,
-        button: Button,
-        x: f64,
-        y: f64,
-        serial: u32,
-    ) {
+    pub fn press(&mut self, ctx: &mut Ctx, surface: &WlSurface, button: Button, x: f64, y: f64, serial: u32) {
         self.press_serial = serial;
         if self.popup.as_ref().is_some_and(|p| p.owns(surface)) {
             if let Some(panel) = self.set.active() {
@@ -341,11 +320,7 @@ impl PanelSurface {
 
     pub fn wants_hand(&self, surface: &WlSurface, x: f64, y: f64) -> bool {
         if self.popup.as_ref().is_some_and(|p| p.owns(surface)) {
-            return self
-                .set
-                .active_id()
-                .and_then(|id| self.set.find(id))
-                .is_some_and(|p| p.popup_clickable(x, y));
+            return self.set.active_id().and_then(|id| self.set.find(id)).is_some_and(|p| p.popup_clickable(x, y));
         }
         self.set.clickable(x, y)
     }

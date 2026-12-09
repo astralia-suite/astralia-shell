@@ -1,9 +1,6 @@
 //! Seed colours picked from a wallpaper: k-means in OKLab, ranked by area and chroma.
 
-use super::oklab::{
-    Oklab, Oklch, color_from_oklch, hue_distance, oklab_from_linear, oklch_from_oklab,
-    srgb_to_linear,
-};
+use super::oklab::{Oklab, Oklch, color_from_oklch, hue_distance, oklab_from_linear, oklch_from_oklab, srgb_to_linear};
 use super::tokens::Color;
 
 pub const MAX_SEEDS: usize = 4;
@@ -37,11 +34,7 @@ pub struct Extraction {
 
 impl Default for Extraction {
     fn default() -> Self {
-        Extraction {
-            seeds: Vec::new(),
-            found: false,
-            tone: 0.5,
-        }
+        Extraction { seeds: Vec::new(), found: false, tone: 0.5 }
     }
 }
 
@@ -67,11 +60,7 @@ fn downsample(rgba: &[u8], width: i32, height: i32, premultiplied: bool) -> Vec<
                     let at = (y as usize * width as usize + x as usize) * 4;
                     let p = &rgba[at..at + 4];
                     let alpha = p[3] as f32 / 255.0;
-                    let un = if premultiplied && alpha > 0.0 {
-                        1.0 / alpha
-                    } else {
-                        1.0
-                    };
+                    let un = if premultiplied && alpha > 0.0 { 1.0 / alpha } else { 1.0 };
                     let channel = |v: u8| srgb_to_linear((v as f32 / 255.0 * un).min(1.0)) * alpha;
                     r += channel(p[0]);
                     g += channel(p[1]);
@@ -97,23 +86,12 @@ struct Cluster {
 /// K-means seeded with the sample nearest the mean, then farthest-point picks.
 fn cluster(samples: &[Oklab]) -> Vec<Cluster> {
     let n = samples.len() as f32;
-    let sum = samples.iter().fold(
-        Oklab {
-            l: 0.0,
-            a: 0.0,
-            b: 0.0,
-        },
-        |m, s| Oklab {
-            l: m.l + s.l,
-            a: m.a + s.a,
-            b: m.b + s.b,
-        },
-    );
-    let mean = Oklab {
-        l: sum.l / n,
-        a: sum.a / n,
-        b: sum.b / n,
-    };
+    let sum = samples.iter().fold(Oklab { l: 0.0, a: 0.0, b: 0.0 }, |m, s| Oklab {
+        l: m.l + s.l,
+        a: m.a + s.a,
+        b: m.b + s.b,
+    });
+    let mean = Oklab { l: sum.l / n, a: sum.a / n, b: sum.b / n };
 
     let mut first = 0;
     for i in 1..samples.len() {
@@ -121,15 +99,9 @@ fn cluster(samples: &[Oklab]) -> Vec<Cluster> {
             first = i;
         }
     }
-    let mut clusters = vec![Cluster {
-        center: samples[first],
-        population: 0,
-    }];
+    let mut clusters = vec![Cluster { center: samples[first], population: 0 }];
 
-    let mut nearest: Vec<f32> = samples
-        .iter()
-        .map(|s| distance_sq(*s, clusters[0].center))
-        .collect();
+    let mut nearest: Vec<f32> = samples.iter().map(|s| distance_sq(*s, clusters[0].center)).collect();
     while clusters.len() < CLUSTER_COUNT {
         let mut far = 0;
         for i in 1..samples.len() {
@@ -140,10 +112,7 @@ fn cluster(samples: &[Oklab]) -> Vec<Cluster> {
         if nearest[far] < MERGE_DISTANCE {
             break;
         }
-        clusters.push(Cluster {
-            center: samples[far],
-            population: 0,
-        });
+        clusters.push(Cluster { center: samples[far], population: 0 });
         for (i, s) in samples.iter().enumerate() {
             nearest[i] = nearest[i].min(distance_sq(*s, samples[far]));
         }
@@ -167,14 +136,7 @@ fn cluster(samples: &[Oklab]) -> Vec<Cluster> {
                 owner[i] = best;
             }
         }
-        let mut sums = vec![
-            Oklab {
-                l: 0.0,
-                a: 0.0,
-                b: 0.0
-            };
-            clusters.len()
-        ];
+        let mut sums = vec![Oklab { l: 0.0, a: 0.0, b: 0.0 }; clusters.len()];
         let mut counts = vec![0usize; clusters.len()];
         for (s, &o) in samples.iter().zip(&owner) {
             sums[o].l += s.l;
@@ -186,11 +148,7 @@ fn cluster(samples: &[Oklab]) -> Vec<Cluster> {
             cl.population = counts[c];
             if counts[c] > 0 {
                 let k = counts[c] as f32;
-                cl.center = Oklab {
-                    l: sums[c].l / k,
-                    a: sums[c].a / k,
-                    b: sums[c].b / k,
-                };
+                cl.center = Oklab { l: sums[c].l / k, a: sums[c].a / k, b: sums[c].b / k };
             }
         }
         if !moved {
@@ -220,14 +178,7 @@ pub fn extract_seeds(rgba: &[u8], width: i32, height: i32, premultiplied: bool) 
         let lch = oklch_from_oklab(c.center);
         let score = (c.population as f32 / total).sqrt() * chroma_weight(lch.c);
         if c.population > 0 && score > 0.0 {
-            ranked.push((
-                Seed {
-                    hue: lch.h,
-                    chroma: lch.c,
-                    lightness: lch.l,
-                },
-                score,
-            ));
+            ranked.push((Seed { hue: lch.h, chroma: lch.c, lightness: lch.l }, score));
         }
     }
     if ranked.is_empty() {
@@ -235,11 +186,7 @@ pub fn extract_seeds(rgba: &[u8], width: i32, height: i32, premultiplied: bool) 
     }
     ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
 
-    let mut result = Extraction {
-        seeds: vec![ranked[0].0],
-        found: true,
-        tone,
-    };
+    let mut result = Extraction { seeds: vec![ranked[0].0], found: true, tone };
     let mut used = vec![false; ranked.len()];
     used[0] = true;
     let mut has_secondary = false;
@@ -263,10 +210,7 @@ pub fn extract_seeds(rgba: &[u8], width: i32, height: i32, premultiplied: bool) 
         if used[i] {
             continue;
         }
-        let distinct = result
-            .seeds
-            .iter()
-            .all(|s| hue_distance(ranked[i].0.hue, s.hue) >= SECONDARY_HUE_GAP);
+        let distinct = result.seeds.iter().all(|s| hue_distance(ranked[i].0.hue, s.hue) >= SECONDARY_HUE_GAP);
         if distinct {
             result.seeds.push(ranked[i].0);
         }
@@ -277,14 +221,7 @@ pub fn extract_seeds(rgba: &[u8], width: i32, height: i32, premultiplied: bool) 
 /// The most chromatic seed lifted to a bright tone, or a near white when there is no seed.
 pub fn ember_colour(e: &Extraction) -> Color {
     if !e.found || e.seeds.is_empty() {
-        return color_from_oklch(
-            Oklch {
-                l: EMBER_PLAIN_LIGHTNESS,
-                c: 0.0,
-                h: 0.0,
-            },
-            1.0,
-        );
+        return color_from_oklch(Oklch { l: EMBER_PLAIN_LIGHTNESS, c: 0.0, h: 0.0 }, 1.0);
     }
     let mut vivid = &e.seeds[0];
     for s in &e.seeds {
@@ -293,14 +230,7 @@ pub fn ember_colour(e: &Extraction) -> Color {
         }
     }
     let l = vivid.lightness.max(EMBER_MIN_LIGHTNESS);
-    color_from_oklch(
-        Oklch {
-            l,
-            c: vivid.chroma,
-            h: vivid.hue,
-        },
-        1.0,
-    )
+    color_from_oklch(Oklch { l, c: vivid.chroma, h: vivid.hue }, 1.0)
 }
 
 #[cfg(test)]
@@ -317,11 +247,7 @@ mod tests {
 
     impl Image {
         fn new(w: i32, h: i32, fill: Color) -> Image {
-            let mut img = Image {
-                width: w,
-                height: h,
-                data: vec![0; (w * h * 4) as usize],
-            };
+            let mut img = Image { width: w, height: h, data: vec![0; (w * h * 4) as usize] };
             for y in 0..h {
                 for x in 0..w {
                     img.set(x, y, fill);
@@ -350,16 +276,10 @@ mod tests {
     fn extraction_cases() {
         let solid = Image::new(40, 30, color("#E0405A"));
         let a = solid.extract(false);
-        assert!(
-            a.found && hue_distance(a.seeds[0].hue, hue_of("#E0405A")) < 2.0,
-            "solid seeds its own hue"
-        );
+        assert!(a.found && hue_distance(a.seeds[0].hue, hue_of("#E0405A")) < 2.0, "solid seeds its own hue");
         assert_eq!(a.seeds.len(), 1, "solid has no further seed");
         let again = solid.extract(false);
-        assert!(
-            again.seeds[0].hue == a.seeds[0].hue && again.seeds[0].chroma == a.seeds[0].chroma,
-            "deterministic"
-        );
+        assert!(again.seeds[0].hue == a.seeds[0].hue && again.seeds[0].chroma == a.seeds[0].chroma, "deterministic");
 
         let mut split = Image::new(200, 100, color("#2060E0"));
         for y in 0..split.height {
@@ -368,14 +288,8 @@ mod tests {
             }
         }
         let b = split.extract(false);
-        assert!(
-            b.found && hue_distance(b.seeds[0].hue, hue_of("#2060E0")) < 3.0,
-            "larger colour wins"
-        );
-        assert!(
-            b.seeds.len() == 2 && hue_distance(b.seeds[1].hue, hue_of("#E0A020")) < 3.0,
-            "smaller is second"
-        );
+        assert!(b.found && hue_distance(b.seeds[0].hue, hue_of("#2060E0")) < 3.0, "larger colour wins");
+        assert!(b.seeds.len() == 2 && hue_distance(b.seeds[1].hue, hue_of("#E0A020")) < 3.0, "smaller is second");
 
         let mut trio = Image::new(300, 100, color("#2060E0"));
         for y in 0..trio.height {
@@ -387,21 +301,11 @@ mod tests {
             }
         }
         let t3 = trio.extract(false);
-        let gap = if t3.seeds.len() > 1 {
-            hue_distance(t3.seeds[1].hue, t3.seeds[0].hue)
-        } else {
-            0.0
-        };
-        assert!(
-            t3.seeds.len() == 3 && (40.0..=90.0).contains(&gap),
-            "second seed prefers a neighbouring hue"
-        );
+        let gap = if t3.seeds.len() > 1 { hue_distance(t3.seeds[1].hue, t3.seeds[0].hue) } else { 0.0 };
+        assert!(t3.seeds.len() == 3 && (40.0..=90.0).contains(&gap), "second seed prefers a neighbouring hue");
         for i in 0..t3.seeds.len() {
             for j in i + 1..t3.seeds.len() {
-                assert!(
-                    hue_distance(t3.seeds[i].hue, t3.seeds[j].hue) >= 40.0,
-                    "seeds 40 degrees apart"
-                );
+                assert!(hue_distance(t3.seeds[i].hue, t3.seeds[j].hue) >= 40.0, "seeds 40 degrees apart");
             }
         }
 
@@ -418,15 +322,8 @@ mod tests {
             }
         }
         let pm = pale.extract(false);
-        let has = |hex| {
-            pm.seeds
-                .iter()
-                .any(|s| hue_distance(s.hue, hue_of(hex)) < 6.0)
-        };
-        assert!(
-            pm.found && has("#C0207A") && has("#E0B000"),
-            "small vivid patches survive a pale majority"
-        );
+        let has = |hex| pm.seeds.iter().any(|s| hue_distance(s.hue, hue_of(hex)) < 6.0);
+        assert!(pm.found && has("#C0207A") && has("#E0B000"), "small vivid patches survive a pale majority");
 
         let mut grey = Image::new(100, 100, color("#808080"));
         for y in 0..10 {
@@ -435,26 +332,10 @@ mod tests {
             }
         }
         let c = grey.extract(false);
-        assert!(
-            c.found && hue_distance(c.seeds[0].hue, hue_of("#D01040")) < 3.0,
-            "grey cannot beat a saturated patch"
-        );
+        assert!(c.found && hue_distance(c.seeds[0].hue, hue_of("#D01040")) < 3.0, "grey cannot beat a saturated patch");
 
-        assert!(
-            !Image::new(50, 50, color("#707070")).extract(false).found,
-            "grey has no usable colour"
-        );
-        let e = Image::new(
-            50,
-            50,
-            Color {
-                r: 1.0,
-                g: 0.0,
-                b: 0.0,
-                a: 0.0,
-            },
-        )
-        .extract(false);
+        assert!(!Image::new(50, 50, color("#707070")).extract(false).found, "grey has no usable colour");
+        let e = Image::new(50, 50, Color { r: 1.0, g: 0.0, b: 0.0, a: 0.0 }).extract(false);
         assert!(!e.found, "transparent has no usable colour");
         let f = extract_seeds(&[], 0, 0, false);
         assert!(!f.found, "no pixels");
@@ -462,18 +343,9 @@ mod tests {
 
         let dark_tone = Image::new(50, 50, color("#000000")).extract(false);
         let bright_tone = Image::new(50, 50, color("#FFFFFF")).extract(false);
-        assert!(
-            dark_tone.tone < 0.05 && bright_tone.tone > 0.95,
-            "tone follows lightness"
-        );
-        assert!(
-            !dark_tone.found && !bright_tone.found,
-            "black and white carry no seed"
-        );
-        assert!(
-            a.tone > 0.4 && a.tone < 0.8,
-            "mid-tone colour has a middle tone"
-        );
+        assert!(dark_tone.tone < 0.05 && bright_tone.tone > 0.95, "tone follows lightness");
+        assert!(!dark_tone.found && !bright_tone.found, "black and white carry no seed");
+        assert!(a.tone > 0.4 && a.tone < 0.8, "mid-tone colour has a middle tone");
 
         let mut half = Image::new(40, 40, color("#E0405A"));
         for p in half.data.as_chunks_mut::<4>().0 {
@@ -483,24 +355,16 @@ mod tests {
             p[3] = 204;
         }
         let g = half.extract(true);
-        assert!(
-            g.found && hue_distance(g.seeds[0].hue, hue_of("#E0405A")) < 3.0,
-            "premultiplied keeps the hue"
-        );
+        assert!(g.found && hue_distance(g.seeds[0].hue, hue_of("#E0405A")) < 3.0, "premultiplied keeps the hue");
 
         let dim_seeds = Image::new(40, 40, color("#5A1020")).extract(false);
         let ember: Oklch = oklch_from_color(ember_colour(&dim_seeds));
         assert!(
-            dim_seeds.found
-                && hue_distance(ember.h, dim_seeds.seeds[0].hue) < 5.0
-                && ember.l >= 0.7,
+            dim_seeds.found && hue_distance(ember.h, dim_seeds.seeds[0].hue) < 5.0 && ember.l >= 0.7,
             "ember lifted"
         );
         let near_white = oklch_from_color(ember_colour(&dark_tone));
-        assert!(
-            near_white.c < 0.02 && near_white.l > 0.85,
-            "near-white ember without a seed"
-        );
+        assert!(near_white.c < 0.02 && near_white.l > 0.85, "near-white ember without a seed");
     }
 
     #[test]

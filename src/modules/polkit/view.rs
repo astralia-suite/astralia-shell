@@ -12,12 +12,7 @@ use crate::render::theme::palette;
 use crate::render::tokens::{Color, WHITE, metrics};
 
 fn style(px: i32, bold: bool) -> TextStyle {
-    TextStyle {
-        family: FontFamily::Text,
-        px,
-        bold,
-        ..TextStyle::default()
-    }
+    TextStyle { family: FontFamily::Text, px, bold, ..TextStyle::default() }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -36,15 +31,7 @@ fn centered_text(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn line_text(
-    canvas: &mut dyn Canvas,
-    text: &str,
-    style: &TextStyle,
-    x: f32,
-    y: f32,
-    line_height: f32,
-    color: Color,
-) {
+fn line_text(canvas: &mut dyn Canvas, text: &str, style: &TextStyle, x: f32, y: f32, line_height: f32, color: Color) {
     let size = canvas.measure(text, style);
     canvas.text(text, style, x, y + (line_height - size.h) / 2.0, color);
 }
@@ -61,12 +48,7 @@ fn dots(canvas: &mut dyn Canvas, model: &Model, x0: f32, width: f32, cy: f32) {
         let scale = chars.get(first + i).map_or(1.0, |c| c.scale.get());
         let size = dot * scale;
         let cell_x = x + i as f32 * dot;
-        let r = Rect {
-            x: cell_x + (dot - size) / 2.0,
-            y: cy - size / 2.0,
-            w: size,
-            h: size,
-        };
+        let r = Rect { x: cell_x + (dot - size) / 2.0, y: cy - size / 2.0, w: size, h: size };
         if echo != NO_IMAGE {
             canvas.draw_image(echo, r, WHITE);
         } else {
@@ -83,29 +65,12 @@ pub fn paint(canvas: &mut dyn Canvas, model: &mut Model, surface_width: f32, sur
     let prompt = model.prompt().clone();
     let card_h = card_height(model.show_info()) as f32;
     let card_w = cfg::CARD_WIDTH as f32;
-    let card = Rect {
-        x: (surface_width - card_w) / 2.0,
-        y: (surface_height - card_h) / 2.0,
-        w: card_w,
-        h: card_h,
-    };
+    let card = Rect { x: (surface_width - card_w) / 2.0, y: (surface_height - card_h) / 2.0, w: card_w, h: card_h };
 
-    canvas.begin_group(
-        card,
-        GroupOptions {
-            scale: model.card_scale(),
-            clip: false,
-            ..GroupOptions::default()
-        },
-    );
+    canvas.begin_group(card, GroupOptions { scale: model.card_scale(), clip: false, ..GroupOptions::default() });
     sticker(
         canvas,
-        Rect {
-            x: 0.0,
-            y: 0.0,
-            w: card_w,
-            h: card_h,
-        },
+        Rect { x: 0.0, y: 0.0, w: card_w, h: card_h },
         metrics::RADIUS_CARD,
         p.paper,
         &StickerStyle::default(),
@@ -133,29 +98,11 @@ pub fn paint(canvas: &mut dyn Canvas, model: &mut Model, surface_width: f32, sur
         h: cfg::TITLE_LINE_HEIGHT as f32 + tag_pad + metrics::SHADOW_WIDGET,
     };
     sticker(canvas, tag, metrics::RADIUS_WIDGET, p.accent, &tag_style);
-    line_text(
-        canvas,
-        cfg::TITLE_TEXT,
-        &title,
-        pad,
-        y,
-        cfg::TITLE_LINE_HEIGHT as f32,
-        p.text,
-    );
+    line_text(canvas, cfg::TITLE_TEXT, &title, pad, y, cfg::TITLE_LINE_HEIGHT as f32, p.text);
     y += (cfg::TITLE_LINE_HEIGHT + cfg::SPACING) as f32;
 
     let (animations, marquee) = model.marquee();
-    draw_marquee_text(
-        canvas,
-        animations,
-        marquee,
-        &prompt.message,
-        style(12, false),
-        pad,
-        y,
-        content_w,
-        p.text_muted,
-    );
+    draw_marquee_text(canvas, animations, marquee, &prompt.message, style(12, false), pad, y, content_w, p.text_muted);
     y += (cfg::MESSAGE_LINE_HEIGHT + cfg::SPACING) as f32;
 
     let field_h = cfg::FIELD_HEIGHT as f32;
@@ -167,18 +114,9 @@ pub fn paint(canvas: &mut dyn Canvas, model: &mut Model, surface_width: f32, sur
     };
     sticker(
         canvas,
-        Rect {
-            x: pad,
-            y,
-            w: content_w,
-            h: field_h,
-        },
+        Rect { x: pad, y, w: content_w, h: field_h },
         metrics::RADIUS_WIDGET,
-        if prompt.needs_input {
-            p.pop_b
-        } else {
-            p.surface
-        },
+        if prompt.needs_input { p.pop_b } else { p.surface },
         &field_style,
     );
     let field_cy = y + field_h / 2.0;
@@ -187,15 +125,7 @@ pub fn paint(canvas: &mut dyn Canvas, model: &mut Model, surface_width: f32, sur
     if prompt.needs_input {
         if !model.error().is_empty() {
             let error = model.error().to_string();
-            centered_text(
-                canvas,
-                &error,
-                style(12, false),
-                dots_w,
-                content_cx,
-                field_cy,
-                p.critical,
-            );
+            centered_text(canvas, &error, style(12, false), dots_w, content_cx, field_cy, p.critical);
         } else if model.password().is_empty() {
             centered_text(
                 canvas,
@@ -210,15 +140,7 @@ pub fn paint(canvas: &mut dyn Canvas, model: &mut Model, surface_width: f32, sur
             dots(canvas, model, pad + dot_margin, dots_w, field_cy);
         }
     } else {
-        centered_text(
-            canvas,
-            cfg::AUTHENTICATING_TEXT,
-            style(12, false),
-            dots_w,
-            content_cx,
-            field_cy,
-            p.text_muted,
-        );
+        centered_text(canvas, cfg::AUTHENTICATING_TEXT, style(12, false), dots_w, content_cx, field_cy, p.text_muted);
     }
     y += field_h;
 
@@ -226,15 +148,7 @@ pub fn paint(canvas: &mut dyn Canvas, model: &mut Model, surface_width: f32, sur
         y += cfg::SPACING as f32;
         let mut info = style(11, false);
         info.max_width = content_w as i32;
-        line_text(
-            canvas,
-            &prompt.info,
-            &info,
-            pad,
-            y,
-            cfg::INFO_LINE_HEIGHT as f32,
-            p.text_muted,
-        );
+        line_text(canvas, &prompt.info, &info, pad, y, cfg::INFO_LINE_HEIGHT as f32, p.text_muted);
     }
     canvas.end_group();
 }
@@ -247,10 +161,7 @@ mod tests {
     use crate::render::recording_canvas::{OpKind, RecordingCanvas};
 
     fn has_text(canvas: &RecordingCanvas, text: &str) -> bool {
-        canvas
-            .ops
-            .iter()
-            .any(|op| op.kind == OpKind::Text && op.text == text)
+        canvas.ops.iter().any(|op| op.kind == OpKind::Text && op.text == text)
     }
 
     #[test]
@@ -274,9 +185,7 @@ mod tests {
         let group = &canvas.ops[0];
         let card_h = card_height(false);
         assert!(
-            f64::from(group.rect.w) == cfg::CARD_WIDTH
-                && f64::from(group.rect.h) == card_h
-                && group.value == 1.0,
+            f64::from(group.rect.w) == cfg::CARD_WIDTH && f64::from(group.rect.h) == card_h && group.value == 1.0,
             "card size and scale"
         );
         assert!(
@@ -288,42 +197,24 @@ mod tests {
             canvas.count(OpKind::Rounded) == 7 && canvas.count(OpKind::Image) == 0,
             "card, title tag, their shadows and field, no dots yet"
         );
-        assert!(
-            has_text(&canvas, cfg::PASSWORD_PLACEHOLDER),
-            "empty field shows the placeholder"
-        );
+        assert!(has_text(&canvas, cfg::PASSWORD_PLACEHOLDER), "empty field shows the placeholder");
 
         for c in ["a", "b", "c"] {
             model.key(&key(KeyKind::Text, c));
         }
         let mut typed = RecordingCanvas::default();
         paint(&mut typed, &mut model, 1920.0, 1080.0);
-        assert_eq!(
-            typed.count(OpKind::Image),
-            3,
-            "one echo image per character"
-        );
-        assert_eq!(
-            typed.ops[typed.ops.len() - 2].rect.w,
-            cfg::DOT_SIZE as f32,
-            "dots have the configured size"
-        );
+        assert_eq!(typed.count(OpKind::Image), 3, "one echo image per character");
+        assert_eq!(typed.ops[typed.ops.len() - 2].rect.w, cfg::DOT_SIZE as f32, "dots have the configured size");
 
         for _ in 0..100 {
             model.key(&key(KeyKind::Text, "z"));
         }
         let mut many = RecordingCanvas::default();
         paint(&mut many, &mut model, 1920.0, 1080.0);
-        assert_eq!(
-            many.count(OpKind::Image),
-            25,
-            "dots are limited to what fits"
-        );
+        assert_eq!(many.count(OpKind::Image), 25, "dots are limited to what fits");
 
-        let mut fallback = RecordingCanvas {
-            image_id: NO_IMAGE,
-            ..RecordingCanvas::default()
-        };
+        let mut fallback = RecordingCanvas { image_id: NO_IMAGE, ..RecordingCanvas::default() };
         paint(&mut fallback, &mut model, 1920.0, 1080.0);
         assert!(
             fallback.count(OpKind::Image) == 0 && fallback.count(OpKind::Rounded) == 32,

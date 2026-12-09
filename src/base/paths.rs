@@ -14,21 +14,9 @@ pub fn home() -> String {
 }
 
 pub fn runtime_path_in(session: &str, runtime_dir: &str, suffix: &str) -> PathBuf {
-    let dir = if runtime_dir.is_empty() {
-        "/tmp"
-    } else {
-        runtime_dir
-    };
-    let id: String = session
-        .chars()
-        .filter(|&c| c != ':')
-        .map(|c| if c == '/' { '_' } else { c })
-        .collect();
-    let name = if id.is_empty() {
-        format!("{PREFIX}{suffix}")
-    } else {
-        format!("{PREFIX}-{id}{suffix}")
-    };
+    let dir = if runtime_dir.is_empty() { "/tmp" } else { runtime_dir };
+    let id: String = session.chars().filter(|&c| c != ':').map(|c| if c == '/' { '_' } else { c }).collect();
+    let name = if id.is_empty() { format!("{PREFIX}{suffix}") } else { format!("{PREFIX}-{id}{suffix}") };
     PathBuf::from(dir).join(name)
 }
 
@@ -41,11 +29,7 @@ pub fn runtime_path(suffix: &str) -> PathBuf {
 }
 
 pub fn log_path_in(state_home: &str, home: &str) -> PathBuf {
-    let base = if state_home.is_empty() {
-        PathBuf::from(home).join(".local/state")
-    } else {
-        PathBuf::from(state_home)
-    };
+    let base = if state_home.is_empty() { PathBuf::from(home).join(".local/state") } else { PathBuf::from(state_home) };
     base.join("astralia").join(format!("{PREFIX}.log"))
 }
 
@@ -64,14 +48,8 @@ mod tests {
             runtime_path_in("wayland-1", "/run/user/1000", ".sock"),
             PathBuf::from("/run/user/1000/astralia-wayland-1.sock")
         );
-        assert_eq!(
-            runtime_path_in(":0", "", ".lock"),
-            PathBuf::from("/tmp/astralia-0.lock")
-        );
-        assert_eq!(
-            runtime_path_in("", "/run", ".sock"),
-            PathBuf::from("/run/astralia.sock")
-        );
+        assert_eq!(runtime_path_in(":0", "", ".lock"), PathBuf::from("/tmp/astralia-0.lock"));
+        assert_eq!(runtime_path_in("", "/run", ".sock"), PathBuf::from("/run/astralia.sock"));
     }
 
     #[test]
@@ -84,13 +62,7 @@ mod tests {
 
     #[test]
     fn log_path() {
-        assert_eq!(
-            log_path_in("/state", "/home/k"),
-            PathBuf::from("/state/astralia/astralia.log")
-        );
-        assert_eq!(
-            log_path_in("", "/home/k"),
-            PathBuf::from("/home/k/.local/state/astralia/astralia.log")
-        );
+        assert_eq!(log_path_in("/state", "/home/k"), PathBuf::from("/state/astralia/astralia.log"));
+        assert_eq!(log_path_in("", "/home/k"), PathBuf::from("/home/k/.local/state/astralia/astralia.log"));
     }
 }

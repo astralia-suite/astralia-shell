@@ -108,9 +108,7 @@ mod tests {
         let tone_bin = 64usize;
         let mut tone = vec![0.0f32; n];
         for i in 0..complex_points {
-            tone[2 * i] = (2.0 * std::f32::consts::PI * tone_bin as f32 * i as f32
-                / complex_points as f32)
-                .cos();
+            tone[2 * i] = (2.0 * std::f32::consts::PI * tone_bin as f32 * i as f32 / complex_points as f32).cos();
         }
         fft(&mut tone, FFT_SCALE, FFT_CUT_OFF);
         let p = peak_bin(&tone, complex_points);

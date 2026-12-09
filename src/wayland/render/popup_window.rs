@@ -27,16 +27,9 @@ impl WaylandSurface for PopupRole {
 }
 
 fn positioner(xdg: &XdgShell, anchor: Rect, w: i32, h: i32) -> Option<XdgPositioner> {
-    let p = XdgPositioner::new(xdg)
-        .map_err(|e| ::log::error!("popup: no positioner: {e}"))
-        .ok()?;
+    let p = XdgPositioner::new(xdg).map_err(|e| ::log::error!("popup: no positioner: {e}")).ok()?;
     p.set_size(w.max(1), h.max(1));
-    p.set_anchor_rect(
-        anchor.x as i32,
-        anchor.y as i32,
-        anchor.w.max(1.0) as i32,
-        anchor.h.max(1.0) as i32,
-    );
+    p.set_anchor_rect(anchor.x as i32, anchor.y as i32, anchor.w.max(1.0) as i32, anchor.h.max(1.0) as i32);
     p.set_anchor(Anchor::BottomLeft);
     p.set_gravity(Gravity::BottomRight);
     p.set_constraint_adjustment(
@@ -67,9 +60,8 @@ impl PopupWindow {
     ) -> Option<PopupWindow> {
         let positioner = positioner(xdg, anchor, w, h)?;
         let surface = compositor.create_surface(qh);
-        let popup = Popup::from_surface(None, &positioner, qh, surface, xdg)
-            .map_err(|e| ::log::error!("popup: {e}"))
-            .ok()?;
+        let popup =
+            Popup::from_surface(None, &positioner, qh, surface, xdg).map_err(|e| ::log::error!("popup: {e}")).ok()?;
         parent.get_popup(popup.xdg_popup());
         if let Some(seat) = seat {
             popup.xdg_popup().grab(seat, serial);
@@ -78,11 +70,7 @@ impl PopupWindow {
         popup.wl_surface().commit();
         let mut window = LayerWindow::new(PopupRole(popup), h);
         window.width = w;
-        Some(PopupWindow {
-            window,
-            configured: false,
-            token: 0,
-        })
+        Some(PopupWindow { window, configured: false, token: 0 })
     }
 
     /// The compositor's size wins when it gives one.

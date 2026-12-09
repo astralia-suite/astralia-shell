@@ -63,10 +63,7 @@ impl Overlays {
 
     /// The overlay `id` names, when it exists.
     pub fn get_mut(&mut self, id: OverlayId) -> Option<&mut Overlay> {
-        self.all_mut()
-            .into_iter()
-            .find(|(i, _)| *i == id)
-            .map(|(_, o)| o)
+        self.all_mut().into_iter().find(|(i, _)| *i == id).map(|(_, o)| o)
     }
 
     pub fn all(&self) -> Vec<(OverlayId, &Overlay)> {
@@ -93,18 +90,12 @@ impl Overlays {
     }
 
     pub fn owner_of(&self, surface: &WlSurface) -> Option<OverlayId> {
-        self.all()
-            .into_iter()
-            .find(|(_, o)| o.owns(surface))
-            .map(|(id, _)| id)
+        self.all().into_iter().find(|(_, o)| o.owns(surface)).map(|(id, _)| id)
     }
 
     /// Releases every overlay bound to `removed`; returns their destroyed surfaces.
     pub fn release_output(&mut self, egl: &Egl, removed: &WlOutput) -> Vec<ObjectId> {
-        self.all_mut()
-            .into_iter()
-            .filter_map(|(_, o)| o.release_output(egl, removed))
-            .collect()
+        self.all_mut().into_iter().filter_map(|(_, o)| o.release_output(egl, removed)).collect()
     }
 
     pub fn destroy(&mut self, egl: &Egl, renderer: &Renderer) {
@@ -178,9 +169,7 @@ pub fn select_output(names: &[&str], focused: &str, pointer_hint: Option<usize>)
     {
         return Some(i);
     }
-    pointer_hint
-        .filter(|&i| i < names.len())
-        .or(if names.is_empty() { None } else { Some(0) })
+    pointer_hint.filter(|&i| i < names.len()).or(if names.is_empty() { None } else { Some(0) })
 }
 
 #[cfg(test)]
@@ -231,15 +220,8 @@ mod tests {
             KeyRoute::Monitor(1),
             "else the first monitor with an open panel"
         );
-        assert_eq!(
-            route_key(false, None, none, overlays, &[true, true]),
-            KeyRoute::Monitor(0)
-        );
-        assert_eq!(
-            route_key(false, None, none, overlays, &[false, false]),
-            KeyRoute::Nowhere,
-            "else nowhere"
-        );
+        assert_eq!(route_key(false, None, none, overlays, &[true, true]), KeyRoute::Monitor(0));
+        assert_eq!(route_key(false, None, none, overlays, &[false, false]), KeyRoute::Nowhere, "else nowhere");
     }
 
     #[test]
@@ -251,10 +233,7 @@ mod tests {
             KeyRoute::Lock,
             "an active lock wins over a focused overlay and an open panel"
         );
-        assert_eq!(
-            route_key(true, None, none, overlays, &[false]),
-            KeyRoute::Lock
-        );
+        assert_eq!(route_key(true, None, none, overlays, &[false]), KeyRoute::Lock);
         assert_eq!(
             route_key(false, Some(&10), none, overlays, &[true]),
             KeyRoute::Overlay('l'),
@@ -276,30 +255,15 @@ mod tests {
             closed_by_verb(OverlayId::Settings, Some(OverlayId::Launcher)),
             "other overlays still close under a verb"
         );
-        assert!(
-            !closed_by_verb(OverlayId::Launcher, Some(OverlayId::Launcher)),
-            "the verb's own overlay is kept"
-        );
+        assert!(!closed_by_verb(OverlayId::Launcher, Some(OverlayId::Launcher)), "the verb's own overlay is kept");
     }
 
     #[test]
     fn output_selection() {
         let names = ["DP-1", "DP-2", "HDMI-A-1"];
-        assert_eq!(
-            select_output(&names, "DP-2", Some(2)),
-            Some(1),
-            "the compositor's focused monitor first"
-        );
-        assert_eq!(
-            select_output(&names, "gone", Some(2)),
-            Some(2),
-            "then the monitor the pointer was last on"
-        );
-        assert_eq!(
-            select_output(&names, "", None),
-            Some(0),
-            "then the first monitor"
-        );
+        assert_eq!(select_output(&names, "DP-2", Some(2)), Some(1), "the compositor's focused monitor first");
+        assert_eq!(select_output(&names, "gone", Some(2)), Some(2), "then the monitor the pointer was last on");
+        assert_eq!(select_output(&names, "", None), Some(0), "then the first monitor");
         assert_eq!(select_output(&[], "DP-1", None), None);
     }
 }

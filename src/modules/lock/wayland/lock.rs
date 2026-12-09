@@ -17,9 +17,7 @@ use crate::base::input::KeyEvent;
 use crate::base::wall_clock::{format_tm, now_tm};
 use crate::config::settings::lock_enabled_for;
 use crate::modules::lock::layout::{card_height, card_width, dev_unlock_hit};
-use crate::modules::lock::model::{
-    Hits, Key, Model, Motion, motion_clear_dots, motion_fit, motion_type,
-};
+use crate::modules::lock::model::{Hits, Key, Model, Motion, motion_clear_dots, motion_fit, motion_type};
 use crate::modules::lock::pam;
 use crate::modules::lock::view::{self, Info};
 use crate::modules::lock::wayland::wallpaper::Wallpaper;
@@ -45,12 +43,7 @@ pub enum AuthOutcome {
 }
 
 /// Fail closed: only the current authentication's success, while the session is locked, unlocks.
-pub fn deliver_auth(
-    locked: bool,
-    model: &mut Model,
-    generation: u64,
-    success: bool,
-) -> AuthOutcome {
+pub fn deliver_auth(locked: bool, model: &mut Model, generation: u64, success: bool) -> AuthOutcome {
     if !locked {
         return AuthOutcome::Ignore;
     }
@@ -58,11 +51,7 @@ pub fn deliver_auth(
     if model.finish_auth(generation, success) {
         return AuthOutcome::Unlock;
     }
-    if current {
-        AuthOutcome::Failed
-    } else {
-        AuthOutcome::Ignore
-    }
+    if current { AuthOutcome::Failed } else { AuthOutcome::Ignore }
 }
 
 /// A lock surface as the role of a `LayerWindow`; dropping it destroys the lock surface, then the `wl_surface`.
@@ -139,22 +128,13 @@ impl Lock {
 }
 
 /// Where `key` sits among the surfaces' keys; adding a known output and removing an unknown one are no-ops.
-pub fn surface_slot<'a, K: PartialEq + 'a>(
-    keys: impl Iterator<Item = &'a K>,
-    key: &K,
-) -> Option<usize> {
+pub fn surface_slot<'a, K: PartialEq + 'a>(keys: impl Iterator<Item = &'a K>, key: &K) -> Option<usize> {
     keys.into_iter().position(|k| k == key)
 }
 
 /// Builds the card's `Info` from the services for the length of `f`.
-pub fn with_info<R>(
-    services: Option<&crate::service::Services>,
-    user: &str,
-    f: impl FnOnce(&Info) -> R,
-) -> R {
-    let battery = services
-        .and_then(|s| s.battery.as_ref())
-        .map(|b| b.status());
+pub fn with_info<R>(services: Option<&crate::service::Services>, user: &str, f: impl FnOnce(&Info) -> R) -> R {
+    let battery = services.and_then(|s| s.battery.as_ref()).map(|b| b.status());
     let media = services.and_then(|s| s.media.as_ref()).map(|m| m.status());
     let notifications = services.map(|s| s.notifications.list());
     let telemetry = services.map(|s| s.telemetry.borrow());
@@ -208,11 +188,8 @@ impl State {
         if self.lock.user.is_empty() {
             self.lock.user = user_name();
         }
-        let outputs: Vec<(WlOutput, String)> = self
-            .monitors
-            .iter()
-            .map(|m| (m.output.clone(), m.name.clone()))
-            .collect();
+        let outputs: Vec<(WlOutput, String)> =
+            self.monitors.iter().map(|m| (m.output.clone(), m.name.clone())).collect();
         for (output, name) in outputs {
             self.lock_create_surface(&output, &name);
         }
@@ -228,11 +205,7 @@ impl State {
         let surface = self.compositor.create_surface(&self.qh);
         let role = session.create_lock_surface(surface, output, &self.qh);
         let mut window = LayerWindow::new(LockRole(role), 0);
-        let scale = self
-            .monitors
-            .iter()
-            .find(|m| m.output == *output)
-            .map_or(1, |m| m.scale);
+        let scale = self.monitors.iter().find(|m| m.output == *output).map_or(1, |m| m.scale);
         window.set_scale(scale);
         let mut canvas = GlCanvas::new();
         let handle = self.handle.clone();
@@ -268,11 +241,7 @@ impl State {
         if cfg.lock_wallpaper_custom && !self.lock.wallpaper.loaded() {
             self.lock.wallpaper.load();
         }
-        if animate
-            && !cfg.animations_disabled
-            && !self.monitors.is_empty()
-            && self.lock_transition_open_lock()
-        {
+        if animate && !cfg.animations_disabled && !self.monitors.is_empty() && self.lock_transition_open_lock() {
             return;
         }
         if !self.lock_request() {
@@ -317,8 +286,7 @@ impl State {
             return;
         }
         ::log::info!("lock: unlock begin (animated=false)");
-        self.handle
-            .insert_idle(|state: &mut State| state.lock_finish_unlock());
+        self.handle.insert_idle(|state: &mut State| state.lock_finish_unlock());
     }
 
     pub fn lock_finish_unlock(&mut self) {
@@ -384,30 +352,17 @@ impl State {
                     pam::authenticate(&login, &password, &pam::service_dir())
                 }));
                 text_field_wipe(&mut password);
-                result.unwrap_or_else(|_| pam::Result {
-                    success: false,
-                    message: "authentication panicked".into(),
-                })
+                result.unwrap_or_else(|_| pam::Result { success: false, message: "authentication panicked".into() })
             })
             .await;
-            handle
-                .insert_idle(move |state: &mut State| state.lock_deliver_auth(generation, &result));
+            handle.insert_idle(move |state: &mut State| state.lock_deliver_auth(generation, &result));
         });
         self.lock_request_all();
     }
 
     fn lock_deliver_auth(&mut self, generation: u64, result: &pam::Result) {
-        ::log::info!(
-            "lock: auth result success={} locked={}",
-            result.success,
-            self.lock.locked
-        );
-        match deliver_auth(
-            self.lock.locked && !self.lock.unlocking,
-            &mut self.lock.model,
-            generation,
-            result.success,
-        ) {
+        ::log::info!("lock: auth result success={} locked={}", result.success, self.lock.locked);
+        match deliver_auth(self.lock.locked && !self.lock.unlocking, &mut self.lock.model, generation, result.success) {
             AuthOutcome::Unlock => self.lock_begin_unlock(),
             AuthOutcome::Failed => {
                 if !result.message.is_empty() {
@@ -426,10 +381,7 @@ impl State {
         let Some(i) = self.lock.index_of(surface) else {
             return;
         };
-        let (height, hits) = (
-            self.lock.surfaces[i].window.height,
-            self.lock.surfaces[i].hits,
-        );
+        let (height, hits) = (self.lock.surfaces[i].window.height, self.lock.surfaces[i].hits);
         if dev_unlock_hit(x, y, f64::from(height)) {
             self.lock_begin_unlock();
             return;
@@ -467,8 +419,7 @@ impl State {
             let mut t = services.telemetry.borrow_mut();
             cpu_temp_poll(&mut t.cpu);
             system_stats_poll(&mut t.stats);
-            if self.lock.poll_tick.is_multiple_of(GPU_POLL_EVERY) || t.gpu.nvidia_smi_proc.running()
-            {
+            if self.lock.poll_tick.is_multiple_of(GPU_POLL_EVERY) || t.gpu.nvidia_smi_proc.running() {
                 gpu_temp_poll(&mut t.gpu);
             }
         }
@@ -505,12 +456,7 @@ impl State {
     }
 
     pub fn lock_hotplug_remove(&mut self, output: &WlOutput) {
-        if let Some(name) = self
-            .monitors
-            .iter()
-            .find(|m| m.output == *output)
-            .map(|m| m.name.clone())
-        {
+        if let Some(name) = self.monitors.iter().find(|m| m.output == *output).map(|m| m.name.clone()) {
             self.egl.make_current(None);
             self.lock.wallpaper.output_removed(&self.renderer, &name);
         }
@@ -571,23 +517,13 @@ impl State {
             return;
         }
         let made = Instant::now();
-        let (w, h, scale) = (
-            surface.window.width,
-            surface.window.height,
-            surface.window.scale,
-        );
-        self.renderer
-            .draw_rect(0.0, 0.0, w as f32, h as f32, palette().base.rgba());
+        let (w, h, scale) = (surface.window.width, surface.window.height, surface.window.scale);
+        self.renderer.draw_rect(0.0, 0.0, w as f32, h as f32, palette().base.rgba());
         surface.motion.animations.tick(made);
         if self.lock.wallpaper.loaded() {
-            self.lock
-                .wallpaper
-                .draw(&cfg, &mut self.renderer, &surface.name, w, h, scale);
-        } else if let Some(wallpaper) = self
-            .monitors
-            .iter()
-            .find(|m| m.name == surface.name)
-            .and_then(|m| m.wallpaper.as_ref())
+            self.lock.wallpaper.draw(&cfg, &mut self.renderer, &surface.name, w, h, scale);
+        } else if let Some(wallpaper) =
+            self.monitors.iter().find(|m| m.name == surface.name).and_then(|m| m.wallpaper.as_ref())
         {
             wallpaper.draw_columns(&mut self.renderer, w, h);
         }
@@ -639,10 +575,7 @@ impl SessionLockHandler for State {
         }
         self.lock.locked = true;
         self.session_locked = true;
-        ::log::info!(
-            "lock: session locked, {} surface(s)",
-            self.lock.surfaces.len()
-        );
+        ::log::info!("lock: session locked, {} surface(s)", self.lock.surfaces.len());
         for s in &self.lock.surfaces {
             ::log::info!(
                 "lock:   '{}' configured={} egl={} {}x{}",
@@ -685,10 +618,7 @@ impl SessionLockHandler for State {
         window.height = h as i32;
         window.configure(&self.egl, w as i32);
         if window.egl_surface.is_none() {
-            ::log::error!(
-                "lock: eglCreateWindowSurface failed on '{}'",
-                self.lock.surfaces[i].name
-            );
+            ::log::error!("lock: eglCreateWindowSurface failed on '{}'", self.lock.surfaces[i].name);
             return;
         }
         if window.request_frame(qh) {
@@ -718,11 +648,7 @@ mod tests {
     use crate::base::input::{KeyEvent, KeyKind};
 
     fn typed(model: &mut Model) -> u64 {
-        model.key(&KeyEvent {
-            kind: KeyKind::Text,
-            text: "pw".into(),
-            ..Default::default()
-        });
+        model.key(&KeyEvent { kind: KeyKind::Text, text: "pw".into(), ..Default::default() });
         model.begin_auth().expect("auth starts");
         model.generation()
     }
@@ -731,15 +657,8 @@ mod tests {
     fn lock_hotplug_surfaces() {
         let known = ["DP-1", "DP-2"];
         assert_eq!(surface_slot(known.iter(), &"DP-2"), Some(1));
-        assert_eq!(
-            surface_slot(known.iter(), &"HDMI-A-1"),
-            None,
-            "removing an unknown output is a no-op"
-        );
-        assert!(
-            surface_slot(known.iter(), &"DP-1").is_some(),
-            "adding a known output is a no-op"
-        );
+        assert_eq!(surface_slot(known.iter(), &"HDMI-A-1"), None, "removing an unknown output is a no-op");
+        assert!(surface_slot(known.iter(), &"DP-1").is_some(), "adding a known output is a no-op");
         assert_eq!(surface_slot(std::iter::empty::<&&str>(), &"DP-1"), None);
     }
 

@@ -25,12 +25,7 @@ struct PamResponse {
     resp_retcode: c_int,
 }
 
-type ConvFn = unsafe extern "C" fn(
-    c_int,
-    *mut *const PamMessage,
-    *mut *mut PamResponse,
-    *mut c_void,
-) -> c_int;
+type ConvFn = unsafe extern "C" fn(c_int, *mut *const PamMessage, *mut *mut PamResponse, *mut c_void) -> c_int;
 
 #[repr(C)]
 struct PamConv {
@@ -45,12 +40,8 @@ struct PamHandle {
 
 #[link(name = "pam")]
 unsafe extern "C" {
-    fn pam_start(
-        service: *const c_char,
-        user: *const c_char,
-        conv: *const PamConv,
-        pamh: *mut *mut PamHandle,
-    ) -> c_int;
+    fn pam_start(service: *const c_char, user: *const c_char, conv: *const PamConv, pamh: *mut *mut PamHandle)
+    -> c_int;
     fn pam_start_confdir(
         service: *const c_char,
         user: *const c_char,
@@ -120,8 +111,7 @@ unsafe extern "C" fn conversation(
     let password = appdata as *const c_char;
     let count = num_msg as usize;
     // SAFETY: PAM owns the replies array and frees it with `free`.
-    let replies =
-        unsafe { libc::calloc(count, std::mem::size_of::<PamResponse>()) } as *mut PamResponse;
+    let replies = unsafe { libc::calloc(count, std::mem::size_of::<PamResponse>()) } as *mut PamResponse;
     if replies.is_null() {
         return PAM_BUF_ERR;
     }
@@ -177,46 +167,26 @@ fn pam_config_present(pam_dir: &str) -> bool {
 /// Checks `password` for `user`. Blocks for as long as PAM does; run it off the loop thread.
 pub fn authenticate(user: &str, password: &str, pam_dir: &str) -> Result {
     if user.is_empty() || user == "unknown" {
-        return Result {
-            success: false,
-            message: "could not determine current user".into(),
-        };
+        return Result { success: false, message: "could not determine current user".into() };
     }
     let (Ok(user_c), Ok(service_c)) = (CString::new(user), CString::new(SERVICE)) else {
-        return Result {
-            success: false,
-            message: "could not determine current user".into(),
-        };
+        return Result { success: false, message: "could not determine current user".into() };
     };
     let secret = SecretCStr::new(password);
-    let conv = PamConv {
-        conv: conversation,
-        appdata_ptr: secret.0.as_ptr() as *mut c_void,
-    };
+    let conv = PamConv { conv: conversation, appdata_ptr: secret.0.as_ptr() as *mut c_void };
 
     let mut pamh: *mut PamHandle = ptr::null_mut();
     let rc = match CString::new(pam_dir) {
         Ok(dir_c) if pam_config_present(pam_dir) => {
             // SAFETY: every pointer is valid for the call; `conv` and `secret` outlive `pamh`.
-            unsafe {
-                pam_start_confdir(
-                    service_c.as_ptr(),
-                    user_c.as_ptr(),
-                    &conv,
-                    dir_c.as_ptr(),
-                    &mut pamh,
-                )
-            }
+            unsafe { pam_start_confdir(service_c.as_ptr(), user_c.as_ptr(), &conv, dir_c.as_ptr(), &mut pamh) }
         }
         // SAFETY: as above.
         _ => unsafe { pam_start(c"login".as_ptr(), user_c.as_ptr(), &conv, &mut pamh) },
     };
     if rc != PAM_SUCCESS || pamh.is_null() {
         log::error!("lock: pam_start failed rc={rc}");
-        return Result {
-            success: false,
-            message: "authentication unavailable".into(),
-        };
+        return Result { success: false, message: "authentication unavailable".into() };
     }
 
     // SAFETY: `pamh` came from a successful `pam_start`.
@@ -236,18 +206,13 @@ pub fn authenticate(user: &str, password: &str, pam_dir: &str) -> Result {
         message = if err.is_null() {
             "authentication failed".into()
         } else {
-            unsafe { CStr::from_ptr(err) }
-                .to_string_lossy()
-                .into_owned()
+            unsafe { CStr::from_ptr(err) }.to_string_lossy().into_owned()
         };
     }
     // SAFETY: as above; the handle is not used again.
     unsafe { pam_end(pamh, rc) };
     drop(secret);
-    Result {
-        success: rc == PAM_SUCCESS,
-        message,
-    }
+    Result { success: rc == PAM_SUCCESS, message }
 }
 
 #[cfg(test)]
@@ -258,29 +223,13 @@ mod tests {
     fn pam_conversation_replies() {
         let secret = SecretCStr::new("pw");
         let msgs = [
-            PamMessage {
-                msg_style: PAM_PROMPT_ECHO_OFF,
-                msg: c"Password: ".as_ptr(),
-            },
-            PamMessage {
-                msg_style: PAM_PROMPT_ECHO_ON,
-                msg: c"Login: ".as_ptr(),
-            },
-            PamMessage {
-                msg_style: 4,
-                msg: c"info".as_ptr(),
-            },
+            PamMessage { msg_style: PAM_PROMPT_ECHO_OFF, msg: c"Password: ".as_ptr() },
+            PamMessage { msg_style: PAM_PROMPT_ECHO_ON, msg: c"Login: ".as_ptr() },
+            PamMessage { msg_style: 4, msg: c"info".as_ptr() },
         ];
         let mut ptrs: Vec<*const PamMessage> = msgs.iter().map(|m| m as *const _).collect();
         let mut resp: *mut PamResponse = ptr::null_mut();
-        let rc = unsafe {
-            conversation(
-                3,
-                ptrs.as_mut_ptr(),
-                &mut resp,
-                secret.0.as_ptr() as *mut c_void,
-            )
-        };
+        let rc = unsafe { conversation(3, ptrs.as_mut_ptr(), &mut resp, secret.0.as_ptr() as *mut c_void) };
         assert_eq!(rc, PAM_SUCCESS);
         unsafe {
             assert_eq!(CStr::from_ptr((*resp).resp).to_bytes(), b"pw");
@@ -294,24 +243,10 @@ mod tests {
 
         let mut ptrs = [msgs.as_ptr(), ptr::null()];
         let mut resp: *mut PamResponse = ptr::null_mut();
-        let rc = unsafe {
-            conversation(
-                2,
-                ptrs.as_mut_ptr(),
-                &mut resp,
-                secret.0.as_ptr() as *mut c_void,
-            )
-        };
+        let rc = unsafe { conversation(2, ptrs.as_mut_ptr(), &mut resp, secret.0.as_ptr() as *mut c_void) };
         assert_eq!(rc, PAM_CONV_ERR, "a null message is a conversation error");
         assert!(resp.is_null());
-        let rc = unsafe {
-            conversation(
-                0,
-                ptrs.as_mut_ptr(),
-                &mut resp,
-                secret.0.as_ptr() as *mut c_void,
-            )
-        };
+        let rc = unsafe { conversation(0, ptrs.as_mut_ptr(), &mut resp, secret.0.as_ptr() as *mut c_void) };
         assert_eq!(rc, PAM_CONV_ERR);
     }
 
@@ -338,16 +273,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join(SERVICE), "").unwrap();
         let installed = dir.path().to_str().unwrap();
-        assert_eq!(
-            service_dir_from(installed),
-            installed,
-            "the installed service file wins"
-        );
+        assert_eq!(service_dir_from(installed), installed, "the installed service file wins");
         assert_eq!(service_dir(), service_dir_from(INSTALLED_DIR));
-        assert!(
-            pam_config_present(&service_dir_from("/nonexistent")),
-            "the source tree ships the service file"
-        );
+        assert!(pam_config_present(&service_dir_from("/nonexistent")), "the source tree ships the service file");
         assert!(!pam_config_present(""));
     }
 }

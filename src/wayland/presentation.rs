@@ -8,9 +8,7 @@ use wayland_client::globals::GlobalList;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, QueueHandle};
 use wayland_protocols::wp::presentation_time::client::wp_presentation::{self, WpPresentation};
-use wayland_protocols::wp::presentation_time::client::wp_presentation_feedback::{
-    self, WpPresentationFeedback,
-};
+use wayland_protocols::wp::presentation_time::client::wp_presentation_feedback::{self, WpPresentationFeedback};
 
 use super::State;
 use super::frame::{PresentClock, monotonic_to_instant};
@@ -57,9 +55,7 @@ impl Dispatch<WpPresentation, ()> for State {
             let monotonic = i64::from(clk_id) == i64::from(libc::CLOCK_MONOTONIC);
             MONOTONIC.store(monotonic, Ordering::Relaxed);
             if !monotonic {
-                ::log::info!(
-                    "presentation: clock {clk_id} is not CLOCK_MONOTONIC, animations follow the wall clock"
-                );
+                ::log::info!("presentation: clock {clk_id} is not CLOCK_MONOTONIC, animations follow the wall clock");
             }
         }
     }
@@ -74,14 +70,7 @@ impl Dispatch<WpPresentationFeedback, SharedClock> for State {
         _: &Connection,
         _: &QueueHandle<State>,
     ) {
-        let wp_presentation_feedback::Event::Presented {
-            tv_sec_hi,
-            tv_sec_lo,
-            tv_nsec,
-            refresh,
-            ..
-        } = event
-        else {
+        let wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, refresh, .. } = event else {
             return;
         };
         if !MONOTONIC.load(Ordering::Relaxed) {

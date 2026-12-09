@@ -19,33 +19,19 @@ pub struct Frame<'a> {
 
 /// Cleared ARGB32 buffer of at least one pixel and its stride.
 pub fn argb_buffer(width: i32, height: i32) -> (Vec<u8>, i32) {
-    let stride = cairo::Format::ARgb32
-        .stride_for_width(width as u32)
-        .unwrap_or(width * 4);
+    let stride = cairo::Format::ARgb32.stride_for_width(width as u32).unwrap_or(width * 4);
     (vec![0; stride as usize * height as usize], stride)
 }
 
 /// Runs `draw` with a cairo context over `buffer`, flushed before returning.
-pub fn with_cairo(
-    buffer: &mut [u8],
-    width: i32,
-    height: i32,
-    stride: i32,
-    draw: impl FnOnce(&cairo::Context),
-) {
+pub fn with_cairo(buffer: &mut [u8], width: i32, height: i32, stride: i32, draw: impl FnOnce(&cairo::Context)) {
     if buffer.len() < stride as usize * height as usize {
         return;
     }
     // SAFETY: the surface and its context are finished before `buffer`'s borrow ends,
     // and the length check above covers `stride * height` bytes.
     let surface = unsafe {
-        cairo::ImageSurface::create_for_data_unsafe(
-            buffer.as_mut_ptr(),
-            cairo::Format::ARgb32,
-            width,
-            height,
-            stride,
-        )
+        cairo::ImageSurface::create_for_data_unsafe(buffer.as_mut_ptr(), cairo::Format::ARgb32, width, height, stride)
     };
     let Ok(surface) = surface else { return };
     if let Ok(cr) = cairo::Context::new(&surface) {
@@ -118,16 +104,10 @@ mod tests {
 
     fn check_rain<R: Rain>(name: &str) {
         let mut rain = R::default();
-        assert!(
-            rain.frame().is_none(),
-            "a rain with no rebuild has no frame"
-        );
+        assert!(rain.frame().is_none(), "a rain with no rebuild has no frame");
         rain.rebuild(480, 600, false);
         let frame = rain.frame().expect(name);
-        assert!(
-            frame.width == 480 && frame.height == 600 && frame.stride >= 480 * 4,
-            "{name}"
-        );
+        assert!(frame.width == 480 && frame.height == 600 && frame.stride >= 480 * 4, "{name}");
         assert!(!has_ink(frame.pixels), "a fresh buffer is transparent");
 
         seed(7);
@@ -143,23 +123,14 @@ mod tests {
         for _ in 0..40 {
             rain.tick();
         }
-        assert!(
-            rain.frame().unwrap().pixels == first.as_slice(),
-            "the same seed gives the same frames"
-        );
+        assert!(rain.frame().unwrap().pixels == first.as_slice(), "the same seed gives the same frames");
 
         rain.rebuild(200, 100, false);
         let f = rain.frame().unwrap();
-        assert!(
-            f.width == 200 && f.height == 100,
-            "a rebuild resizes the buffer"
-        );
+        assert!(f.width == 200 && f.height == 100, "a rebuild resizes the buffer");
         rain.rebuild(0, 0, false);
         let f = rain.frame().unwrap();
-        assert!(
-            f.width == 1 && f.height == 1,
-            "a degenerate size is clamped"
-        );
+        assert!(f.width == 1 && f.height == 1, "a degenerate size is clamped");
     }
 
     #[test]

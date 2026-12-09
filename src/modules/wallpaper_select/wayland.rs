@@ -126,8 +126,7 @@ impl WallpaperSelect {
 
     /// The pointer over the overlay (`Some`) or gone (`None`).
     pub fn pointer(&mut self, at: Option<(f64, f64)>) {
-        self.hover_clickable =
-            at.is_some_and(|(x, y)| self.overlay.is_open() && self.model.clickable(x, y));
+        self.hover_clickable = at.is_some_and(|(x, y)| self.overlay.is_open() && self.model.clickable(x, y));
     }
 
     pub fn wants_hand(&self) -> bool {

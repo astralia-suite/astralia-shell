@@ -13,8 +13,7 @@ use crate::render::geometry::Rect;
 use crate::service::runtime;
 use crate::service::settings::ConfigStore;
 use crate::service::wallpaper::{
-    WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_list_files,
-    wallpaper_set_column,
+    WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_list_files, wallpaper_set_column,
 };
 
 const OWNER_APPEAR: u64 = 1;
@@ -36,9 +35,7 @@ fn lexically_normal(path: &str) -> PathBuf {
     for part in Path::new(path).components() {
         match part {
             Component::CurDir => {}
-            Component::ParentDir
-                if matches!(out.components().next_back(), Some(Component::Normal(_))) =>
-            {
+            Component::ParentDir if matches!(out.components().next_back(), Some(Component::Normal(_))) => {
                 out.pop();
             }
             other => out.push(other),
@@ -262,8 +259,7 @@ impl Model {
         let directory = self.directory.clone();
         let inbox = Rc::downgrade(&self.inbox);
         runtime::spawn(async move {
-            let found =
-                blocking::unblock(move || wallpaper_list_files(&directory, cfg::MAX_IMAGES)).await;
+            let found = blocking::unblock(move || wallpaper_list_files(&directory, cfg::MAX_IMAGES)).await;
             deliver(&inbox, generation, found);
         });
     }
@@ -340,9 +336,8 @@ impl Model {
         let path = self.files[self.selected].clone();
         if !same_file(&path, &self.current) {
             let (monitor, column) = (self.monitor.clone(), self.column);
-            self.hooks.update(&mut |config| {
-                wallpaper_set_column(config, &monitor, column, &path, WallpaperSlot::Still)
-            });
+            self.hooks
+                .update(&mut |config| wallpaper_set_column(config, &monitor, column, &path, WallpaperSlot::Still));
         }
         self.close_request = true;
     }
@@ -350,10 +345,7 @@ impl Model {
     fn card_at(&self, x: f64, y: f64) -> Option<&WallpaperCard> {
         self.cards.iter().rev().find(|c| {
             let r = c.rect;
-            x >= f64::from(r.x)
-                && x < f64::from(r.x + r.w)
-                && y >= f64::from(r.y)
-                && y < f64::from(r.y + r.h)
+            x >= f64::from(r.x) && x < f64::from(r.x + r.w) && y >= f64::from(r.y) && y < f64::from(r.y + r.h)
         })
     }
 

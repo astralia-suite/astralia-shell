@@ -36,13 +36,7 @@ impl Polkit {
         model.on_closed = Some(Box::new(move || flag.set(true)));
         let mut canvas = GlCanvas::new();
         canvas.set_on_image_ready(wake);
-        Polkit {
-            overlay: Overlay::new(cfg::LAYER_NAMESPACE),
-            canvas,
-            model,
-            closed,
-            stale: false,
-        }
+        Polkit { overlay: Overlay::new(cfg::LAYER_NAMESPACE), canvas, model, closed, stale: false }
     }
 
     pub fn is_open(&self) -> bool {

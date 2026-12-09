@@ -78,11 +78,7 @@ fn seg(ms: f32, from: f32, to: f32) -> f32 {
 /// The time at which `EaseInOutCubic` reaches `p`.
 fn ease_in_out_cubic_inverse(p: f32) -> f32 {
     let p = p.clamp(0.0, 1.0);
-    if p < 0.5 {
-        (p / 4.0).cbrt()
-    } else {
-        1.0 - (2.0 * (1.0 - p)).cbrt() / 2.0
-    }
+    if p < 0.5 { (p / 4.0).cbrt() } else { 1.0 - (2.0 * (1.0 - p)).cbrt() / 2.0 }
 }
 
 fn hash01(seed: f32, a: i32) -> f32 {
@@ -107,18 +103,7 @@ fn bolt(
     thick: f32,
     stitch: bool,
 ) -> EntranceBolt {
-    EntranceBolt {
-        ax,
-        ay,
-        bx,
-        by,
-        progress,
-        intensity,
-        seed,
-        amp,
-        thick,
-        stitch,
-    }
+    EntranceBolt { ax, ay, bx, by, progress, intensity, seed, amp, thick, stitch }
 }
 
 /// The entrance at `state.t` around the card `r`.
@@ -127,14 +112,8 @@ pub fn entrance_sample(state: &EntranceState, r: Rect) -> EntranceFrame {
     let mut frame = EntranceFrame {
         time_s: ms / 1000.0,
         opacity: if ms >= BLAST_MS { 1.0 } else { 0.0 },
-        flash: if ms >= BLAST_MS {
-            FLASH_PEAK * (1.0 - seg(ms, BLAST_MS, BLAST_MS + FLASH_MS))
-        } else {
-            0.0
-        },
-        scrim: SCRIM_PEAK
-            * seg(ms, 0.0, SCRIM_IN_MS)
-            * (1.0 - seg(ms, BLAST_MS, BLAST_MS + SCRIM_OUT_MS)),
+        flash: if ms >= BLAST_MS { FLASH_PEAK * (1.0 - seg(ms, BLAST_MS, BLAST_MS + FLASH_MS)) } else { 0.0 },
+        scrim: SCRIM_PEAK * seg(ms, 0.0, SCRIM_IN_MS) * (1.0 - seg(ms, BLAST_MS, BLAST_MS + SCRIM_OUT_MS)),
         ..EntranceFrame::default()
     };
 
@@ -144,43 +123,16 @@ pub fn entrance_sample(state: &EntranceState, r: Rect) -> EntranceFrame {
     const DIR_X: [f32; 4] = [-1.0, 1.0, 1.0, -1.0];
     const DIR_Y: [f32; 4] = [-1.0, -1.0, 1.0, 1.0];
     let perimeter = 2.0 * (r.w + r.h);
-    let head = perimeter
-        * apply_easing(
-            Easing::EaseInOutCubic,
-            seg(ms, TRACE_START_MS, TRACE_END_MS),
-        );
+    let head = perimeter * apply_easing(Easing::EaseInOutCubic, seg(ms, TRACE_START_MS, TRACE_END_MS));
     let charge = 1.0 + CHARGE_GAIN * seg(ms, TRACE_END_MS - CHARGE_LEAD_MS, BLAST_MS);
-    let outline = if ms < BLAST_MS {
-        charge
-    } else {
-        1.0 - seg(ms, BLAST_MS, BLAST_MS + OUTLINE_FADE_MS)
-    };
+    let outline = if ms < BLAST_MS { charge } else { 1.0 - seg(ms, BLAST_MS, BLAST_MS + OUTLINE_FADE_MS) };
 
     let add_spark = |bolts: &mut Vec<EntranceBolt>, i: usize, arrival: f32| {
         let grow = seg(ms, arrival, arrival + SPARK_GROW_MS);
-        let fade = 1.0
-            - seg(
-                ms,
-                arrival + SPARK_GROW_MS,
-                arrival + SPARK_GROW_MS + BRANCH_MS,
-            );
+        let fade = 1.0 - seg(ms, arrival + SPARK_GROW_MS, arrival + SPARK_GROW_MS + BRANCH_MS);
         if grow > 0.0 && fade > 0.0 {
-            let (bx, by) = (
-                x[i] + DIR_X[i] * BRANCH_LENGTH,
-                y[i] + DIR_Y[i] * BRANCH_LENGTH,
-            );
-            bolts.push(bolt(
-                x[i],
-                y[i],
-                bx,
-                by,
-                grow,
-                fade,
-                state.seed + 7.0 + i as f32,
-                6.0,
-                0.6,
-                true,
-            ));
+            let (bx, by) = (x[i] + DIR_X[i] * BRANCH_LENGTH, y[i] + DIR_Y[i] * BRANCH_LENGTH);
+            bolts.push(bolt(x[i], y[i], bx, by, grow, fade, state.seed + 7.0 + i as f32, 6.0, 0.6, true));
         }
     };
 
@@ -205,8 +157,7 @@ pub fn entrance_sample(state: &EntranceState, r: Rect) -> EntranceFrame {
         add_spark(
             &mut frame.bolts,
             i,
-            TRACE_START_MS
-                + (TRACE_END_MS - TRACE_START_MS) * ease_in_out_cubic_inverse(start / perimeter),
+            TRACE_START_MS + (TRACE_END_MS - TRACE_START_MS) * ease_in_out_cubic_inverse(start / perimeter),
         );
         start += length[i];
     }
@@ -215,35 +166,12 @@ pub fn entrance_sample(state: &EntranceState, r: Rect) -> EntranceFrame {
     let cx = r.x + r.w / 2.0;
     let jitter = (hash01(state.seed, 0) - 0.5) * 120.0;
     let land = (hash01(state.seed, 1) - 0.5) * 40.0;
-    let side = if hash01(state.seed, 2) < 0.5 {
-        -1.0
-    } else {
-        1.0
-    };
-    let strike = if ms < BLAST_MS {
-        1.0
-    } else {
-        1.0 - seg(ms, BLAST_MS + 60.0, BLAST_MS + STRIKE_FADE_MS + 60.0)
-    };
+    let side = if hash01(state.seed, 2) < 0.5 { -1.0 } else { 1.0 };
+    let strike = if ms < BLAST_MS { 1.0 } else { 1.0 - seg(ms, BLAST_MS + 60.0, BLAST_MS + STRIKE_FADE_MS + 60.0) };
     let drop = seg(ms, BLAST_MS - FALL_MS, BLAST_MS);
-    let fork = seg(
-        ms,
-        BLAST_MS - FALL_MS + FORK_DELAY_MS,
-        BLAST_MS + FORK_DELAY_MS,
-    );
+    let fork = seg(ms, BLAST_MS - FALL_MS + FORK_DELAY_MS, BLAST_MS + FORK_DELAY_MS);
     if drop > 0.0 && strike > 0.0 {
-        frame.bolts.push(bolt(
-            cx + jitter,
-            -10.0,
-            cx + land,
-            r.y,
-            drop,
-            strike,
-            state.seed + 11.0,
-            22.0,
-            1.0,
-            false,
-        ));
+        frame.bolts.push(bolt(cx + jitter, -10.0, cx + land, r.y, drop, strike, state.seed + 11.0, 22.0, 1.0, false));
     }
     if fork > 0.0 && strike > 0.0 {
         frame.bolts.push(bolt(
@@ -262,12 +190,7 @@ pub fn entrance_sample(state: &EntranceState, r: Rect) -> EntranceFrame {
 
     let blast = seg(ms, BLAST_MS, BLAST_MS + BURST_MS);
     if ms >= BLAST_MS && blast < 1.0 {
-        frame.bursts.push(EntranceBurst {
-            rect: r,
-            reach: cfg::BLAST_REACH,
-            progress: blast,
-            intensity: 1.0,
-        });
+        frame.bursts.push(EntranceBurst { rect: r, reach: cfg::BLAST_REACH, progress: blast, intensity: 1.0 });
     }
     frame
 }
@@ -277,40 +200,20 @@ mod tests {
     use super::*;
     use crate::config::launcher_config as cfg;
 
-    const BOX: Rect = Rect {
-        x: 610.0,
-        y: 400.0,
-        w: 700.0,
-        h: 300.0,
-    };
+    const BOX: Rect = Rect { x: 610.0, y: 400.0, w: 700.0, h: 300.0 };
 
     fn at(ms: f32) -> EntranceFrame {
-        entrance_sample(
-            &EntranceState {
-                t: ms / cfg::ENTRANCE_MS,
-                seed: 3.0,
-            },
-            BOX,
-        )
+        entrance_sample(&EntranceState { t: ms / cfg::ENTRANCE_MS, seed: 3.0 }, BOX)
     }
 
     fn lit_fraction(frame: &EntranceFrame) -> f32 {
-        let lit: f32 = frame
-            .bolts
-            .iter()
-            .filter(|b| b.amp == 4.0)
-            .map(|b| b.progress * (b.bx - b.ax).hypot(b.by - b.ay))
-            .sum();
+        let lit: f32 =
+            frame.bolts.iter().filter(|b| b.amp == 4.0).map(|b| b.progress * (b.bx - b.ax).hypot(b.by - b.ay)).sum();
         lit / (2.0 * (BOX.w + BOX.h))
     }
 
     fn sky_intensity(frame: &EntranceFrame) -> f32 {
-        frame
-            .bolts
-            .iter()
-            .filter(|b| b.amp == 22.0)
-            .map(|b| b.intensity)
-            .fold(0.0, f32::max)
+        frame.bolts.iter().filter(|b| b.amp == 22.0).map(|b| b.intensity).fold(0.0, f32::max)
     }
 
     #[test]
@@ -354,24 +257,13 @@ mod tests {
         let mut last = 0.0;
         let mut grows = true;
         for step in 1..=40 {
-            let lit: f32 = at(step as f32 * 10.0)
-                .bolts
-                .iter()
-                .filter(|b| b.amp == 4.0)
-                .map(|b| b.progress)
-                .sum();
+            let lit: f32 = at(step as f32 * 10.0).bolts.iter().filter(|b| b.amp == 4.0).map(|b| b.progress).sum();
             grows &= lit >= last;
             last = lit;
         }
         assert!(grows, "the traced outline only grows");
-        assert!(
-            at(430.0).bolts.len() >= 4,
-            "the whole outline is lit when the trace ends"
-        );
-        assert!(
-            lit_fraction(&at(380.0)) >= 0.99,
-            "the trace closes the outline when it ends"
-        );
+        assert!(at(430.0).bolts.len() >= 4, "the whole outline is lit when the trace ends");
+        assert!(lit_fraction(&at(380.0)) >= 0.99, "the trace closes the outline when it ends");
 
         let (mut widest, mut before) = (0.0f32, 0.0);
         let mut ms = 30.0;
@@ -383,39 +275,23 @@ mod tests {
         }
         assert!(widest < 0.12, "the trace never jumps between frames");
         assert!(
-            lit_fraction(&at(38.0)) < 0.01
-                && lit_fraction(&at(380.0)) - lit_fraction(&at(372.0)) < 0.03,
+            lit_fraction(&at(38.0)) < 0.01 && lit_fraction(&at(380.0)) - lit_fraction(&at(372.0)) < 0.03,
             "the trace eases in and eases out"
         );
 
-        let stitched = [250.0, 450.0]
-            .iter()
-            .flat_map(|&ms| at(ms).bolts)
-            .all(|b| b.stitch == (b.amp == 4.0 || b.amp == 6.0));
-        assert!(
-            stitched,
-            "only the outline and its sparks use the stitched bolt"
-        );
+        let stitched =
+            [250.0, 450.0].iter().flat_map(|&ms| at(ms).bolts).all(|b| b.stitch == (b.amp == 4.0 || b.amp == 6.0));
+        assert!(stitched, "only the outline and its sparks use the stitched bolt");
     }
 
     #[test]
     fn launcher_entrance_sparks() {
         assert!(
-            at(50.0)
-                .bolts
-                .iter()
-                .any(|b| b.amp == 6.0 && b.progress > 0.0 && b.progress < 1.0),
+            at(50.0).bolts.iter().any(|b| b.amp == 6.0 && b.progress > 0.0 && b.progress < 1.0),
             "a corner spark grows instead of popping in"
         );
-        let closing = at(385.0)
-            .bolts
-            .iter()
-            .filter(|b| b.amp == 6.0 && b.ax == BOX.x && b.ay == BOX.y)
-            .count();
-        assert_eq!(
-            closing, 1,
-            "a spark marks the corner where the trace closes"
-        );
+        let closing = at(385.0).bolts.iter().filter(|b| b.amp == 6.0 && b.ax == BOX.x && b.ay == BOX.y).count();
+        assert_eq!(closing, 1, "a spark marks the corner where the trace closes");
         assert_eq!(
             at(700.0).bolts.iter().filter(|b| b.amp == 6.0).count(),
             0,
@@ -425,10 +301,8 @@ mod tests {
 
     #[test]
     fn launcher_entrance_steady_trace() {
-        let steady = (0..=41)
-            .flat_map(|i| at(i as f32 * 8.0).bolts)
-            .filter(|b| b.amp == 4.0)
-            .all(|b| b.intensity == 1.0);
+        let steady =
+            (0..=41).flat_map(|i| at(i as f32 * 8.0).bolts).filter(|b| b.amp == 4.0).all(|b| b.intensity == 1.0);
         assert!(steady, "the outline bolt never flickers while it traces");
     }
 
@@ -436,46 +310,29 @@ mod tests {
     fn launcher_entrance_fall() {
         let fall = at(450.0);
         let charged = fall.bolts.iter().any(|b| b.amp == 4.0 && b.intensity > 1.0);
-        let falling = fall.bolts.iter().any(|b| {
-            b.amp == 22.0 && b.ay < 0.0 && b.by == BOX.y && b.progress > 0.0 && b.progress < 1.0
-        });
+        let falling = fall
+            .bolts
+            .iter()
+            .any(|b| b.amp == 22.0 && b.ay < 0.0 && b.by == BOX.y && b.progress > 0.0 && b.progress < 1.0);
         assert!(
             fall.opacity == 0.0 && fall.bursts.is_empty() && fall.flash == 0.0,
             "the card and the flash wait for the strike"
         );
-        assert!(
-            charged && falling,
-            "a bolt falls from the top onto the card while the outline charges"
-        );
+        assert!(charged && falling, "a bolt falls from the top onto the card while the outline charges");
     }
 
     #[test]
     fn launcher_entrance_strike() {
         let before = at(480.0);
-        assert!(
-            before.opacity == 0.0 && before.flash == 0.0,
-            "nothing lands before the bolt arrives"
-        );
+        assert!(before.opacity == 0.0 && before.flash == 0.0, "nothing lands before the bolt arrives");
         let strike = at(500.0);
+        assert!(strike.opacity == 1.0 && strike.flash > 0.4, "the card snaps in whole under a bright flash on impact");
         assert!(
-            strike.opacity == 1.0 && strike.flash > 0.4,
-            "the card snaps in whole under a bright flash on impact"
-        );
-        assert!(
-            strike
-                .bolts
-                .iter()
-                .any(|b| b.amp == 22.0 && b.progress == 1.0 && b.by == BOX.y),
+            strike.bolts.iter().any(|b| b.amp == 22.0 && b.progress == 1.0 && b.by == BOX.y),
             "the bolt has reached the card top"
         );
-        assert!(
-            at(560.0).flash < strike.flash && at(650.0).flash == 0.0,
-            "the flash decays quickly"
-        );
-        assert!(
-            sky_intensity(&at(700.0)) < sky_intensity(&strike),
-            "the sky bolt fades after the strike"
-        );
+        assert!(at(560.0).flash < strike.flash && at(650.0).flash == 0.0, "the flash decays quickly");
+        assert!(sky_intensity(&at(700.0)) < sky_intensity(&strike), "the sky bolt fades after the strike");
     }
 
     #[test]
@@ -483,11 +340,7 @@ mod tests {
         let blast = at(500.0);
         let b = &blast.bursts;
         assert!(
-            b.len() == 1
-                && b[0].rect.x == BOX.x
-                && b[0].rect.w == BOX.w
-                && b[0].rect.h == BOX.h
-                && b[0].reach > 0.0,
+            b.len() == 1 && b[0].rect.x == BOX.x && b[0].rect.w == BOX.w && b[0].rect.h == BOX.h && b[0].reach > 0.0,
             "the burst follows the card rectangle and reaches past it"
         );
         let later = at(600.0);
@@ -495,14 +348,8 @@ mod tests {
             later.bursts.len() == 1 && later.bursts[0].progress > b[0].progress,
             "there is a single burst and it keeps spreading"
         );
-        assert!(
-            at(540.0).bursts[0].progress > 0.1,
-            "the burst moves quickly"
-        );
-        assert!(
-            at(780.0).bursts.is_empty(),
-            "the burst is over before the entrance ends"
-        );
+        assert!(at(540.0).bursts[0].progress > 0.1, "the burst moves quickly");
+        assert!(at(780.0).bursts.is_empty(), "the burst is over before the entrance ends");
     }
 
     #[test]
@@ -517,10 +364,7 @@ mod tests {
             before = scrim;
             ms += 8.0;
         }
-        assert!(
-            peak > 0.2 && peak <= 0.4 && gentle,
-            "the backdrop dims and returns gradually"
-        );
+        assert!(peak > 0.2 && peak <= 0.4 && gentle, "the backdrop dims and returns gradually");
     }
 
     #[test]

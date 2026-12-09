@@ -41,36 +41,12 @@ pub struct LogoutAction {
 }
 
 pub const ACTIONS: [LogoutAction; BUTTON_COUNT as usize] = [
-    LogoutAction {
-        glyph: "劍",
-        command: "systemctl poweroff",
-    },
-    LogoutAction {
-        glyph: "光",
-        command: "systemctl reboot",
-    },
-    LogoutAction {
-        glyph: "如",
-        command: "",
-    },
-    LogoutAction {
-        glyph: "我",
-        command: "systemctl reboot --firmware-setup",
-    },
-    LogoutAction {
-        glyph: "斬",
-        command: "",
-    },
-    LogoutAction {
-        glyph: "盡",
-        command: "",
-    },
-    LogoutAction {
-        glyph: "蕪",
-        command: "",
-    },
-    LogoutAction {
-        glyph: "雜",
-        command: "",
-    },
+    LogoutAction { glyph: "劍", command: "systemctl poweroff" },
+    LogoutAction { glyph: "光", command: "systemctl reboot" },
+    LogoutAction { glyph: "如", command: "" },
+    LogoutAction { glyph: "我", command: "systemctl reboot --firmware-setup" },
+    LogoutAction { glyph: "斬", command: "" },
+    LogoutAction { glyph: "盡", command: "" },
+    LogoutAction { glyph: "蕪", command: "" },
+    LogoutAction { glyph: "雜", command: "" },
 ];

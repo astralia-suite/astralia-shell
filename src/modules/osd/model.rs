@@ -130,11 +130,7 @@ impl Model {
 
     /// The wait until the card starts hiding; an hour when it is hidden.
     pub fn until_hide(&self, now: Instant) -> Duration {
-        if self.visible.get() {
-            self.hide_at.saturating_duration_since(now)
-        } else {
-            IDLE
-        }
+        if self.visible.get() { self.hide_at.saturating_duration_since(now) } else { IDLE }
     }
 
     pub fn glyph(&self) -> &'static str {
@@ -147,11 +143,7 @@ impl Model {
     }
 
     pub fn label(&self) -> String {
-        if self.muted {
-            "muted".into()
-        } else {
-            format!("{}%", self.percent)
-        }
+        if self.muted { "muted".into() } else { format!("{}%", self.percent) }
     }
 
     #[cfg(test)]

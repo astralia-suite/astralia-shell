@@ -37,58 +37,27 @@ pub fn sticker(canvas: &mut dyn Canvas, r: Rect, radius: f32, fill: Color, s: &S
     let h = (r.h - s.shadow).max(0.0);
     let radius = radius.min(w.min(h) / 2.0);
     if s.shadow > 0.0 {
-        let shade = s
-            .shadow_color
-            .unwrap_or(with_alpha(p.shadow, p.shadow.a * s.outline.a));
-        canvas.rounded(
-            Rect {
-                x: r.x + dx,
-                y: r.y + s.shadow,
-                w,
-                h,
-            },
-            radius,
-            shade,
-            0.0,
-            Color::default(),
-        );
+        let shade = s.shadow_color.unwrap_or(with_alpha(p.shadow, p.shadow.a * s.outline.a));
+        canvas.rounded(Rect { x: r.x + dx, y: r.y + s.shadow, w, h }, radius, shade, 0.0, Color::default());
     }
-    let mut band = s
-        .ring
-        .unwrap_or(if s.border_width >= metrics::BORDER_THICK {
-            metrics::RING_WIDTH
-        } else {
-            metrics::RING_THIN
-        });
+    let mut band = s.ring.unwrap_or(if s.border_width >= metrics::BORDER_THICK {
+        metrics::RING_WIDTH
+    } else {
+        metrics::RING_THIN
+    });
     if s.ring.is_none() && w.min(h) - 2.0 * (s.border_width + band) < metrics::RING_MIN_INNER {
         band = 0.0;
     }
     let rim = with_alpha(p.border_inner, p.border_inner.a * s.outline.a);
-    let face = Rect {
-        x: r.x,
-        y: r.y,
-        w,
-        h,
-    };
+    let face = Rect { x: r.x, y: r.y, w, h };
     if band <= 0.0 || fill == rim {
         canvas.rounded(face, radius, fill, s.border_width, s.outline);
         return;
     }
     canvas.rounded(face, radius, rim, s.border_width, s.outline);
     let inset = s.border_width + band;
-    let inner = Rect {
-        x: r.x + inset,
-        y: r.y + inset,
-        w: (w - 2.0 * inset).max(0.0),
-        h: (h - 2.0 * inset).max(0.0),
-    };
-    canvas.rounded(
-        inner,
-        (radius - inset).max(0.0),
-        fill,
-        0.0,
-        Color::default(),
-    );
+    let inner = Rect { x: r.x + inset, y: r.y + inset, w: (w - 2.0 * inset).max(0.0), h: (h - 2.0 * inset).max(0.0) };
+    canvas.rounded(inner, (radius - inset).max(0.0), fill, 0.0, Color::default());
 }
 
 /// A pressable chip: raised in `idle` (or the hover colour), pressed flat into the accent when selected.
@@ -106,25 +75,10 @@ pub fn selectable(
     let outline = with_alpha(p.border_outer, p.border_outer.a * alpha);
     if selected {
         let s = metrics::SHADOW_WIDGET;
-        let pressed = Rect {
-            x: r.x + s,
-            y: r.y + s,
-            w: (r.w - s).max(0.0),
-            h: (r.h - s).max(0.0),
-        };
-        let style = StickerStyle {
-            outline,
-            border_width: metrics::BORDER_THIN,
-            shadow: 0.0,
-            ..StickerStyle::default()
-        };
-        sticker(
-            canvas,
-            pressed,
-            radius,
-            with_alpha(p.accent, p.accent.a * alpha),
-            &style,
-        );
+        let pressed = Rect { x: r.x + s, y: r.y + s, w: (r.w - s).max(0.0), h: (r.h - s).max(0.0) };
+        let style =
+            StickerStyle { outline, border_width: metrics::BORDER_THIN, shadow: 0.0, ..StickerStyle::default() };
+        sticker(canvas, pressed, radius, with_alpha(p.accent, p.accent.a * alpha), &style);
         return;
     }
     let face = if hovered { p.pop_a } else { idle };

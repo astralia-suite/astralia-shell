@@ -56,20 +56,8 @@ pub struct SubmenuState {
     pub items: Vec<SubmenuEntry>,
 }
 
-fn entry(
-    name: &str,
-    path: &str,
-    is_dir: bool,
-    icon: SubmenuIcon,
-    action: SubmenuAction,
-) -> SubmenuEntry {
-    SubmenuEntry {
-        name: name.into(),
-        path: path.into(),
-        is_dir,
-        icon,
-        action,
-    }
+fn entry(name: &str, path: &str, is_dir: bool, icon: SubmenuIcon, action: SubmenuAction) -> SubmenuEntry {
+    SubmenuEntry { name: name.into(), path: path.into(), is_dir, icon, action }
 }
 
 impl SubmenuState {
@@ -81,30 +69,12 @@ impl SubmenuState {
         self.screen = SubmenuScreen::Browse;
         self.current_path = path.to_string();
         self.items = vec![
-            entry(
-                "Open Directory",
-                path,
-                true,
-                SubmenuIcon::ArrowRight,
-                SubmenuAction::OpenOptions,
-            ),
-            entry(
-                "Previous Directory",
-                path,
-                true,
-                SubmenuIcon::ArrowLeft,
-                SubmenuAction::PrevDir,
-            ),
+            entry("Open Directory", path, true, SubmenuIcon::ArrowRight, SubmenuAction::OpenOptions),
+            entry("Previous Directory", path, true, SubmenuIcon::ArrowLeft, SubmenuAction::PrevDir),
         ];
         for dirs in [true, false] {
             for f in list_dir(path, dirs) {
-                self.items.push(entry(
-                    &f.name,
-                    &f.path,
-                    dirs,
-                    SubmenuIcon::None,
-                    SubmenuAction::None,
-                ));
+                self.items.push(entry(&f.name, &f.path, dirs, SubmenuIcon::None, SubmenuAction::None));
             }
         }
     }
@@ -120,20 +90,8 @@ impl SubmenuState {
                 SubmenuIcon::ArrowRight,
                 SubmenuAction::DirOpenFileManager,
             ),
-            entry(
-                "Open Directory in Editor",
-                path,
-                true,
-                SubmenuIcon::Code,
-                SubmenuAction::DirOpenEditor,
-            ),
-            entry(
-                "Open Directory in Terminal",
-                path,
-                true,
-                SubmenuIcon::Terminal,
-                SubmenuAction::DirOpenTerminal,
-            ),
+            entry("Open Directory in Editor", path, true, SubmenuIcon::Code, SubmenuAction::DirOpenEditor),
+            entry("Open Directory in Terminal", path, true, SubmenuIcon::Terminal, SubmenuAction::DirOpenTerminal),
         ];
     }
 
@@ -142,13 +100,7 @@ impl SubmenuState {
         self.screen = SubmenuScreen::FileActions;
         self.current_path = path.to_string();
         self.items = vec![
-            entry(
-                "Open File",
-                path,
-                false,
-                SubmenuIcon::ArrowRight,
-                SubmenuAction::FileOpen,
-            ),
+            entry("Open File", path, false, SubmenuIcon::ArrowRight, SubmenuAction::FileOpen),
             entry(
                 "Open Containing Directory",
                 &parent_of(path),
@@ -162,9 +114,7 @@ impl SubmenuState {
     /// Moves within the submenu; false for an action the caller runs.
     pub fn handle_entry(&mut self, e: &SubmenuEntry, list_dir: &DirLister) -> bool {
         match e.action {
-            SubmenuAction::OpenOptions | SubmenuAction::OpenContainingDir => {
-                self.open_directory_actions(&e.path)
-            }
+            SubmenuAction::OpenOptions | SubmenuAction::OpenContainingDir => self.open_directory_actions(&e.path),
             SubmenuAction::None if e.is_dir => self.open_directory(&e.path, list_dir),
             SubmenuAction::None => self.open_file_actions(&e.path),
             SubmenuAction::PrevDir => {
@@ -214,19 +164,12 @@ mod tests {
     fn launcher_submenu() {
         let mut s = SubmenuState::default();
         s.open_directory("/a/b", &lister);
-        assert!(
-            s.screen == SubmenuScreen::Browse && s.items.len() == 4,
-            "browse lists actions, dirs and files"
-        );
+        assert!(s.screen == SubmenuScreen::Browse && s.items.len() == 4, "browse lists actions, dirs and files");
         assert!(
             s.items[0].icon == SubmenuIcon::ArrowRight && s.items[1].icon == SubmenuIcon::ArrowLeft,
             "browse actions carry icons"
         );
-        assert_eq!(
-            s.items[2].icon,
-            SubmenuIcon::None,
-            "listed entries have no icon"
-        );
+        assert_eq!(s.items[2].icon, SubmenuIcon::None, "listed entries have no icon");
         let item = |s: &SubmenuState, i: usize| s.items[i].clone();
         s.handle_entry(&item(&s, 1), &lister);
         assert_eq!(s.current_path, "/a", "previous directory goes up");
@@ -235,10 +178,7 @@ mod tests {
         assert_eq!(s.current_path, "/", "previous directory stops at the root");
         s.open_directory("/a/b", &lister);
         s.handle_entry(&item(&s, 2), &lister);
-        assert!(
-            s.screen == SubmenuScreen::Browse && s.current_path == "/a/b/x",
-            "a directory opens"
-        );
+        assert!(s.screen == SubmenuScreen::Browse && s.current_path == "/a/b/x", "a directory opens");
         s.open_directory("/a/b", &lister);
         s.handle_entry(&item(&s, 3), &lister);
         assert!(
@@ -251,11 +191,7 @@ mod tests {
             "containing directory opens directory actions"
         );
         s.go_back(&lister);
-        assert_eq!(
-            s.screen,
-            SubmenuScreen::Browse,
-            "back from directory actions returns to browse"
-        );
+        assert_eq!(s.screen, SubmenuScreen::Browse, "back from directory actions returns to browse");
         s.open_file_actions("/a/x");
         s.go_back(&lister);
         assert!(
@@ -263,21 +199,11 @@ mod tests {
             "back from file actions returns to its directory"
         );
         s.go_back(&lister);
-        assert!(
-            s.screen == SubmenuScreen::Search && s.items.is_empty(),
-            "back from browse closes"
-        );
+        assert!(s.screen == SubmenuScreen::Search && s.items.is_empty(), "back from browse closes");
         assert!(!s.go_back(&lister), "nothing to go back from search");
         s.open_file_actions("/other/file.txt");
-        assert!(
-            !s.came_from_browse,
-            "a file opened from search does not come from browse"
-        );
+        assert!(!s.came_from_browse, "a file opened from search does not come from browse");
         s.go_back(&lister);
-        assert_eq!(
-            s.screen,
-            SubmenuScreen::Search,
-            "back from search-opened file actions closes"
-        );
+        assert_eq!(s.screen, SubmenuScreen::Search, "back from search-opened file actions closes");
     }
 }

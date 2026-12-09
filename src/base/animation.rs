@@ -196,20 +196,14 @@ mod tests {
     fn counter() -> (Rc<Cell<u32>>, OnComplete) {
         let n = Rc::new(Cell::new(0));
         let m = n.clone();
-        (
-            n,
-            Box::new(move |_: &mut AnimationManager| m.set(m.get() + 1)),
-        )
+        (n, Box::new(move |_: &mut AnimationManager| m.set(m.get() + 1)))
     }
 
     #[test]
     fn easing_endpoints() {
         for e in ALL {
             assert!(apply_easing(e, 0.0).abs() < 1e-5, "{e:?} starts at zero");
-            assert!(
-                (apply_easing(e, 1.0) - 1.0).abs() < 1e-5,
-                "{e:?} ends at one"
-            );
+            assert!((apply_easing(e, 1.0) - 1.0).abs() < 1e-5, "{e:?} ends at one");
         }
         assert!(apply_easing(Easing::EaseOutQuad, 0.5) > 0.5);
         assert!(apply_easing(Easing::EaseInCubic, 0.5) < 0.5);
@@ -222,15 +216,7 @@ mod tests {
         let v = value(-1.0);
         let (done, on_complete) = counter();
         let now = Instant::now();
-        m.animate(
-            0.0,
-            10.0,
-            100.0,
-            Easing::Linear,
-            writer(&v),
-            Some(on_complete),
-            0,
-        );
+        m.animate(0.0, 10.0, 100.0, Easing::Linear, writer(&v), Some(on_complete), 0);
         m.tick(now);
         assert_eq!(v.get(), 0.0);
         m.tick(now + Duration::from_millis(50));
@@ -250,28 +236,16 @@ mod tests {
         m.tick(frame);
         m.animate(0.0, 10.0, 100.0, Easing::Linear, writer(&v), None, 0);
         m.tick(frame);
-        assert_eq!(
-            v.get(),
-            0.0,
-            "a tween started between frames begins at the next frame's time"
-        );
+        assert_eq!(v.get(), 0.0, "a tween started between frames begins at the next frame's time");
         m.tick(frame + Duration::from_millis(50));
-        assert!(
-            (v.get() - 5.0).abs() < 1e-3,
-            "and advances from there {}",
-            v.get()
-        );
+        assert!((v.get() - 5.0).abs() < 1e-3, "and advances from there {}", v.get());
 
         let mut jumped = AnimationManager::default();
         let late = value(-1.0);
         jumped.tick(Instant::now() + Duration::from_secs(5));
         jumped.animate(0.0, 10.0, 100.0, Easing::Linear, writer(&late), None, 0);
         jumped.tick(Instant::now() + Duration::from_secs(1));
-        assert_eq!(
-            late.get(),
-            10.0,
-            "a tick far ahead of the wall clock does not delay new tweens"
-        );
+        assert_eq!(late.get(), 10.0, "a tick far ahead of the wall clock does not delay new tweens");
     }
 
     #[test]
@@ -279,15 +253,7 @@ mod tests {
         let mut m = AnimationManager::default();
         let v = value(-1.0);
         let (done, on_complete) = counter();
-        m.animate(
-            0.0,
-            5.0,
-            0.0,
-            Easing::Linear,
-            writer(&v),
-            Some(on_complete),
-            0,
-        );
+        m.animate(0.0, 5.0, 0.0, Easing::Linear, writer(&v), Some(on_complete), 0);
         assert!(v.get() == 5.0 && done.get() == 1 && !m.has_active());
     }
 
@@ -303,15 +269,7 @@ mod tests {
 
         let cancelled = value(-1.0);
         let (done, on_complete) = counter();
-        m.animate(
-            0.0,
-            10.0,
-            100.0,
-            Easing::Linear,
-            writer(&cancelled),
-            Some(on_complete),
-            2,
-        );
+        m.animate(0.0, 10.0, 100.0, Easing::Linear, writer(&cancelled), Some(on_complete), 2);
         m.cancel_owner(2);
         m.tick(now + Duration::from_millis(400));
         assert!(!m.has_active() && cancelled.get() == -1.0 && done.get() == 0);
@@ -324,15 +282,7 @@ mod tests {
         let (done, on_complete) = counter();
         set_instant(true);
         assert!(instant());
-        m.animate(
-            0.0,
-            7.0,
-            500.0,
-            Easing::EaseOutCubic,
-            writer(&v),
-            Some(on_complete),
-            0,
-        );
+        m.animate(0.0, 7.0, 500.0, Easing::EaseOutCubic, writer(&v), Some(on_complete), 0);
         set_instant(false);
         assert!(v.get() == 7.0 && done.get() == 1 && !m.has_active());
         assert!(!instant());

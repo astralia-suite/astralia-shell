@@ -200,12 +200,8 @@ impl Model {
                 Some(_) => {}
             }
         }
-        let gone: Vec<u32> = self
-            .entries
-            .iter()
-            .filter(|e| !e.exiting && !list.iter().any(|n| n.id == e.id))
-            .map(|e| e.id)
-            .collect();
+        let gone: Vec<u32> =
+            self.entries.iter().filter(|e| !e.exiting && !list.iter().any(|n| n.id == e.id)).map(|e| e.id).collect();
         for id in gone {
             self.start_exit(id);
         }
@@ -266,11 +262,7 @@ impl ViewState {
     pub fn set_pointer(&mut self, close: &Boxes, cards: &Boxes, x: f64, y: f64) -> bool {
         let over_close = box_at(close, x, y);
         let changed = self.set_hover(over_close);
-        let card = if over_close.is_some() {
-            None
-        } else {
-            box_at(cards, x, y)
-        };
+        let card = if over_close.is_some() { None } else { box_at(cards, x, y) };
         let changed = changed || card != self.card_hovered;
         self.card_hovered = card;
         changed
@@ -278,11 +270,7 @@ impl ViewState {
 
     pub fn press(&mut self, close: &Boxes, cards: &Boxes, x: f64, y: f64) -> Press {
         if let Some(id) = box_at(close, x, y) {
-            return if self.hide_locally(id) {
-                Press::Closed
-            } else {
-                Press::Nothing
-            };
+            return if self.hide_locally(id) { Press::Closed } else { Press::Nothing };
         }
         box_at(cards, x, y).map_or(Press::Nothing, Press::Open)
     }
@@ -306,8 +294,7 @@ impl ViewState {
     }
 
     pub fn forget_missing(&mut self, entries: &[Entry]) {
-        self.local_exit
-            .retain(|id, _| entries.iter().any(|e| e.id == *id));
+        self.local_exit.retain(|id, _| entries.iter().any(|e| e.id == *id));
     }
 
     pub fn hovered(&self) -> Option<u32> {
@@ -353,13 +340,8 @@ pub fn card_height(header: f32, summary: f32, body: f32) -> f32 {
     height
 }
 
-pub const APP_STYLE: TextStyle = TextStyle {
-    family: FontFamily::Text,
-    px: cfg::APP_PX,
-    bold: true,
-    max_width: cfg::WRAP_WIDTH as i32,
-    wrap: false,
-};
+pub const APP_STYLE: TextStyle =
+    TextStyle { family: FontFamily::Text, px: cfg::APP_PX, bold: true, max_width: cfg::WRAP_WIDTH as i32, wrap: false };
 pub const SUMMARY_STYLE: TextStyle = TextStyle {
     family: FontFamily::Text,
     px: cfg::SUMMARY_PX,
@@ -376,41 +358,19 @@ pub const BODY_STYLE: TextStyle = TextStyle {
 };
 
 /// Stacks the newest cards from the bottom up until `max_height`; the newest always shows.
-pub fn layout_notifications(
-    canvas: &mut dyn Canvas,
-    model: &Model,
-    view: &ViewState,
-    max_height: f32,
-) -> Layout {
+pub fn layout_notifications(canvas: &mut dyn Canvas, model: &Model, view: &ViewState, max_height: f32) -> Layout {
     let mut layout = Layout::default();
     let mut used = 0.0;
     for entry in model.entries() {
         if view.fading(entry.id) && view.local_opacity(entry.id) <= 0.0 {
             continue;
         }
-        let app = if entry.app.is_empty() {
-            cfg::APP_FALLBACK
-        } else {
-            entry.app.as_str()
-        };
+        let app = if entry.app.is_empty() { cfg::APP_FALLBACK } else { entry.app.as_str() };
         let header = cfg::URGENCY_DOT.max(canvas.measure(app, &APP_STYLE).h);
-        let summary = if entry.summary.is_empty() {
-            0.0
-        } else {
-            canvas.measure(&entry.summary, &SUMMARY_STYLE).h
-        };
-        let body = if entry.body.is_empty() {
-            0.0
-        } else {
-            canvas.measure(&entry.body, &BODY_STYLE).h
-        };
+        let summary = if entry.summary.is_empty() { 0.0 } else { canvas.measure(&entry.summary, &SUMMARY_STYLE).h };
+        let body = if entry.body.is_empty() { 0.0 } else { canvas.measure(&entry.body, &BODY_STYLE).h };
         let height = card_height(header, summary, body);
-        let next =
-            used + if layout.cards.is_empty() {
-                0.0
-            } else {
-                cfg::GAP
-            } + height;
+        let next = used + if layout.cards.is_empty() { 0.0 } else { cfg::GAP } + height;
         if !layout.cards.is_empty() && next > max_height {
             break;
         }
@@ -438,39 +398,19 @@ pub fn layout_notifications(
 }
 
 fn close_box(card: &Card) -> Rect {
-    Rect {
-        x: cfg::CARD_WIDTH - cfg::CLOSE_HIT,
-        y: card.y + card.slide_offset,
-        w: cfg::CLOSE_HIT,
-        h: cfg::CLOSE_HIT,
-    }
+    Rect { x: cfg::CARD_WIDTH - cfg::CLOSE_HIT, y: card.y + card.slide_offset, w: cfg::CLOSE_HIT, h: cfg::CLOSE_HIT }
 }
 
 fn card_box(card: &Card) -> Rect {
-    Rect {
-        x: 0.0,
-        y: card.y + card.slide_offset,
-        w: cfg::CARD_WIDTH,
-        h: card.height,
-    }
+    Rect { x: 0.0, y: card.y + card.slide_offset, w: cfg::CARD_WIDTH, h: card.height }
 }
 
 pub fn close_boxes(layout: &Layout, view: &ViewState) -> Boxes {
-    layout
-        .cards
-        .iter()
-        .filter(|c| !view.fading(c.id))
-        .map(|c| (c.id, close_box(c)))
-        .collect()
+    layout.cards.iter().filter(|c| !view.fading(c.id)).map(|c| (c.id, close_box(c))).collect()
 }
 
 pub fn card_boxes(layout: &Layout, view: &ViewState) -> Boxes {
-    layout
-        .cards
-        .iter()
-        .filter(|c| !view.fading(c.id) && c.opens)
-        .map(|c| (c.id, card_box(c)))
-        .collect()
+    layout.cards.iter().filter(|c| !view.fading(c.id) && c.opens).map(|c| (c.id, card_box(c))).collect()
 }
 
 /// Where the surface takes input: a clickable card whole, a plain card only at its close button.
@@ -487,10 +427,7 @@ pub fn box_at(boxes: &Boxes, x: f64, y: f64) -> Option<u32> {
     boxes
         .iter()
         .find(|(_, b)| {
-            x >= f64::from(b.x)
-                && x < f64::from(b.x + b.w)
-                && y >= f64::from(b.y)
-                && y < f64::from(b.y + b.h)
+            x >= f64::from(b.x) && x < f64::from(b.x + b.w) && y >= f64::from(b.y) && y < f64::from(b.y + b.h)
         })
         .map(|(id, _)| *id)
 }

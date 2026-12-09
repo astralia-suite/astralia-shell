@@ -61,31 +61,15 @@ impl Daemon {
 }
 
 fn start(dir: &Path) -> Daemon {
-    let child = command(dir)
-        .arg("debug")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("spawn daemon");
+    let child = command(dir).arg("debug").stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("spawn daemon");
     // The lock is taken before the bind, so a visible socket means the daemon is ready.
-    assert!(
-        wait_until(|| UnixStream::connect(socket(dir)).is_ok()),
-        "daemon socket never appeared"
-    );
+    assert!(wait_until(|| UnixStream::connect(socket(dir)).is_ok()), "daemon socket never appeared");
     Daemon(child)
 }
 
 fn client(dir: &Path, args: &[&str]) -> (i32, String, String) {
-    let Output {
-        status,
-        stdout,
-        stderr,
-    } = command(dir).args(args).output().expect("run client");
-    (
-        status.code().unwrap_or(-1),
-        String::from_utf8_lossy(&stdout).into(),
-        String::from_utf8_lossy(&stderr).into(),
-    )
+    let Output { status, stdout, stderr } = command(dir).args(args).output().expect("run client");
+    (status.code().unwrap_or(-1), String::from_utf8_lossy(&stdout).into(), String::from_utf8_lossy(&stderr).into())
 }
 
 #[test]
@@ -111,26 +95,16 @@ fn second_instance_refused() {
     let out = command(dir.path()).arg("debug").output().unwrap();
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("already running"));
-    assert!(
-        client(dir.path(), &["status"])
-            .1
-            .starts_with("backend: wayland")
-    );
+    assert!(client(dir.path(), &["status"]).1.starts_with("backend: wayland"));
 }
 
 #[test]
 fn stale_socket_replaced() {
     let dir = TempDir::new().unwrap();
     std::fs::write(socket(dir.path()), "").unwrap();
-    let child = command(dir.path())
-        .arg("debug")
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+    let child = command(dir.path()).arg("debug").stderr(Stdio::null()).spawn().unwrap();
     let _daemon = Daemon(child);
-    assert!(wait_until(|| client(dir.path(), &["status"])
-        .1
-        .starts_with("backend: wayland")));
+    assert!(wait_until(|| client(dir.path(), &["status"]).1.starts_with("backend: wayland")));
 }
 
 #[test]
@@ -147,9 +121,7 @@ fn silent_client_then_crlf() {
     let _daemon = start(dir.path());
     drop(UnixStream::connect(socket(dir.path())).unwrap());
     let mut stream = UnixStream::connect(socket(dir.path())).unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_secs(3)))
-        .unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
     stream.write_all(b"status\r\n").unwrap();
     let mut reply = String::new();
     stream.read_to_string(&mut reply).unwrap();
@@ -159,11 +131,7 @@ fn silent_client_then_crlf() {
 #[test]
 fn no_display_exits() {
     let dir = TempDir::new().unwrap();
-    let out = command(dir.path())
-        .env_remove("ASTRALIA_HEADLESS")
-        .arg("debug")
-        .output()
-        .unwrap();
+    let out = command(dir.path()).env_remove("ASTRALIA_HEADLESS").arg("debug").output().unwrap();
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("wayland: "));
     assert!(!socket(dir.path()).exists());

@@ -16,10 +16,7 @@ use base::process::{self, Instance};
 use base::{ipc, paths};
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args_os()
-        .skip(1)
-        .map(|a| a.to_string_lossy().into_owned())
-        .collect();
+    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     let invocation = cli::parse(&args);
     match &invocation {
         Invocation::Client(command) if command == "modules" => {
@@ -41,9 +38,7 @@ fn main() -> ExitCode {
     match session::detect(&SessionEnv::from_env()) {
         SessionKind::Wayland => {}
         SessionKind::None => {
-            ::log::error!(
-                "no wayland session found: set WAYLAND_DISPLAY or ASTRALIA_BACKEND=wayland"
-            );
+            ::log::error!("no wayland session found: set WAYLAND_DISPLAY or ASTRALIA_BACKEND=wayland");
             return ExitCode::FAILURE;
         }
     }

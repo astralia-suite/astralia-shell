@@ -29,14 +29,12 @@ use smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager;
 use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, PointerHandler};
 use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
 use smithay_client_toolkit::shell::WaylandSurface;
-use smithay_client_toolkit::shell::wlr_layer::{
-    LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure,
-};
+use smithay_client_toolkit::shell::wlr_layer::{LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure};
 use smithay_client_toolkit::shell::xdg::XdgShell;
 use smithay_client_toolkit::shell::xdg::popup::{Popup, PopupConfigure, PopupHandler};
 use smithay_client_toolkit::{
-    delegate_compositor, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer,
-    delegate_registry, delegate_seat, delegate_xdg_popup, delegate_xdg_window, registry_handlers,
+    delegate_compositor, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer, delegate_registry,
+    delegate_seat, delegate_xdg_popup, delegate_xdg_window, registry_handlers,
 };
 use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::wl_keyboard::WlKeyboard;
@@ -48,22 +46,36 @@ use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 
 use crate::app::App;
 use crate::app::shell::ShellVerb;
+use crate::base::input::Button;
 use crate::base::input::KeyEvent;
 use crate::base::wall_clock::until_next_second;
 use crate::config::settings::{Config, bar_disabled_for, notifications_enabled_for, osd_enabled_for};
 use crate::modules::bar::model::Sources;
 use crate::modules::bar::panel::content::PanelSources;
 use crate::modules::bar::wayland::bar::{Bar, BarPress, Controls};
+use crate::modules::desktop::wayland::Desktop;
+use crate::modules::launcher::wayland::Launcher;
+use crate::modules::logout::wayland::Logout;
+use crate::modules::notification::model::{Model as NotificationModel, Press};
+use crate::modules::notification::wayland::Notifications;
+use crate::modules::osd::model::Kind as OsdKind;
+use crate::modules::osd::wayland::{Osd, OsdShow};
+use crate::modules::overview::wayland::{CAPTURE_INTERVAL, Overview};
+use crate::modules::polkit::wayland::Polkit;
+use crate::modules::rain::wayland::Rain;
+use crate::modules::settings::wayland::{self as settings_host, Settings};
+use crate::modules::wallpaper::wayland::{MenuPick, Wallpaper};
+use crate::modules::wallpaper_select::wayland::WallpaperSelect;
 use crate::service::Services;
+use crate::service::audio::AudioKind;
 use crate::service::network::network_visible_count;
+use clipboard::Clipboard;
+use input::{Pointer, Touch, TouchPhase, button_from_code, translate_key};
 use monitor::{FrameTarget, Monitor, Reasons, Redraw};
 use overlays::{KeyRoute, OverlayId, Overlays, route_key};
+use render::egl::Egl;
+use render::renderer::Renderer;
 use render::toplevel_window::Request;
-use windows::{WindowId, Windows};
-use crate::modules::rain::wayland::Rain;
-use smithay_client_toolkit::seat::pointer::BTN_LEFT;
-use clipboard::Clipboard;
-use text_input::{TextInput, TextInputEdit};
 use smithay_client_toolkit::data_device_manager::data_device::DataDeviceHandler;
 use smithay_client_toolkit::data_device_manager::data_offer::{DataOfferHandler, DragOffer};
 use smithay_client_toolkit::data_device_manager::data_source::DataSourceHandler;
@@ -73,26 +85,14 @@ use smithay_client_toolkit::reexports::client::protocol::wl_data_device::WlDataD
 use smithay_client_toolkit::reexports::client::protocol::wl_data_device_manager::DndAction;
 use smithay_client_toolkit::reexports::client::protocol::wl_data_source::WlDataSource;
 use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
-use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::zwp_text_input_v3::{self, ZwpTextInputV3};
-use crate::modules::launcher::wayland::Launcher;
-use crate::modules::logout::wayland::Logout;
-use crate::modules::polkit::wayland::Polkit;
-use crate::modules::overview::wayland::{CAPTURE_INTERVAL, Overview};
-use crate::modules::wallpaper::wayland::{MenuPick, Wallpaper};
-use crate::modules::wallpaper_select::wayland::WallpaperSelect;
-use crate::modules::settings::wayland::{self as settings_host, Settings};
-use crate::modules::osd::model::Kind as OsdKind;
-use crate::modules::osd::wayland::{Osd, OsdShow};
-use crate::service::audio::AudioKind;
-use crate::modules::notification::model::{Model as NotificationModel, Press};
-use crate::modules::notification::wayland::Notifications;
-use crate::modules::desktop::wayland::Desktop;
-use crate::base::input::Button;
-use input::{Pointer, Touch, TouchPhase, button_from_code, translate_key};
+use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::zwp_text_input_v3::{
+    self, ZwpTextInputV3,
+};
+use smithay_client_toolkit::seat::pointer::BTN_LEFT;
 use smithay_client_toolkit::seat::touch::TouchHandler;
+use text_input::{TextInput, TextInputEdit};
 use wayland_client::protocol::wl_touch::WlTouch;
-use render::egl::Egl;
-use render::renderer::Renderer;
+use windows::{WindowId, Windows};
 
 const SCAN_REDRAW: std::time::Duration = std::time::Duration::from_millis(400);
 
@@ -221,19 +221,13 @@ fn wire_services(services: &Services, redraw: &Redraw) {
     services.compositor.active_changed().connect(all(redraw));
     services.compositor.structure_changed().connect(all(redraw));
     let notifications = redraw.clone();
-    services
-        .notifications
-        .changed
-        .connect(move |_| notifications.notifications());
+    services.notifications.changed.connect(move |_| notifications.notifications());
     services.brightness.changed.connect(all(redraw));
     let (osd, brightness) = (redraw.clone(), services.brightness.clone());
-    services.brightness.changed.connect(move |_| {
-        osd.osd(OsdShow {
-            kind: OsdKind::Brightness,
-            percent: brightness.percent(),
-            muted: false,
-        })
-    });
+    services
+        .brightness
+        .changed
+        .connect(move |_| osd.osd(OsdShow { kind: OsdKind::Brightness, percent: brightness.percent(), muted: false }));
     if let Some(audio) = &services.audio {
         let redraw = redraw.clone();
         let weak = Rc::downgrade(audio);
@@ -284,97 +278,41 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
         return Err("egl: cannot make the context current".into());
     }
     let renderer = Renderer::new(egl.gl())?;
-    let redraw = Redraw::new(handle, |reasons, state: &mut State| state.repaint(reasons))
-        .map_err(|e| e.to_string())?;
+    let redraw = Redraw::new(handle, |reasons, state: &mut State| state.repaint(reasons)).map_err(|e| e.to_string())?;
     if let Some(services) = &core.services {
         wire_services(services, &redraw);
     }
     let mut shell = crate::app::shell::Shell::new();
     shell.track("bar", |state: &State| {
-        state
-            .monitors
-            .iter()
-            .any(|m| m.bar.as_ref().is_some_and(|b| b.panels.is_open()))
+        state.monitors.iter().any(|m| m.bar.as_ref().is_some_and(|b| b.panels.is_open()))
     });
-    shell.track("logout", |state: &State| {
-        state.overlays.logout.as_ref().is_some_and(Logout::is_open)
-    });
-    shell.bind(ShellVerb::Logout, |state: &mut State| {
-        state.toggle_logout(false)
-    });
-    shell.track("launcher", |state: &State| {
-        state
-            .overlays
-            .launcher
-            .as_ref()
-            .is_some_and(Launcher::is_open)
-    });
-    shell.bind(ShellVerb::Launcher, |state: &mut State| {
-        state.toggle_launcher(false)
-    });
-    shell.bind(ShellVerb::LauncherGlobal, |state: &mut State| {
-        state.toggle_launcher(true)
-    });
-    shell.track("overview", |state: &State| {
-        state
-            .overlays
-            .overview
-            .as_ref()
-            .is_some_and(Overview::is_open)
-    });
-    shell.bind(ShellVerb::Overview, |state: &mut State| {
-        state.toggle_overview(false)
-    });
+    shell.track("logout", |state: &State| state.overlays.logout.as_ref().is_some_and(Logout::is_open));
+    shell.bind(ShellVerb::Logout, |state: &mut State| state.toggle_logout(false));
+    shell.track("launcher", |state: &State| state.overlays.launcher.as_ref().is_some_and(Launcher::is_open));
+    shell.bind(ShellVerb::Launcher, |state: &mut State| state.toggle_launcher(false));
+    shell.bind(ShellVerb::LauncherGlobal, |state: &mut State| state.toggle_launcher(true));
+    shell.track("overview", |state: &State| state.overlays.overview.as_ref().is_some_and(Overview::is_open));
+    shell.bind(ShellVerb::Overview, |state: &mut State| state.toggle_overview(false));
     shell.track("wallpaper-select", |state: &State| {
-        state
-            .overlays
-            .wallpaper_select
-            .as_ref()
-            .is_some_and(WallpaperSelect::is_open)
+        state.overlays.wallpaper_select.as_ref().is_some_and(WallpaperSelect::is_open)
     });
-    shell.bind(ShellVerb::Wallpaper, |state: &mut State| {
-        state.toggle_wallpaper_select()
-    });
-    shell.track("settings", |state: &State| {
-        state
-            .overlays
-            .settings
-            .as_ref()
-            .is_some_and(Settings::is_open)
-    });
-    shell.bind(ShellVerb::Settings, |state: &mut State| {
-        state.toggle_settings()
-    });
-    shell.track("polkit", |state: &State| {
-        state.overlays.polkit.as_ref().is_some_and(Polkit::is_open)
-    });
+    shell.bind(ShellVerb::Wallpaper, |state: &mut State| state.toggle_wallpaper_select());
+    shell.track("settings", |state: &State| state.overlays.settings.as_ref().is_some_and(Settings::is_open));
+    shell.bind(ShellVerb::Settings, |state: &mut State| state.toggle_settings());
+    shell.track("polkit", |state: &State| state.overlays.polkit.as_ref().is_some_and(Polkit::is_open));
     shell.track("lock", |state: &State| state.lock.is_active());
     shell.bind(ShellVerb::Lock, |state: &mut State| {
         state.lock_poll_telemetry();
         state.lock_begin(true);
     });
-    shell.track("rain", |state: &State| {
-        state.windows.is_open(WindowId::Rain)
-    });
-    shell.bind(ShellVerb::Rain, |state: &mut State| {
-        state.window_request(WindowId::Rain, Request::Toggle)
-    });
-    shell.track("bamboo", |state: &State| {
-        state.windows.is_open(WindowId::Bamboo)
-    });
-    shell.bind(ShellVerb::Bamboo, |state: &mut State| {
-        state.window_request(WindowId::Bamboo, Request::Toggle)
-    });
+    shell.track("rain", |state: &State| state.windows.is_open(WindowId::Rain));
+    shell.bind(ShellVerb::Rain, |state: &mut State| state.window_request(WindowId::Rain, Request::Toggle));
+    shell.track("bamboo", |state: &State| state.windows.is_open(WindowId::Bamboo));
+    shell.bind(ShellVerb::Bamboo, |state: &mut State| state.window_request(WindowId::Bamboo, Request::Toggle));
     shell.track("desktop-edit", |state: &State| state.desktop_editing);
-    shell.bind(ShellVerb::DesktopEdit, |state: &mut State| {
-        state.set_desktop_editing(!state.desktop_editing)
-    });
-    shell.track("visualizer", |state: &State| {
-        state.windows.is_open(WindowId::Visualizer)
-    });
-    shell.bind(ShellVerb::Visualizer, |state: &mut State| {
-        state.window_request(WindowId::Visualizer, Request::Toggle)
-    });
+    shell.bind(ShellVerb::DesktopEdit, |state: &mut State| state.set_desktop_editing(!state.desktop_editing));
+    shell.track("visualizer", |state: &State| state.windows.is_open(WindowId::Visualizer));
+    shell.bind(ShellVerb::Visualizer, |state: &mut State| state.window_request(WindowId::Visualizer, Request::Toggle));
     shell.after_verb(|state: &mut State, verb| {
         state.close_overlays_except(overlay_of(verb));
         if verb == ShellVerb::Lock {
@@ -412,17 +350,11 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
             .ok(),
         wl_seat: None,
         shell,
-        overlays: Overlays {
-            logout: Some(Logout::new()),
-            ..Overlays::default()
-        },
+        overlays: Overlays { logout: Some(Logout::new()), ..Overlays::default() },
         keyboard_focus: None,
         pointer_output: None,
         notification_model: NotificationModel::default(),
-        text_input_manager: globals
-            .bind(&qh, 1..=1, ())
-            .map_err(|_| ::log::info!("text-input: unavailable"))
-            .ok(),
+        text_input_manager: globals.bind(&qh, 1..=1, ()).map_err(|_| ::log::info!("text-input: unavailable")).ok(),
         text_input: TextInput::default(),
         clipboard: DataDeviceManagerState::bind(&globals, &qh)
             .map_err(|e| ::log::info!("clipboard: no wl_data_device_manager: {e}"))
@@ -444,10 +376,7 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
     };
     state.windows.rain = Some(Rain::new(&state.config().rain));
     let wake = state.redraw.clone();
-    let clipboard = state
-        .clipboard
-        .clone()
-        .map(|c| c as Rc<dyn crate::base::input::Clipboard>);
+    let clipboard = state.clipboard.clone().map(|c| c as Rc<dyn crate::base::input::Clipboard>);
     state.overlays.launcher = Some(Launcher::new(Rc::new(move || wake.launcher()), clipboard));
     if let Some(services) = &state.core.services {
         let notifications = services.notifications.clone();
@@ -456,10 +385,8 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
         });
         state.overlays.overview = Some(Overview::new(services.compositor.clone(), notify));
         let wake = state.redraw.clone();
-        state.overlays.wallpaper_select = Some(WallpaperSelect::new(
-            services.settings.clone(),
-            Rc::new(move || wake.wallpaper_select()),
-        ));
+        state.overlays.wallpaper_select =
+            Some(WallpaperSelect::new(services.settings.clone(), Rc::new(move || wake.wallpaper_select())));
         let compositor = services.compositor.clone();
         let hooks = settings_host::hooks(
             services.settings.clone(),
@@ -467,15 +394,8 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
             Box::new(move || compositor.state().focused_monitor.clone()),
         );
         let wake = state.redraw.clone();
-        let clipboard = state
-            .clipboard
-            .clone()
-            .map(|c| c as Rc<dyn crate::base::input::Clipboard>);
-        state.overlays.settings = Some(Settings::new(
-            hooks,
-            Rc::new(move || wake.settings()),
-            clipboard,
-        ));
+        let clipboard = state.clipboard.clone().map(|c| c as Rc<dyn crate::base::input::Clipboard>);
+        state.overlays.settings = Some(Settings::new(hooks, Rc::new(move || wake.settings()), clipboard));
         if services.polkit.is_some() {
             let wake = state.redraw.clone();
             state.overlays.polkit = Some(Polkit::new(Rc::new(move || wake.polkit())));
@@ -485,71 +405,36 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
     if crate::app::session::start_locked_pending() {
         state.lock_at_startup();
     }
-    WaylandSource::new(conn, queue)
-        .insert(handle.clone())
-        .map_err(|e| e.error.to_string())?;
-    let to_next_second = || {
-        until_next_second(
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .subsec_nanos(),
-        )
-    };
+    WaylandSource::new(conn, queue).insert(handle.clone()).map_err(|e| e.error.to_string())?;
+    let to_next_second =
+        || until_next_second(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().subsec_nanos());
     handle
-        .insert_source(
-            Timer::from_duration(to_next_second()),
-            move |_, _, state: &mut State| {
-                state.repaint(Reasons {
-                    all: true,
-                    ..Reasons::default()
-                });
-                state.lock_timer_tick();
-                if state
-                    .overlays
-                    .launcher
-                    .as_mut()
-                    .is_some_and(Launcher::blink)
-                {
-                    state.request_overlay_frame(OverlayId::Launcher);
-                }
-                if state
-                    .overlays
-                    .settings
-                    .as_mut()
-                    .is_some_and(Settings::blink)
-                {
-                    state.request_overlay_frame(OverlayId::Settings);
-                }
-                TimeoutAction::ToDuration(to_next_second())
-            },
-        )
+        .insert_source(Timer::from_duration(to_next_second()), move |_, _, state: &mut State| {
+            state.repaint(Reasons { all: true, ..Reasons::default() });
+            state.lock_timer_tick();
+            if state.overlays.launcher.as_mut().is_some_and(Launcher::blink) {
+                state.request_overlay_frame(OverlayId::Launcher);
+            }
+            if state.overlays.settings.as_mut().is_some_and(Settings::blink) {
+                state.request_overlay_frame(OverlayId::Settings);
+            }
+            TimeoutAction::ToDuration(to_next_second())
+        })
         .map_err(|e| e.error.to_string())?;
     // While a scan has found nothing yet, the bar and the network panel follow it closely.
     handle
-        .insert_source(
-            Timer::from_duration(SCAN_REDRAW),
-            |_, _, state: &mut State| {
-                let scanning = state
-                    .core
-                    .services
-                    .as_ref()
-                    .and_then(|s| s.network.as_ref())
-                    .is_some_and(|n| {
-                        n.scanning()
-                            && n.wifi_enabled()
-                            && network_visible_count(&n.networks()) == 0
-                    });
-                if scanning {
-                    state.repaint(Reasons {
-                        all: true,
-                        panels: true,
-                        ..Reasons::default()
-                    });
-                }
-                TimeoutAction::ToDuration(SCAN_REDRAW)
-            },
-        )
+        .insert_source(Timer::from_duration(SCAN_REDRAW), |_, _, state: &mut State| {
+            let scanning = state
+                .core
+                .services
+                .as_ref()
+                .and_then(|s| s.network.as_ref())
+                .is_some_and(|n| n.scanning() && n.wifi_enabled() && network_visible_count(&n.networks()) == 0);
+            if scanning {
+                state.repaint(Reasons { all: true, panels: true, ..Reasons::default() });
+            }
+            TimeoutAction::ToDuration(SCAN_REDRAW)
+        })
         .map_err(|e| e.error.to_string())?;
     Ok(state)
 }
@@ -558,9 +443,7 @@ impl State {
     /// The monitor whose surfaces include `surface`.
     pub fn monitor_for_surface(&self, surface: &WlSurface) -> Option<usize> {
         self.monitors.iter().position(|m| {
-            m.bar
-                .as_ref()
-                .is_some_and(|b| b.window.owns(surface) || b.panels.owns(surface))
+            m.bar.as_ref().is_some_and(|b| b.window.owns(surface) || b.panels.owns(surface))
                 || m.wallpaper.as_ref().is_some_and(|w| w.owns(surface))
                 || m.osd.as_ref().is_some_and(|o| o.owns(surface))
                 || m.notifications.as_ref().is_some_and(|n| n.owns(surface))
@@ -583,41 +466,21 @@ impl State {
 
     /// The live config, or the defaults before the services exist.
     pub(crate) fn config(&self) -> Config {
-        self.core
-            .services
-            .as_ref()
-            .map(|s| s.settings.config().clone())
-            .unwrap_or_default()
+        self.core.services.as_ref().map(|s| s.settings.config().clone()).unwrap_or_default()
     }
 
     fn draw(&mut self, index: usize) {
         let cfg = self.config();
         let name = &self.monitors[index].name;
-        let overview_here = self
-            .overlays
-            .overview
-            .as_ref()
-            .is_some_and(|o| o.shown_on(name));
-        let logout_here = self
-            .overlays
-            .logout
-            .as_ref()
-            .is_some_and(|l| l.shown_on(name));
+        let overview_here = self.overlays.overview.as_ref().is_some_and(|o| o.shown_on(name));
+        let logout_here = self.overlays.logout.as_ref().is_some_and(|l| l.shown_on(name));
         let Some(bar) = &mut self.monitors[index].bar else {
             return;
         };
         let (open, clock_open) = bar.panels.open_item();
         use crate::modules::bar::model::Item;
-        let open = open
-            .or(logout_here.then_some(Item::Logout))
-            .or(overview_here.then_some(Item::WorkspaceInfo));
-        if bar.draw(
-            &self.egl,
-            &mut self.renderer,
-            &cfg,
-            open,
-            clock_open || overview_here,
-        ) {
+        let open = open.or(logout_here.then_some(Item::Logout)).or(overview_here.then_some(Item::WorkspaceInfo));
+        if bar.draw(&self.egl, &mut self.renderer, &cfg, open, clock_open || overview_here) {
             bar.window.request_frame(&self.qh);
         }
     }
@@ -639,11 +502,7 @@ impl State {
     }
 
     pub(crate) fn request_wallpaper_frame(&mut self, index: usize) {
-        if self.monitors[index]
-            .wallpaper
-            .as_mut()
-            .is_some_and(|w| w.window.request_frame(&self.qh))
-        {
+        if self.monitors[index].wallpaper.as_mut().is_some_and(|w| w.window.request_frame(&self.qh)) {
             self.draw_wallpaper(index);
         }
     }
@@ -655,13 +514,9 @@ impl State {
         };
         let (x, y) = (event.position.0 as f32, event.position.1 as f32);
         let (repaint, pick) = match event.kind {
-            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                (wallpaper.pointer(Some((x, y))), None)
-            }
+            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => (wallpaper.pointer(Some((x, y))), None),
             PointerEventKind::Leave { .. } => (wallpaper.pointer(None), None),
-            PointerEventKind::Press { button, .. } => {
-                wallpaper.press(button_from_code(button), x, y)
-            }
+            PointerEventKind::Press { button, .. } => wallpaper.press(button_from_code(button), x, y),
             _ => (false, None),
         };
         self.pointer.set_cursor(wallpaper.wants_hand());
@@ -686,10 +541,7 @@ impl State {
     /// Creates or destroys monitor `i`'s bar, with its panels, to follow "disable bar".
     fn sync_bar_surface(&mut self, i: usize, cfg: &Config) {
         let name = self.monitors[i].name.clone();
-        match (
-            !bar_disabled_for(cfg, &name),
-            self.monitors[i].bar.is_some(),
-        ) {
+        match (!bar_disabled_for(cfg, &name), self.monitors[i].bar.is_some()) {
             (true, false) => {
                 let Some((sources, controls, panels)) = self.bar_sources(&name) else {
                     return;
@@ -729,12 +581,7 @@ impl State {
         match (want, self.monitors[i].notifications.is_some()) {
             (true, false) => {
                 let monitor = &self.monitors[i];
-                let mut surface = Notifications::new(
-                    &self.compositor,
-                    &self.layer_shell,
-                    &self.qh,
-                    &monitor.output,
-                );
+                let mut surface = Notifications::new(&self.compositor, &self.layer_shell, &self.qh, &monitor.output);
                 surface.window.set_scale(monitor.scale);
                 self.monitors[i].notifications = Some(surface);
             }
@@ -752,22 +599,13 @@ impl State {
         let Some(surface) = &mut self.monitors[index].notifications else {
             return;
         };
-        if surface.draw(
-            &self.egl,
-            &mut self.renderer,
-            &self.compositor,
-            &mut self.notification_model,
-        ) {
+        if surface.draw(&self.egl, &mut self.renderer, &self.compositor, &mut self.notification_model) {
             surface.window.request_frame(&self.qh);
         }
     }
 
     fn request_notification_frame(&mut self, index: usize) {
-        if self.monitors[index]
-            .notifications
-            .as_mut()
-            .is_some_and(|n| n.window.request_frame(&self.qh))
-        {
+        if self.monitors[index].notifications.as_mut().is_some_and(|n| n.window.request_frame(&self.qh)) {
             self.draw_notifications(index);
         }
     }
@@ -779,9 +617,7 @@ impl State {
         };
         let (x, y) = event.position;
         let repaint = match event.kind {
-            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                surface.pointer(Some((x, y)))
-            }
+            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => surface.pointer(Some((x, y))),
             PointerEventKind::Leave { .. } => surface.pointer(None),
             PointerEventKind::Press { button, .. } if button_from_code(button) == Button::Left => {
                 match surface.press(x, y) {
@@ -809,11 +645,7 @@ impl State {
     /// edit mode every output has one, so a first widget can be added from the shelf.
     fn sync_desktop_surface(&mut self, i: usize, cfg: &Config) {
         let name = self.monitors[i].name.clone();
-        let specs = cfg
-            .desktop_widgets
-            .get(&name)
-            .filter(|l| !l.is_empty())
-            .map_or(&[][..], Vec::as_slice);
+        let specs = cfg.desktop_widgets.get(&name).filter(|l| !l.is_empty()).map_or(&[][..], Vec::as_slice);
         if specs.is_empty() && !self.desktop_editing {
             if let Some(desktop) = self.monitors[i].desktop.take() {
                 self.forget_surfaces(&[desktop.surface_id()]);
@@ -890,11 +722,7 @@ impl State {
     }
 
     fn request_desktop_frame(&mut self, index: usize) {
-        if self.monitors[index]
-            .desktop
-            .as_mut()
-            .is_some_and(|d| d.window.request_frame(&self.qh))
-        {
+        if self.monitors[index].desktop.as_mut().is_some_and(|d| d.window.request_frame(&self.qh)) {
             self.draw_desktop(index);
         }
     }
@@ -907,9 +735,7 @@ impl State {
         };
         let (x, y) = event.position;
         match event.kind {
-            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                desktop.pointer(Some((x, y)), shift)
-            }
+            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => desktop.pointer(Some((x, y)), shift),
             PointerEventKind::Leave { .. } => desktop.pointer(None, shift),
             PointerEventKind::Press { button, .. } => desktop.press(x, y, button_from_code(button)),
             PointerEventKind::Release { .. } => desktop.release(),
@@ -935,42 +761,28 @@ impl State {
         };
         // The card hides itself at its deadline; a wakeup left over from an earlier show finds nothing due.
         let wake = osd.until_hide(std::time::Instant::now()) + std::time::Duration::from_millis(10);
-        let armed =
-            self.handle
-                .insert_source(Timer::from_duration(wake), |_, _, state: &mut State| {
-                    let now = std::time::Instant::now();
-                    for i in 0..state.monitors.len() {
-                        if state.monitors[i]
-                            .osd
-                            .as_mut()
-                            .is_some_and(|o| o.tick_hide(now))
-                        {
-                            state.request_osd_frame_only(i);
-                        }
-                    }
-                    TimeoutAction::Drop
-                });
+        let armed = self.handle.insert_source(Timer::from_duration(wake), |_, _, state: &mut State| {
+            let now = std::time::Instant::now();
+            for i in 0..state.monitors.len() {
+                if state.monitors[i].osd.as_mut().is_some_and(|o| o.tick_hide(now)) {
+                    state.request_osd_frame_only(i);
+                }
+            }
+            TimeoutAction::Drop
+        });
         if let Err(e) = armed {
             ::log::error!("osd: cannot arm the hide timer: {e}");
         }
     }
 
     fn request_osd_frame_only(&mut self, index: usize) {
-        if self.monitors[index]
-            .osd
-            .as_mut()
-            .is_some_and(|o| o.window.request_frame(&self.qh))
-        {
+        if self.monitors[index].osd.as_mut().is_some_and(|o| o.window.request_frame(&self.qh)) {
             self.draw_osd(index);
         }
     }
 
     fn request_frame(&mut self, index: usize) {
-        if self.monitors[index]
-            .bar
-            .as_mut()
-            .is_some_and(|b| b.window.request_frame(&self.qh))
-        {
+        if self.monitors[index].bar.as_mut().is_some_and(|b| b.window.request_frame(&self.qh)) {
             self.draw(index);
         }
     }
@@ -1018,11 +830,7 @@ impl State {
                 }
             }
             // A finished decode repaints only the surface showing that wallpaper.
-            let pending = reasons.wallpaper
-                && self.monitors[i]
-                    .wallpaper
-                    .as_ref()
-                    .is_some_and(Wallpaper::has_pending);
+            let pending = reasons.wallpaper && self.monitors[i].wallpaper.as_ref().is_some_and(Wallpaper::has_pending);
             match monitor::wallpaper_frame_target(self.lock.is_active(), reasons.config, pending) {
                 FrameTarget::Background => self.request_wallpaper_frame(i),
                 // A custom lock wallpaper hides the desktop one; nothing to repaint.
@@ -1070,10 +878,8 @@ impl State {
 
     fn bar_sources(&self, output: &str) -> Option<(Sources, Controls, PanelSources)> {
         let s = self.core.services.as_ref()?;
-        let tray_occupied = s
-            .tray
-            .clone()
-            .map(|tray| Rc::new(move || !tray.items().is_empty()) as Rc<dyn Fn() -> bool>);
+        let tray_occupied =
+            s.tray.clone().map(|tray| Rc::new(move || !tray.items().is_empty()) as Rc<dyn Fn() -> bool>);
         let sources = Sources {
             audio: s.audio.clone(),
             battery: s.battery.clone(),
@@ -1108,26 +914,16 @@ impl State {
     /// A translated key press or repeat: to the overlay holding the keyboard, else to the first open panel.
     fn key(&mut self, event: KeyEvent) {
         let focus = self.keyboard_focus.clone();
-        let editing = |m: &Monitor| {
-            m.desktop
-                .as_ref()
-                .is_some_and(|d| d.editing() && focus.as_ref().is_some_and(|f| d.owns(f)))
-        };
+        let editing =
+            |m: &Monitor| m.desktop.as_ref().is_some_and(|d| d.editing() && focus.as_ref().is_some_and(|f| d.owns(f)));
         if let Some(i) = self.monitors.iter().position(editing) {
-            if self.monitors[i]
-                .desktop
-                .as_mut()
-                .is_some_and(|d| d.key(&event))
-            {
+            if self.monitors[i].desktop.as_mut().is_some_and(|d| d.key(&event)) {
                 self.desktop_settle(i);
             }
             return;
         }
-        let open: Vec<bool> = self
-            .monitors
-            .iter()
-            .map(|m| m.bar.as_ref().is_some_and(|b| b.panels.is_open()))
-            .collect();
+        let open: Vec<bool> =
+            self.monitors.iter().map(|m| m.bar.as_ref().is_some_and(|b| b.panels.is_open())).collect();
         match route_key(
             self.lock.is_active(),
             self.keyboard_focus.as_ref(),
@@ -1163,11 +959,7 @@ impl State {
                 self.request_overlay_frame(OverlayId::WallpaperSelect);
             }
             KeyRoute::Overlay(OverlayId::Polkit) => {
-                let service = self
-                    .core
-                    .services
-                    .as_ref()
-                    .and_then(|s| s.polkit.as_deref());
+                let service = self.core.services.as_ref().and_then(|s| s.polkit.as_deref());
                 if let (Some(card), Some(service)) = (&mut self.overlays.polkit, service) {
                     card.key(service, &event);
                 }
@@ -1201,9 +993,7 @@ impl State {
         };
         let panels = &mut bar.panels;
         match event.kind {
-            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                panels.move_to(surface, x, y)
-            }
+            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => panels.move_to(surface, x, y),
             PointerEventKind::Press { button, serial, .. } => {
                 panels.press(&mut ctx, surface, button_from_code(button), x, y, serial)
             }
@@ -1225,9 +1015,7 @@ impl State {
             return None;
         };
         match event.kind {
-            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                bar.set_pointer(Some((x, y)))
-            }
+            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => bar.set_pointer(Some((x, y))),
             PointerEventKind::Leave { .. } => {
                 bar.set_pointer(None);
                 return Some(None);
@@ -1253,9 +1041,7 @@ impl State {
                 bar.panels.release();
                 return None;
             }
-            PointerEventKind::Axis { vertical, .. } if vertical.absolute != 0.0 => {
-                bar.wheel(vertical.absolute)
-            }
+            PointerEventKind::Axis { vertical, .. } if vertical.absolute != 0.0 => bar.wheel(vertical.absolute),
             _ => return None,
         }
         Some(Some(bar.wants_hand()))
@@ -1273,14 +1059,7 @@ impl State {
             let Some(m) = target.map(|t| &self.monitors[t]) else {
                 return;
             };
-            logout.overlay.bind(
-                &self.egl,
-                &self.compositor,
-                &self.layer_shell,
-                &self.qh,
-                &m.output,
-                &m.name,
-            );
+            logout.overlay.bind(&self.egl, &self.compositor, &self.layer_shell, &self.qh, &m.output, &m.name);
             logout.overlay.set_scale(m.scale);
             output.clone_from(&m.name);
         }
@@ -1300,33 +1079,18 @@ impl State {
             return;
         };
         if opening {
-            overview.overlay.bind(
-                &self.egl,
-                &self.compositor,
-                &self.layer_shell,
-                &self.qh,
-                &m.output,
-                &m.name,
-            );
+            overview.overlay.bind(&self.egl, &self.compositor, &self.layer_shell, &self.qh, &m.output, &m.name);
             overview.overlay.set_scale(m.scale);
         }
         overview.toggle(&self.compositor, &m.name, by_widget);
         if opening && overview.is_open() {
-            let armed = self.handle.insert_source(
-                Timer::from_duration(CAPTURE_INTERVAL),
-                |_, _, state: &mut State| {
-                    if !state
-                        .overlays
-                        .overview
-                        .as_ref()
-                        .is_some_and(Overview::is_open)
-                    {
-                        return TimeoutAction::Drop;
-                    }
-                    state.request_overlay_frame(OverlayId::Overview);
-                    TimeoutAction::ToDuration(CAPTURE_INTERVAL)
-                },
-            );
+            let armed = self.handle.insert_source(Timer::from_duration(CAPTURE_INTERVAL), |_, _, state: &mut State| {
+                if !state.overlays.overview.as_ref().is_some_and(Overview::is_open) {
+                    return TimeoutAction::Drop;
+                }
+                state.request_overlay_frame(OverlayId::Overview);
+                TimeoutAction::ToDuration(CAPTURE_INTERVAL)
+            });
             if let Err(e) = armed {
                 ::log::warn!("overview: no capture timer: {}", e.error);
             }
@@ -1353,27 +1117,19 @@ impl State {
 
     /// The wallpaper column of monitor `index` under the compositor's cursor; 0 when unknown.
     fn pointer_column(&self, index: usize) -> i32 {
-        let (Some(services), Some(picker)) = (&self.core.services, &self.overlays.wallpaper_select)
-        else {
+        let (Some(services), Some(picker)) = (&self.core.services, &self.overlays.wallpaper_select) else {
             return 0;
         };
         let name = &self.monitors[index].name;
         let state = services.compositor.state();
-        let Some(monitor) = crate::service::compositor::compositor_monitor_by_name(&state, name)
-        else {
+        let Some(monitor) = crate::service::compositor::compositor_monitor_by_name(&state, name) else {
             return 0;
         };
         let Some(cursor) = services.compositor.cursor_position() else {
             return 0;
         };
         let [width, height] = crate::service::compositor::compositor_logical_size(monitor);
-        picker.column_at(
-            name,
-            cursor.x - monitor.x,
-            cursor.y - monitor.y,
-            width,
-            height,
-        )
+        picker.column_at(name, cursor.x - monitor.x, cursor.y - monitor.y, width, height)
     }
 
     /// Opens the picker on `column` of monitor `index`, unless it is open already.
@@ -1385,14 +1141,7 @@ impl State {
             return;
         }
         let m = &self.monitors[index];
-        picker.overlay.bind(
-            &self.egl,
-            &self.compositor,
-            &self.layer_shell,
-            &self.qh,
-            &m.output,
-            &m.name,
-        );
+        picker.overlay.bind(&self.egl, &self.compositor, &self.layer_shell, &self.qh, &m.output, &m.name);
         picker.overlay.set_scale(m.scale);
         picker.open(&self.compositor, &m.name, column);
         self.request_overlay_frame(OverlayId::WallpaperSelect);
@@ -1409,14 +1158,7 @@ impl State {
             let Some(m) = target.map(|t| &self.monitors[t]) else {
                 return;
             };
-            launcher.overlay.bind(
-                &self.egl,
-                &self.compositor,
-                &self.layer_shell,
-                &self.qh,
-                &m.output,
-                &m.name,
-            );
+            launcher.overlay.bind(&self.egl, &self.compositor, &self.layer_shell, &self.qh, &m.output, &m.name);
             launcher.overlay.set_scale(m.scale);
         }
         launcher.toggle(&self.compositor, global, lightning);
@@ -1430,9 +1172,7 @@ impl State {
             return;
         };
         match launcher.text_input_change() {
-            Some((true, surface)) => self
-                .text_input
-                .set_focused(&surface, launcher.text_input_state()),
+            Some((true, surface)) => self.text_input.set_focused(&surface, launcher.text_input_state()),
             Some((false, surface)) => {
                 self.text_input.clear_focused(&surface);
             }
@@ -1450,14 +1190,7 @@ impl State {
             let Some(m) = target.map(|t| &self.monitors[t]) else {
                 return;
             };
-            settings.overlay.bind(
-                &self.egl,
-                &self.compositor,
-                &self.layer_shell,
-                &self.qh,
-                &m.output,
-                &m.name,
-            );
+            settings.overlay.bind(&self.egl, &self.compositor, &self.layer_shell, &self.qh, &m.output, &m.name);
             settings.overlay.set_scale(m.scale);
         }
         settings.toggle(&self.compositor);
@@ -1471,9 +1204,7 @@ impl State {
             return;
         };
         match settings.text_input_change() {
-            Some((true, surface)) => self
-                .text_input
-                .set_focused(&surface, settings.text_input_state()),
+            Some((true, surface)) => self.text_input.set_focused(&surface, settings.text_input_state()),
             Some((false, surface)) => {
                 self.text_input.clear_focused(&surface);
             }
@@ -1497,12 +1228,7 @@ impl State {
 
     /// Opens the polkit card on the target monitor while a request is pending, and closes it after.
     fn sync_polkit(&mut self) {
-        let pending = self
-            .core
-            .services
-            .as_ref()
-            .and_then(|s| s.polkit.as_ref())
-            .is_some_and(|p| p.pending());
+        let pending = self.core.services.as_ref().and_then(|s| s.polkit.as_ref()).is_some_and(|p| p.pending());
         let target = self.overlay_target();
         let Some(card) = &mut self.overlays.polkit else {
             return;
@@ -1511,14 +1237,7 @@ impl State {
             && !card.overlay.is_open_or_pending()
             && let Some(m) = target.map(|t| &self.monitors[t])
         {
-            card.overlay.bind(
-                &self.egl,
-                &self.compositor,
-                &self.layer_shell,
-                &self.qh,
-                &m.output,
-                &m.name,
-            );
+            card.overlay.bind(&self.egl, &self.compositor, &self.layer_shell, &self.qh, &m.output, &m.name);
             card.overlay.set_scale(m.scale);
         }
         card.sync(&self.compositor, pending);
@@ -1527,12 +1246,7 @@ impl State {
 
     /// While an app-wide overlay is open, no bar panel stays open beneath it.
     fn close_panels_under_overlay(&mut self) {
-        if !self
-            .overlays
-            .all()
-            .iter()
-            .any(|(_, o)| o.is_open_or_pending())
-        {
+        if !self.overlays.all().iter().any(|(_, o)| o.is_open_or_pending()) {
             return;
         }
         let (monitors, mut ctx) = self.split();
@@ -1562,11 +1276,7 @@ impl State {
             self.request_overlay_frame(OverlayId::Overview);
         }
         if overlays::closed_by_verb(OverlayId::WallpaperSelect, keep)
-            && let Some(picker) = self
-                .overlays
-                .wallpaper_select
-                .as_mut()
-                .filter(|p| p.is_open())
+            && let Some(picker) = self.overlays.wallpaper_select.as_mut().filter(|p| p.is_open())
         {
             picker.fast_close(&self.compositor);
             self.request_overlay_frame(OverlayId::WallpaperSelect);
@@ -1629,11 +1339,7 @@ impl State {
                 }
             }
             OverlayId::Polkit => {
-                let service = self
-                    .core
-                    .services
-                    .as_ref()
-                    .and_then(|s| s.polkit.as_deref());
+                let service = self.core.services.as_ref().and_then(|s| s.polkit.as_deref());
                 let Some(card) = &mut self.overlays.polkit else {
                     return;
                 };
@@ -1656,36 +1362,14 @@ impl State {
 
     fn request_overlay_frame(&mut self, id: OverlayId) {
         let draw = match id {
-            OverlayId::Launcher => self
-                .overlays
-                .launcher
-                .as_mut()
-                .is_some_and(|l| l.request_frame(&self.qh)),
-            OverlayId::Logout => self
-                .overlays
-                .logout
-                .as_mut()
-                .is_some_and(|l| l.request_frame(&self.qh)),
-            OverlayId::Overview => self
-                .overlays
-                .overview
-                .as_mut()
-                .is_some_and(|o| o.request_frame(&self.qh)),
-            OverlayId::WallpaperSelect => self
-                .overlays
-                .wallpaper_select
-                .as_mut()
-                .is_some_and(|p| p.request_frame(&self.qh)),
-            OverlayId::Settings => self
-                .overlays
-                .settings
-                .as_mut()
-                .is_some_and(|s| s.request_frame(&self.qh)),
-            OverlayId::Polkit => self
-                .overlays
-                .polkit
-                .as_mut()
-                .is_some_and(|p| p.request_frame(&self.qh)),
+            OverlayId::Launcher => self.overlays.launcher.as_mut().is_some_and(|l| l.request_frame(&self.qh)),
+            OverlayId::Logout => self.overlays.logout.as_mut().is_some_and(|l| l.request_frame(&self.qh)),
+            OverlayId::Overview => self.overlays.overview.as_mut().is_some_and(|o| o.request_frame(&self.qh)),
+            OverlayId::WallpaperSelect => {
+                self.overlays.wallpaper_select.as_mut().is_some_and(|p| p.request_frame(&self.qh))
+            }
+            OverlayId::Settings => self.overlays.settings.as_mut().is_some_and(|s| s.request_frame(&self.qh)),
+            OverlayId::Polkit => self.overlays.polkit.as_mut().is_some_and(|p| p.request_frame(&self.qh)),
         };
         if draw {
             self.draw_overlay(id);
@@ -1702,13 +1386,9 @@ impl State {
                 };
                 let (x, y) = (x as f32, y as f32);
                 let repaint = match event.kind {
-                    PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                        launcher.pointer(Some((x, y)))
-                    }
+                    PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => launcher.pointer(Some((x, y))),
                     PointerEventKind::Leave { .. } => launcher.pointer(None),
-                    PointerEventKind::Press { button, .. }
-                        if button_from_code(button) == Button::Left =>
-                    {
+                    PointerEventKind::Press { button, .. } if button_from_code(button) == Button::Left => {
                         launcher.press(&self.compositor, x, y);
                         true
                     }
@@ -1735,9 +1415,7 @@ impl State {
                     PointerEventKind::Leave { .. } => {
                         logout.pointer(None);
                     }
-                    PointerEventKind::Press { button, .. }
-                        if button_from_code(button) == Button::Left =>
-                    {
+                    PointerEventKind::Press { button, .. } if button_from_code(button) == Button::Left => {
                         logout.click(&self.compositor, x, y)
                     }
                     _ => return,
@@ -1749,20 +1427,10 @@ impl State {
                     return;
                 };
                 match event.kind {
-                    PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                        overview.pointer(Some((x, y)))
-                    }
+                    PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => overview.pointer(Some((x, y))),
                     PointerEventKind::Leave { .. } => overview.pointer(None),
-                    PointerEventKind::Press { button, .. }
-                        if button_from_code(button) == Button::Left =>
-                    {
-                        overview.press(
-                            &self.compositor,
-                            x,
-                            y,
-                            self.modifiers.shift,
-                            self.modifiers.alt,
-                        )
+                    PointerEventKind::Press { button, .. } if button_from_code(button) == Button::Left => {
+                        overview.press(&self.compositor, x, y, self.modifiers.shift, self.modifiers.alt)
                     }
                     PointerEventKind::Release { .. } => overview.release(),
                     _ => return,
@@ -1774,13 +1442,9 @@ impl State {
                     return;
                 };
                 match event.kind {
-                    PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                        picker.pointer(Some((x, y)))
-                    }
+                    PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => picker.pointer(Some((x, y))),
                     PointerEventKind::Leave { .. } => picker.pointer(None),
-                    PointerEventKind::Press { button, .. }
-                        if button_from_code(button) == Button::Left =>
-                    {
+                    PointerEventKind::Press { button, .. } if button_from_code(button) == Button::Left => {
                         picker.press(&self.compositor, x, y)
                     }
                     PointerEventKind::Axis { vertical, .. } if vertical.absolute != 0.0 => {
@@ -1797,13 +1461,9 @@ impl State {
                     return;
                 };
                 match event.kind {
-                    PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                        settings.pointer(Some((x, y)))
-                    }
+                    PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => settings.pointer(Some((x, y))),
                     PointerEventKind::Leave { .. } => settings.pointer(None),
-                    PointerEventKind::Press { button, .. }
-                        if button_from_code(button) == Button::Left =>
-                    {
+                    PointerEventKind::Press { button, .. } if button_from_code(button) == Button::Left => {
                         settings.press(&self.compositor, x, y)
                     }
                     PointerEventKind::Release { .. } => settings.release(),
@@ -1822,43 +1482,24 @@ impl State {
     /// The monitor an overlay opens on now, by `select_output`.
     fn overlay_target(&self) -> Option<usize> {
         let names: Vec<&str> = self.monitors.iter().map(|m| m.name.as_str()).collect();
-        let focused = self
-            .core
-            .services
-            .as_ref()
-            .map(|s| s.compositor.state().focused_monitor.clone())
-            .unwrap_or_default();
-        let hint = self
-            .pointer_output
-            .as_ref()
-            .and_then(|o| self.monitors.iter().position(|m| &m.output == o));
+        let focused =
+            self.core.services.as_ref().map(|s| s.compositor.state().focused_monitor.clone()).unwrap_or_default();
+        let hint = self.pointer_output.as_ref().and_then(|o| self.monitors.iter().position(|m| &m.output == o));
         overlays::select_output(&names, &focused, hint)
     }
 
     /// An input-method edit for the field on `surface`; `commit` sends its new caret back.
     fn text_input_apply(&mut self, surface: &WlSurface, edit: &TextInputEdit, commit: bool) {
-        if let Some(launcher) = self
-            .overlays
-            .launcher
-            .as_mut()
-            .filter(|l| l.overlay.owns(surface))
-        {
+        if let Some(launcher) = self.overlays.launcher.as_mut().filter(|l| l.overlay.owns(surface)) {
             edit.apply(&mut launcher.model);
             if commit {
-                self.text_input
-                    .commit_after_done(launcher.text_input_state());
+                self.text_input.commit_after_done(launcher.text_input_state());
             }
             self.request_overlay_frame(OverlayId::Launcher);
-        } else if let Some(settings) = self
-            .overlays
-            .settings
-            .as_mut()
-            .filter(|s| s.overlay.owns(surface))
-        {
+        } else if let Some(settings) = self.overlays.settings.as_mut().filter(|s| s.overlay.owns(surface)) {
             edit.apply(&mut settings.model);
             if commit {
-                self.text_input
-                    .commit_after_done(settings.text_input_state());
+                self.text_input.commit_after_done(settings.text_input_state());
             }
             self.request_overlay_frame(OverlayId::Settings);
         }
@@ -1866,20 +1507,10 @@ impl State {
 
     /// The input method left the field on `surface`: drop its preedit.
     fn text_input_reset(&mut self, surface: &WlSurface) {
-        if let Some(launcher) = self
-            .overlays
-            .launcher
-            .as_mut()
-            .filter(|l| l.overlay.owns(surface))
-        {
+        if let Some(launcher) = self.overlays.launcher.as_mut().filter(|l| l.overlay.owns(surface)) {
             launcher.model.clear_preedit();
             self.request_overlay_frame(OverlayId::Launcher);
-        } else if let Some(settings) = self
-            .overlays
-            .settings
-            .as_mut()
-            .filter(|s| s.overlay.owns(surface))
-        {
+        } else if let Some(settings) = self.overlays.settings.as_mut().filter(|s| s.overlay.owns(surface)) {
             settings.model.set_preedit("");
             self.request_overlay_frame(OverlayId::Settings);
         }
@@ -1889,11 +1520,7 @@ impl State {
     pub(crate) fn forget_surfaces(&mut self, gone: &[wayland_client::backend::ObjectId]) {
         self.pointer.forget(gone);
         self.touch.forget(gone);
-        if self
-            .keyboard_focus
-            .as_ref()
-            .is_some_and(|s| gone.contains(&s.id()))
-        {
+        if self.keyboard_focus.as_ref().is_some_and(|s| gone.contains(&s.id())) {
             self.keyboard_focus = None;
         }
     }
@@ -1912,13 +1539,7 @@ impl SeatHandler for State {
 
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat) {}
 
-    fn new_capability(
-        &mut self,
-        _: &Connection,
-        qh: &QueueHandle<Self>,
-        seat: WlSeat,
-        capability: Capability,
-    ) {
+    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: WlSeat, capability: Capability) {
         self.wl_seat.get_or_insert_with(|| seat.clone());
         if let Some(manager) = &self.text_input_manager {
             self.text_input.bind(manager, &seat, qh);
@@ -1927,18 +1548,13 @@ impl SeatHandler for State {
             clipboard.bind_seat(&seat);
         }
         match capability {
-            Capability::Pointer if self.wl_pointer.is_none() => {
-                match self.seat.get_pointer(qh, &seat) {
-                    Ok(pointer) => {
-                        self.pointer.shape_device = self
-                            .cursor_shape
-                            .as_ref()
-                            .map(|m| m.get_shape_device(&pointer, qh));
-                        self.wl_pointer = Some(pointer);
-                    }
-                    Err(e) => ::log::error!("input: no pointer: {e}"),
+            Capability::Pointer if self.wl_pointer.is_none() => match self.seat.get_pointer(qh, &seat) {
+                Ok(pointer) => {
+                    self.pointer.shape_device = self.cursor_shape.as_ref().map(|m| m.get_shape_device(&pointer, qh));
+                    self.wl_pointer = Some(pointer);
                 }
-            }
+                Err(e) => ::log::error!("input: no pointer: {e}"),
+            },
             Capability::Touch if self.wl_touch.is_none() => match self.seat.get_touch(qh, &seat) {
                 Ok(touch) => self.wl_touch = Some(touch),
                 Err(e) => ::log::error!("input: no touch: {e}"),
@@ -1947,13 +1563,7 @@ impl SeatHandler for State {
                 let repeat = Box::new(|state: &mut State, _: &WlKeyboard, event: SctkKeyEvent| {
                     state.key_event(event.keysym, event.utf8.as_deref())
                 });
-                match self.seat.get_keyboard_with_repeat(
-                    qh,
-                    &seat,
-                    None,
-                    self.handle.clone(),
-                    repeat,
-                ) {
+                match self.seat.get_keyboard_with_repeat(qh, &seat, None, self.handle.clone(), repeat) {
                     Ok(keyboard) => self.keyboard = Some(keyboard),
                     Err(e) => ::log::error!("input: no keyboard: {e}"),
                 }
@@ -1962,13 +1572,7 @@ impl SeatHandler for State {
         }
     }
 
-    fn remove_capability(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: WlSeat,
-        capability: Capability,
-    ) {
+    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat, capability: Capability) {
         match capability {
             Capability::Pointer => {
                 if let Some(device) = self.pointer.shape_device.take() {
@@ -2002,25 +1606,18 @@ impl SeatHandler for State {
 }
 
 impl PointerHandler for State {
-    fn pointer_frame(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlPointer,
-        events: &[PointerEvent],
-    ) {
+    fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlPointer, events: &[PointerEvent]) {
         for event in events {
             let (x, y) = event.position;
             // Events for a surface already destroyed find no monitor and only update the pointer.
             let monitor = self.monitor_for_surface(&event.surface);
             match event.kind {
-                PointerEventKind::Enter { serial } => {
-                    self.pointer.enter(&event.surface, x, y, serial)
-                }
+                PointerEventKind::Enter { serial } => self.pointer.enter(&event.surface, x, y, serial),
                 PointerEventKind::Leave { .. } => self.pointer.leave(&event.surface),
                 PointerEventKind::Motion { .. } => (self.pointer.x, self.pointer.y) = (x, y),
-                PointerEventKind::Press { serial, .. }
-                | PointerEventKind::Release { serial, .. } => self.pointer.button_serial = serial,
+                PointerEventKind::Press { serial, .. } | PointerEventKind::Release { serial, .. } => {
+                    self.pointer.button_serial = serial
+                }
                 PointerEventKind::Axis { .. } => {}
             }
             self.route_pointer(event, monitor);
@@ -2033,10 +1630,7 @@ impl State {
     fn route_pointer(&mut self, event: &PointerEvent, monitor: Option<usize>) {
         let (x, y) = event.position;
         if self.lock.owns_surface(&event.surface) {
-            if let PointerEventKind::Press {
-                button: BTN_LEFT, ..
-            } = event.kind
-            {
+            if let PointerEventKind::Press { button: BTN_LEFT, .. } = event.kind {
                 self.lock_handle_click(&event.surface, x, y);
             }
             return;
@@ -2047,35 +1641,19 @@ impl State {
         }
         let Some(i) = monitor else { return };
         self.pointer_output = Some(self.monitors[i].output.clone());
-        if self.monitors[i]
-            .wallpaper
-            .as_ref()
-            .is_some_and(|w| w.owns(&event.surface))
-        {
+        if self.monitors[i].wallpaper.as_ref().is_some_and(|w| w.owns(&event.surface)) {
             self.wallpaper_pointer(i, event);
             return;
         }
-        if self.monitors[i]
-            .notifications
-            .as_ref()
-            .is_some_and(|n| n.owns(&event.surface))
-        {
+        if self.monitors[i].notifications.as_ref().is_some_and(|n| n.owns(&event.surface)) {
             self.notification_pointer(i, event);
             return;
         }
-        if self.monitors[i]
-            .desktop
-            .as_ref()
-            .is_some_and(|d| d.owns(&event.surface))
-        {
+        if self.monitors[i].desktop.as_ref().is_some_and(|d| d.owns(&event.surface)) {
             self.desktop_pointer(i, event);
             return;
         }
-        if !self.monitors[i]
-            .bar
-            .as_ref()
-            .is_some_and(|b| b.window.owns(&event.surface))
-        {
+        if !self.monitors[i].bar.as_ref().is_some_and(|b| b.window.owns(&event.surface)) {
             if let Some(hand) = self.panel_pointer(i, event) {
                 self.pointer.set_cursor(hand);
             }
@@ -2116,40 +1694,15 @@ impl TouchHandler for State {
         self.touch(TouchPhase::Down { surface, serial }, id, position, time);
     }
 
-    fn up(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlTouch,
-        serial: u32,
-        time: u32,
-        id: i32,
-    ) {
+    fn up(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, serial: u32, time: u32, id: i32) {
         self.touch(TouchPhase::Up { serial }, id, (0.0, 0.0), time);
     }
 
-    fn motion(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlTouch,
-        time: u32,
-        id: i32,
-        position: (f64, f64),
-    ) {
+    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, time: u32, id: i32, position: (f64, f64)) {
         self.touch(TouchPhase::Motion, id, position, time);
     }
 
-    fn shape(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlTouch,
-        _: i32,
-        _: f64,
-        _: f64,
-    ) {
-    }
+    fn shape(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, _: i32, _: f64, _: f64) {}
 
     fn orientation(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, _: i32, _: f64) {}
 
@@ -2173,54 +1726,25 @@ impl KeyboardHandler for State {
         self.text_input.keyboard_focus(surface, true);
     }
 
-    fn leave(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlKeyboard,
-        surface: &WlSurface,
-        _: u32,
-    ) {
+    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, surface: &WlSurface, _: u32) {
         if self.keyboard_focus.as_ref() == Some(surface) {
             self.keyboard_focus = None;
         }
         self.text_input.keyboard_focus(surface, false);
     }
 
-    fn press_key(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlKeyboard,
-        serial: u32,
-        event: SctkKeyEvent,
-    ) {
+    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, serial: u32, event: SctkKeyEvent) {
         if let Some(clipboard) = &self.clipboard {
             clipboard.serial.set(serial);
         }
         self.key_event(event.keysym, event.utf8.as_deref());
     }
 
-    fn repeat_key(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlKeyboard,
-        _: u32,
-        event: SctkKeyEvent,
-    ) {
+    fn repeat_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: u32, event: SctkKeyEvent) {
         self.key_event(event.keysym, event.utf8.as_deref());
     }
 
-    fn release_key(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlKeyboard,
-        _: u32,
-        _: SctkKeyEvent,
-    ) {
-    }
+    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: u32, _: SctkKeyEvent) {}
 
     fn update_modifiers(
         &mut self,
@@ -2237,16 +1761,8 @@ impl KeyboardHandler for State {
 }
 
 impl CompositorHandler for State {
-    fn scale_factor_changed(
-        &mut self,
-        _: &Connection,
-        qh: &QueueHandle<Self>,
-        surface: &WlSurface,
-        new_factor: i32,
-    ) {
-        if self.lock_scale_changed(surface, new_factor)
-            || self.lock_transition_scale_changed(surface, new_factor)
-        {
+    fn scale_factor_changed(&mut self, _: &Connection, qh: &QueueHandle<Self>, surface: &WlSurface, new_factor: i32) {
+        if self.lock_scale_changed(surface, new_factor) || self.lock_transition_scale_changed(surface, new_factor) {
             return;
         }
         if let Some(id) = self.windows.owner_of(surface) {
@@ -2263,20 +1779,12 @@ impl CompositorHandler for State {
         let Some(i) = self.monitor_for_surface(surface) else {
             return;
         };
-        if let Some(n) = self.monitors[i]
-            .notifications
-            .as_mut()
-            .filter(|n| n.owns(surface))
-        {
+        if let Some(n) = self.monitors[i].notifications.as_mut().filter(|n| n.owns(surface)) {
             n.window.set_scale(new_factor);
             self.request_notification_frame(i);
             return;
         }
-        if let Some(d) = self.monitors[i]
-            .desktop
-            .as_mut()
-            .filter(|d| d.owns(surface))
-        {
+        if let Some(d) = self.monitors[i].desktop.as_mut().filter(|d| d.owns(surface)) {
             d.window.set_scale(new_factor);
             self.request_desktop_frame(i);
             return;
@@ -2286,11 +1794,7 @@ impl CompositorHandler for State {
             self.request_osd_frame_only(i);
             return;
         }
-        if self.monitors[i]
-            .wallpaper
-            .as_ref()
-            .is_some_and(|w| w.owns(surface))
-        {
+        if self.monitors[i].wallpaper.as_ref().is_some_and(|w| w.owns(surface)) {
             let cfg = self.config();
             if let Some(wallpaper) = &mut self.monitors[i].wallpaper {
                 wallpaper.set_scale(&self.renderer, &cfg, new_factor);
@@ -2314,14 +1818,7 @@ impl CompositorHandler for State {
         }
     }
 
-    fn transform_changed(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlSurface,
-        _: Transform,
-    ) {
-    }
+    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: Transform) {}
 
     fn frame(&mut self, _: &Connection, qh: &QueueHandle<Self>, surface: &WlSurface, _: u32) {
         if self.lock_frame_done(surface) || self.lock_transition_frame_done(surface) {
@@ -2341,31 +1838,19 @@ impl CompositorHandler for State {
         let Some(i) = self.monitor_for_surface(surface) else {
             return;
         };
-        if let Some(wallpaper) = self.monitors[i]
-            .wallpaper
-            .as_mut()
-            .filter(|w| w.owns(surface))
-        {
+        if let Some(wallpaper) = self.monitors[i].wallpaper.as_mut().filter(|w| w.owns(surface)) {
             if wallpaper.window.frame_done(qh) {
                 self.draw_wallpaper(i);
             }
             return;
         }
-        if let Some(n) = self.monitors[i]
-            .notifications
-            .as_mut()
-            .filter(|n| n.owns(surface))
-        {
+        if let Some(n) = self.monitors[i].notifications.as_mut().filter(|n| n.owns(surface)) {
             if n.window.frame_done(qh) {
                 self.draw_notifications(i);
             }
             return;
         }
-        if let Some(d) = self.monitors[i]
-            .desktop
-            .as_mut()
-            .filter(|d| d.owns(surface))
-        {
+        if let Some(d) = self.monitors[i].desktop.as_mut().filter(|d| d.owns(surface)) {
             if d.window.frame_done(qh) {
                 self.draw_desktop(i);
             }
@@ -2390,23 +1875,9 @@ impl CompositorHandler for State {
         }
     }
 
-    fn surface_enter(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlSurface,
-        _: &WlOutput,
-    ) {
-    }
+    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: &WlOutput) {}
 
-    fn surface_leave(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlSurface,
-        _: &WlOutput,
-    ) {
-    }
+    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: &WlOutput) {}
 }
 
 impl OutputHandler for State {
@@ -2416,10 +1887,7 @@ impl OutputHandler for State {
 
     fn new_output(&mut self, _: &Connection, qh: &QueueHandle<Self>, output: WlOutput) {
         let info = self.outputs.info(&output);
-        let name = info
-            .as_ref()
-            .and_then(|i| i.name.clone())
-            .unwrap_or_else(|| "?".into());
+        let name = info.as_ref().and_then(|i| i.name.clone()).unwrap_or_else(|| "?".into());
         let scale = info.as_ref().map_or(1, |i| i.scale_factor);
         if self.core.services.is_none() {
             return;
@@ -2462,16 +1930,8 @@ impl OutputHandler for State {
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
         self.lock_transition_output_removed(&output);
         self.lock_hotplug_remove(&output);
-        let launcher_surface = self
-            .overlays
-            .launcher
-            .as_ref()
-            .and_then(|l| l.overlay.surface());
-        let settings_surface = self
-            .overlays
-            .settings
-            .as_ref()
-            .and_then(|s| s.overlay.surface());
+        let launcher_surface = self.overlays.launcher.as_ref().and_then(|l| l.overlay.surface());
+        let settings_surface = self.overlays.settings.as_ref().and_then(|s| s.overlay.surface());
         let gone = self.overlays.release_output(&self.egl, &output);
         if let Some(surface) = launcher_surface.filter(|s| gone.contains(&s.id())) {
             self.text_input.clear_focused(&surface);
@@ -2490,9 +1950,7 @@ impl OutputHandler for State {
         };
         let monitor = self.monitors.remove(i);
         ::log::info!("bar: removed from '{}'", monitor.name);
-        self.output_names
-            .borrow_mut()
-            .retain(|n| *n != monitor.name);
+        self.output_names.borrow_mut().retain(|n| *n != monitor.name);
         if let Some(wallpaper) = monitor.wallpaper {
             self.forget_surfaces(&[wallpaper.surface_id()]);
             wallpaper.destroy(&self.egl, &self.renderer);
@@ -2573,37 +2031,21 @@ impl LayerShellHandler for State {
             return;
         };
         let (width, height) = (configure.new_size.0 as i32, configure.new_size.1 as i32);
-        if let Some(n) = self.monitors[i]
-            .notifications
-            .as_mut()
-            .filter(|n| n.owns(layer.wl_surface()))
-        {
+        if let Some(n) = self.monitors[i].notifications.as_mut().filter(|n| n.owns(layer.wl_surface())) {
             n.configure(&self.egl, width);
             self.request_notification_frame(i);
             return;
         }
-        if let Some(d) = self.monitors[i]
-            .desktop
-            .as_mut()
-            .filter(|d| d.owns(layer.wl_surface()))
-        {
+        if let Some(d) = self.monitors[i].desktop.as_mut().filter(|d| d.owns(layer.wl_surface())) {
             d.configure(&self.egl, width, height);
             self.request_desktop_frame(i);
             return;
         }
-        if let Some(osd) = self.monitors[i]
-            .osd
-            .as_mut()
-            .filter(|o| o.owns(layer.wl_surface()))
-        {
+        if let Some(osd) = self.monitors[i].osd.as_mut().filter(|o| o.owns(layer.wl_surface())) {
             osd.configure(&self.egl, width);
             return;
         }
-        if self.monitors[i]
-            .wallpaper
-            .as_ref()
-            .is_some_and(|w| w.owns(layer.wl_surface()))
-        {
+        if self.monitors[i].wallpaper.as_ref().is_some_and(|w| w.owns(layer.wl_surface())) {
             let cfg = self.config();
             if let Some(wallpaper) = &mut self.monitors[i].wallpaper {
                 wallpaper.configure(&self.egl, &self.renderer, &cfg, width, height);
@@ -2625,19 +2067,10 @@ impl LayerShellHandler for State {
 }
 
 impl PopupHandler for State {
-    fn configure(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        popup: &Popup,
-        config: PopupConfigure,
-    ) {
+    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, popup: &Popup, config: PopupConfigure) {
         let (monitors, mut ctx) = self.split();
         for bar in monitors.iter_mut().filter_map(|m| m.bar.as_mut()) {
-            if bar
-                .panels
-                .popup_configure(&mut ctx, popup, config.width, config.height)
-            {
+            if bar.panels.popup_configure(&mut ctx, popup, config.width, config.height) {
                 return;
             }
         }
@@ -2679,16 +2112,7 @@ delegate_xdg_window!(State);
 delegate_data_device!(State);
 
 impl DataDeviceHandler for State {
-    fn enter(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlDataDevice,
-        _: f64,
-        _: f64,
-        _: &WlSurface,
-    ) {
-    }
+    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, _: f64, _: f64, _: &WlSurface) {}
     fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {}
     fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, _: f64, _: f64) {}
     /// The selection is read on demand, by `Clipboard::request`.
@@ -2697,33 +2121,12 @@ impl DataDeviceHandler for State {
 }
 
 impl DataOfferHandler for State {
-    fn source_actions(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &mut DragOffer,
-        _: DndAction,
-    ) {
-    }
-    fn selected_action(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &mut DragOffer,
-        _: DndAction,
-    ) {
-    }
+    fn source_actions(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
+    fn selected_action(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
 }
 
 impl DataSourceHandler for State {
-    fn accept_mime(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlDataSource,
-        _: Option<String>,
-    ) {
-    }
+    fn accept_mime(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource, _: Option<String>) {}
 
     fn send_request(
         &mut self,
@@ -2779,16 +2182,11 @@ impl Dispatch<ZwpTextInputV3, ()> for State {
                     state.text_input_reset(&surface);
                 }
             }
-            Event::PreeditString { text, .. } => {
-                text_input.pending().preedit(text.as_deref().unwrap_or(""))
+            Event::PreeditString { text, .. } => text_input.pending().preedit(text.as_deref().unwrap_or("")),
+            Event::CommitString { text } => text_input.pending().commit(text.as_deref().unwrap_or("")),
+            Event::DeleteSurroundingText { before_length, after_length } => {
+                text_input.pending().delete(before_length, after_length)
             }
-            Event::CommitString { text } => {
-                text_input.pending().commit(text.as_deref().unwrap_or(""))
-            }
-            Event::DeleteSurroundingText {
-                before_length,
-                after_length,
-            } => text_input.pending().delete(before_length, after_length),
             Event::Done { serial } => {
                 if let Some((surface, edit, commit)) = text_input.done(serial) {
                     state.text_input_apply(&surface, &edit, commit);

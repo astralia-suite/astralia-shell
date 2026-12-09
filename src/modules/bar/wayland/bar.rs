@@ -48,32 +48,13 @@ pub struct SurfaceGeometry {
 }
 
 /// Okinami hugs the screen corners unless it autohides; the compositor's outer gap replaces the side margin.
-pub fn geometry_for(
-    cfg: &Config,
-    output: &str,
-    collapsed: bool,
-    compositor: &CompositorState,
-) -> SurfaceGeometry {
+pub fn geometry_for(cfg: &Config, output: &str, collapsed: bool, compositor: &CompositorState) -> SurfaceGeometry {
     let autohide = autohide_enabled_for(cfg, output);
     let style = style_spec(cfg.bar_style, true);
-    let hug = if cfg.bar_style == BarStyle::Okinami && !autohide {
-        compositor.hug_radius_px
-    } else {
-        0
-    };
-    let side_margin = if style.side_margin == 0 {
-        0
-    } else {
-        compositor.gaps_out_px.unwrap_or(style.side_margin)
-    };
+    let hug = if cfg.bar_style == BarStyle::Okinami && !autohide { compositor.hug_radius_px } else { 0 };
+    let side_margin = if style.side_margin == 0 { 0 } else { compositor.gaps_out_px.unwrap_or(style.side_margin) };
     SurfaceGeometry {
-        geometry: autohide_geometry(
-            autohide,
-            collapsed && autohide,
-            bar_layout::HEIGHT,
-            style.top_margin,
-            hug,
-        ),
+        geometry: autohide_geometry(autohide, collapsed && autohide, bar_layout::HEIGHT, style.top_margin, hug),
         side_margin,
     }
 }
@@ -138,13 +119,7 @@ impl Bar {
     ) -> Bar {
         let applied = geometry_for(cfg, name, false, &controls.compositor.state());
         let surface = compositor.create_surface(qh);
-        let layer = layer_shell.create_layer_surface(
-            qh,
-            surface,
-            Layer::Top,
-            Some("astralia-shell"),
-            Some(output),
-        );
+        let layer = layer_shell.create_layer_surface(qh, surface, Layer::Top, Some("astralia-shell"), Some(output));
         layer.set_anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         let g = applied.geometry;
@@ -199,20 +174,11 @@ impl Bar {
     }
 
     fn content_offset(&self, cfg_style: BarStyle) -> f32 {
-        if self.autohide.enabled {
-            style_spec(cfg_style, true).top_margin as f32
-        } else {
-            0.0
-        }
+        if self.autohide.enabled { style_spec(cfg_style, true).top_margin as f32 } else { 0.0 }
     }
 
     fn apply_geometry(&mut self, cfg: &Config) {
-        let g = geometry_for(
-            cfg,
-            &self.output,
-            self.autohide.collapsed,
-            &self.controls.compositor.state(),
-        );
+        let g = geometry_for(cfg, &self.output, self.autohide.collapsed, &self.controls.compositor.state());
         let layer = &self.window.layer;
         layer.set_size(0, g.geometry.height as u32);
         layer.set_margin(g.geometry.margin_top, g.side_margin, 0, g.side_margin);
@@ -247,9 +213,7 @@ impl Bar {
             self.autohide.enabled = autohide;
             self.autohide.hidden = false;
             self.autohide.collapsed = autohide && self.autohide.collapsed;
-            self.autohide
-                .opacity
-                .set(if self.autohide.collapsed { 0.0 } else { 1.0 });
+            self.autohide.opacity.set(if self.autohide.collapsed { 0.0 } else { 1.0 });
             self.apply_geometry(cfg);
         } else if style_changed {
             self.apply_geometry(cfg);
@@ -258,12 +222,7 @@ impl Bar {
 
     /// Re-applies the geometry when the compositor's hug radius or outer gap changed; true when it did.
     pub fn tick(&mut self, cfg: &Config) -> bool {
-        let wanted = geometry_for(
-            cfg,
-            &self.output,
-            self.autohide.collapsed,
-            &self.controls.compositor.state(),
-        );
+        let wanted = geometry_for(cfg, &self.output, self.autohide.collapsed, &self.controls.compositor.state());
         if wanted == self.applied {
             return false;
         }
@@ -289,9 +248,7 @@ impl Bar {
             ActionKind::Toggle => action.item.map_or(BarPress::Nothing, BarPress::Panel),
             ActionKind::Overview => BarPress::Overview,
             ActionKind::Workspace => {
-                self.controls
-                    .compositor
-                    .focus_workspace(action.workspace, true);
+                self.controls.compositor.focus_workspace(action.workspace, true);
                 BarPress::Nothing
             }
             ActionKind::None => BarPress::Nothing,
@@ -312,8 +269,8 @@ impl Bar {
                 if let Some(audio) = &self.controls.audio
                     && audio.sink_id() != 0
                 {
-                    let next = (audio.sink().percent + if up { VOLUME_STEP } else { -VOLUME_STEP })
-                        .clamp(0, VOLUME_MAX);
+                    let next =
+                        (audio.sink().percent + if up { VOLUME_STEP } else { -VOLUME_STEP }).clamp(0, VOLUME_MAX);
                     audio.set_volume(audio.sink_id(), next);
                 }
             }
@@ -321,13 +278,8 @@ impl Bar {
                 if let Some(b) = &self.controls.brightness
                     && b.available_on(&self.output)
                 {
-                    let next = (b.percent_on(&self.output)
-                        + if up {
-                            BRIGHTNESS_STEP
-                        } else {
-                            -BRIGHTNESS_STEP
-                        })
-                    .clamp(0, 100);
+                    let next = (b.percent_on(&self.output) + if up { BRIGHTNESS_STEP } else { -BRIGHTNESS_STEP })
+                        .clamp(0, 100);
                     b.set_on(&self.output, next);
                 }
             }
@@ -359,8 +311,7 @@ impl Bar {
         }
         let style = style_spec(cfg.bar_style, true);
         self.model.set_style(&style);
-        self.model
-            .set_expand_all(expand_widgets_for(cfg, &self.output));
+        self.model.set_expand_all(expand_widgets_for(cfg, &self.output));
         self.model.set_open(open, now);
         if self.autohide.enabled {
             let want_shown = self.pointer.is_some() || open.is_some() || keep_shown;
@@ -370,11 +321,7 @@ impl Bar {
                     self.autohide.collapsed = false;
                     self.apply_geometry(cfg);
                 }
-                let (target, ms) = if want_shown {
-                    (1.0, AUTOHIDE_REVEAL_MS)
-                } else {
-                    (0.0, AUTOHIDE_HIDE_MS)
-                };
+                let (target, ms) = if want_shown { (1.0, AUTOHIDE_REVEAL_MS) } else { (0.0, AUTOHIDE_HIDE_MS) };
                 let faded = self.autohide.faded.clone();
                 let from = self.autohide.opacity.get();
                 self.animations.animate(
@@ -392,35 +339,18 @@ impl Bar {
         if !self.window.begin(egl, renderer) {
             return false;
         }
-        let offset = if self.autohide.enabled {
-            style.top_margin as f32
-        } else {
-            0.0
-        };
+        let offset = if self.autohide.enabled { style.top_margin as f32 } else { 0.0 };
         let (width, height) = (self.window.width as f32, bar_layout::HEIGHT as f32);
         let scale = self.window.scale;
         {
             let mut frame = self.canvas.begin(renderer, scale);
-            frame.set_opacity(if self.autohide.enabled {
-                self.autohide.opacity.get()
-            } else {
-                1.0
-            });
+            frame.set_opacity(if self.autohide.enabled { self.autohide.opacity.get() } else { 1.0 });
             self.model.refresh(now);
             let pointer = self.pointer.map(|(x, y)| (x, y - offset as f64));
-            self.model
-                .hover(pointer.map(|p| p.0), pointer.map(|p| p.1), now);
+            self.model.hover(pointer.map(|p| p.0), pointer.map(|p| p.1), now);
             self.model.tick(now);
             self.model.layout(&mut frame, width);
-            frame.begin_group(
-                Rect {
-                    x: 0.0,
-                    y: offset,
-                    w: width,
-                    h: height,
-                },
-                GroupOptions::default(),
-            );
+            frame.begin_group(Rect { x: 0.0, y: offset, w: width, h: height }, GroupOptions::default());
             let f = self.model.frame();
             frame_base(&mut frame, &style, &f, width, height);
             paint(&mut frame, &self.model);
@@ -465,67 +395,34 @@ mod tests {
 
     #[test]
     fn bar_apply_config_reads_new() {
-        let compositor = CompositorState {
-            hug_radius_px: 12,
-            gaps_out_px: Some(14),
-            ..Default::default()
-        };
-        let continuous = Config {
-            bar_style: BarStyle::Continuous,
-            autohide: false,
-            ..Default::default()
-        };
-        let okinami = Config {
-            bar_style: BarStyle::Okinami,
-            ..continuous.clone()
-        };
-        let hidden = Config {
-            autohide: true,
-            ..okinami.clone()
-        };
+        let compositor = CompositorState { hug_radius_px: 12, gaps_out_px: Some(14), ..Default::default() };
+        let continuous = Config { bar_style: BarStyle::Continuous, autohide: false, ..Default::default() };
+        let okinami = Config { bar_style: BarStyle::Okinami, ..continuous.clone() };
+        let hidden = Config { autohide: true, ..okinami.clone() };
 
         let a = geometry_for(&continuous, "DP-1", false, &compositor);
-        assert_eq!(
-            a.geometry,
-            Geometry {
-                height: 40,
-                margin_top: 10,
-                exclusive_zone: 40
-            }
-        );
+        assert_eq!(a.geometry, Geometry { height: 40, margin_top: 10, exclusive_zone: 40 });
         assert_eq!(a.side_margin, 14, "gaps_out replaces the style margin");
         let b = geometry_for(&okinami, "DP-1", false, &compositor);
         assert_eq!(
             b.geometry,
-            Geometry {
-                height: 52,
-                margin_top: 0,
-                exclusive_zone: 40
-            },
+            Geometry { height: 52, margin_top: 0, exclusive_zone: 40 },
             "okinami hugs and sits flush"
         );
         assert_eq!(b.side_margin, 0);
         let c = geometry_for(&hidden, "DP-1", false, &compositor);
         assert_eq!(
             c.geometry,
-            Geometry {
-                height: 40,
-                margin_top: 0,
-                exclusive_zone: 0
-            },
+            Geometry { height: 40, margin_top: 0, exclusive_zone: 0 },
             "autohide reserves nothing and drops the hug"
         );
         assert_eq!(
-            geometry_for(&hidden, "DP-1", true, &compositor)
-                .geometry
-                .height,
+            geometry_for(&hidden, "DP-1", true, &compositor).geometry.height,
             1,
             "collapsed autohide is a strip"
         );
         assert_eq!(
-            geometry_for(&continuous, "DP-1", true, &compositor)
-                .geometry
-                .height,
+            geometry_for(&continuous, "DP-1", true, &compositor).geometry.height,
             40,
             "collapse means nothing without autohide"
         );

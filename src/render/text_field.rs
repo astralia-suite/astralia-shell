@@ -34,8 +34,7 @@ pub fn text_field_secret_reserve(text: &mut String, extra: usize) {
     if needed <= text.capacity() {
         return;
     }
-    let mut grown =
-        String::with_capacity(needed.max(TEXT_FIELD_SECRET_CAPACITY).next_power_of_two());
+    let mut grown = String::with_capacity(needed.max(TEXT_FIELD_SECRET_CAPACITY).next_power_of_two());
     grown.push_str(text);
     text_field_wipe(text);
     *text = grown;
@@ -137,30 +136,18 @@ pub fn text_cursor_clamp(text: &str, c: &mut TextCursor) {
 pub fn text_cursor_move(text: &str, c: &mut TextCursor, dir: CursorDir, extend: bool) {
     text_cursor_clamp(text, c);
     if !extend && c.has_selection() {
-        let to = if dir == CursorDir::Left {
-            c.begin()
-        } else {
-            c.end()
-        };
+        let to = if dir == CursorDir::Left { c.begin() } else { c.end() };
         move_to(c, to, false);
         return;
     }
-    let to = if dir == CursorDir::Left {
-        prev_boundary(text, c.pos)
-    } else {
-        next_boundary(text, c.pos)
-    };
+    let to = if dir == CursorDir::Left { prev_boundary(text, c.pos) } else { next_boundary(text, c.pos) };
     move_to(c, to, extend);
 }
 
 /// To the start of the previous word, or the end of the next one.
 pub fn text_cursor_move_word(text: &str, c: &mut TextCursor, dir: CursorDir, extend: bool) {
     text_cursor_clamp(text, c);
-    let to = if dir == CursorDir::Left {
-        prev_word(text, c.pos)
-    } else {
-        next_word(text, c.pos)
-    };
+    let to = if dir == CursorDir::Left { prev_word(text, c.pos) } else { next_word(text, c.pos) };
     move_to(c, to, extend);
 }
 
@@ -256,16 +243,12 @@ pub fn text_cursor_selected_text(text: &str, c: &TextCursor) -> String {
 
 /// Byte offset of the `char_index`th character, or the text length past the end.
 pub fn text_field_byte_offset(text: &str, char_index: usize) -> usize {
-    text.char_indices()
-        .nth(char_index)
-        .map_or(text.len(), |(i, _)| i)
+    text.char_indices().nth(char_index).map_or(text.len(), |(i, _)| i)
 }
 
 /// Number of characters that start before `byte`.
 pub fn text_field_char_index(text: &str, byte: usize) -> usize {
-    (0..byte.min(text.len()))
-        .filter(|&i| !is_continuation(text, i))
-        .count()
+    (0..byte.min(text.len())).filter(|&i| !is_continuation(text, i)).count()
 }
 
 pub fn text_field_utf8_len(text: &str) -> usize {
@@ -381,10 +364,7 @@ fn type_anim_owner(base: u64, index: usize, prop: u64) -> u64 {
 
 fn type_anim_push(a: &mut TextFieldTypeAnim, am: &mut AnimationManager, owner_base: u64) {
     let idx = a.chars.len();
-    let ch = TextFieldCharAnim {
-        scale: value(0.0),
-        slide_x: value(TEXT_FIELD_POP_SLIDE_OFFSET_PX),
-    };
+    let ch = TextFieldCharAnim { scale: value(0.0), slide_x: value(TEXT_FIELD_POP_SLIDE_OFFSET_PX) };
     am.animate(
         0.0,
         1.0,
@@ -415,12 +395,7 @@ fn type_anim_pop(a: &mut TextFieldTypeAnim, am: &mut AnimationManager, owner_bas
 }
 
 /// Matches the animation list to the character count: new characters pop in, removed ones drop.
-pub fn text_field_type_anim_sync(
-    a: &mut TextFieldTypeAnim,
-    am: &mut AnimationManager,
-    owner_base: u64,
-    text: &str,
-) {
+pub fn text_field_type_anim_sync(a: &mut TextFieldTypeAnim, am: &mut AnimationManager, owner_base: u64, text: &str) {
     let target = text_field_utf8_len(text);
     while a.chars.len() > target {
         type_anim_pop(a, am, owner_base);
@@ -431,38 +406,21 @@ pub fn text_field_type_anim_sync(
 }
 
 /// Like `sync`, but every character is shown at rest with no animation.
-pub fn text_field_type_anim_settle(
-    a: &mut TextFieldTypeAnim,
-    am: &mut AnimationManager,
-    owner_base: u64,
-    text: &str,
-) {
+pub fn text_field_type_anim_settle(a: &mut TextFieldTypeAnim, am: &mut AnimationManager, owner_base: u64, text: &str) {
     text_field_type_anim_clear(a, am, owner_base);
     for _ in 0..text_field_utf8_len(text) {
-        a.chars.push(TextFieldCharAnim {
-            scale: value(1.0),
-            slide_x: value(0.0),
-        });
+        a.chars.push(TextFieldCharAnim { scale: value(1.0), slide_x: value(0.0) });
     }
 }
 
-pub fn text_field_type_anim_clear(
-    a: &mut TextFieldTypeAnim,
-    am: &mut AnimationManager,
-    owner_base: u64,
-) {
+pub fn text_field_type_anim_clear(a: &mut TextFieldTypeAnim, am: &mut AnimationManager, owner_base: u64) {
     while !a.chars.is_empty() {
         type_anim_pop(a, am, owner_base);
     }
 }
 
 /// The row's x for this frame: the first anchor is taken as is, later changes tween to it.
-pub fn text_field_row_slide(
-    s: &mut TextFieldRowSlide,
-    am: &mut AnimationManager,
-    owner: u64,
-    anchor_x: f32,
-) -> f32 {
+pub fn text_field_row_slide(s: &mut TextFieldRowSlide, am: &mut AnimationManager, owner: u64, anchor_x: f32) -> f32 {
     if !s.primed {
         s.primed = true;
         s.target = anchor_x;
@@ -472,24 +430,12 @@ pub fn text_field_row_slide(
     if anchor_x != s.target {
         s.target = anchor_x;
         am.cancel_owner(owner);
-        am.animate(
-            s.x.get(),
-            anchor_x,
-            TEXT_FIELD_ROW_SLIDE_MS,
-            Easing::EaseOutCubic,
-            writer(&s.x),
-            None,
-            owner,
-        );
+        am.animate(s.x.get(), anchor_x, TEXT_FIELD_ROW_SLIDE_MS, Easing::EaseOutCubic, writer(&s.x), None, owner);
     }
     s.x.get()
 }
 
-pub fn text_field_row_slide_reset(
-    s: &mut TextFieldRowSlide,
-    am: &mut AnimationManager,
-    owner: u64,
-) {
+pub fn text_field_row_slide_reset(s: &mut TextFieldRowSlide, am: &mut AnimationManager, owner: u64) {
     am.cancel_owner(owner);
     s.primed = false;
     s.x.set(0.0);
@@ -513,10 +459,7 @@ mod tests {
         assert_eq!(text.capacity(), cap, "capacity kept");
         // SAFETY: `text` still owns the `cap` bytes at `ptr`.
         let bytes = unsafe { std::slice::from_raw_parts(ptr, cap) };
-        assert!(
-            bytes.iter().all(|&b| b == 0),
-            "every byte zero, including the one backspace left"
-        );
+        assert!(bytes.iter().all(|&b| b == 0), "every byte zero, including the one backspace left");
         let mut empty = String::new();
         text_field_wipe(&mut empty);
         assert!(empty.is_empty());
@@ -540,15 +483,9 @@ mod tests {
         assert!(cursor.pos == 3 && cursor.anchor == 1 && cursor.has_selection());
         assert_eq!(text_cursor_selected_text(text, &cursor), "ñ");
         text_cursor_move(text, &mut cursor, CursorDir::Left, false);
-        assert!(
-            cursor.pos == 1 && !cursor.has_selection(),
-            "collapses to the start"
-        );
+        assert!(cursor.pos == 1 && !cursor.has_selection(), "collapses to the start");
 
-        let mut stale = TextCursor {
-            pos: 99,
-            anchor: 99,
-        };
+        let mut stale = TextCursor { pos: 99, anchor: 99 };
         text_cursor_clamp(text, &mut stale);
         assert!(stale.pos == text.len() && stale.anchor == text.len());
 
@@ -581,12 +518,7 @@ mod tests {
         let mut edit = String::from("abcd");
         let mut at = TextCursor::default();
         text_cursor_set(&edit, &mut at, 2, false);
-        assert!(
-            text_cursor_insert(&mut edit, &mut at, "XY")
-                && edit == "abXYcd"
-                && at.pos == 4
-                && at.anchor == 4
-        );
+        assert!(text_cursor_insert(&mut edit, &mut at, "XY") && edit == "abXYcd" && at.pos == 4 && at.anchor == 4);
         assert!(!text_cursor_insert(&mut edit, &mut at, ""));
         text_cursor_set(&edit, &mut at, 1, false);
         text_cursor_set(&edit, &mut at, 5, true);
@@ -630,43 +562,17 @@ mod tests {
 
     #[test]
     fn handle_key_edits() {
-        let mut f = TextFieldState {
-            text: "añ".into(),
-            error_message: "bad".into(),
-            ..Default::default()
-        };
-        let key = |kind, text: &str| KeyEvent {
-            kind,
-            text: text.into(),
-            ..Default::default()
-        };
-        assert_eq!(
-            text_field_handle_key(&mut f, &key(KeyKind::Backspace, "")),
-            TextFieldResult::Changed
-        );
+        let mut f = TextFieldState { text: "añ".into(), error_message: "bad".into(), ..Default::default() };
+        let key = |kind, text: &str| KeyEvent { kind, text: text.into(), ..Default::default() };
+        assert_eq!(text_field_handle_key(&mut f, &key(KeyKind::Backspace, "")), TextFieldResult::Changed);
         assert_eq!((f.text.as_str(), f.error_message.as_str()), ("a", ""));
-        assert_eq!(
-            text_field_handle_key(&mut f, &key(KeyKind::Preedit, "k")),
-            TextFieldResult::Changed
-        );
+        assert_eq!(text_field_handle_key(&mut f, &key(KeyKind::Preedit, "k")), TextFieldResult::Changed);
         assert_eq!(f.preedit, "k");
-        assert_eq!(
-            text_field_handle_key(&mut f, &key(KeyKind::Text, "か")),
-            TextFieldResult::Changed
-        );
+        assert_eq!(text_field_handle_key(&mut f, &key(KeyKind::Text, "か")), TextFieldResult::Changed);
         assert_eq!((f.text.as_str(), f.preedit.as_str()), ("aか", ""));
-        assert_eq!(
-            text_field_handle_key(&mut f, &key(KeyKind::Enter, "")),
-            TextFieldResult::Committed
-        );
-        assert_eq!(
-            text_field_handle_key(&mut f, &key(KeyKind::Escape, "")),
-            TextFieldResult::Cancelled
-        );
-        assert_eq!(
-            text_field_handle_key(&mut f, &key(KeyKind::Tab, "")),
-            TextFieldResult::None
-        );
+        assert_eq!(text_field_handle_key(&mut f, &key(KeyKind::Enter, "")), TextFieldResult::Committed);
+        assert_eq!(text_field_handle_key(&mut f, &key(KeyKind::Escape, "")), TextFieldResult::Cancelled);
+        assert_eq!(text_field_handle_key(&mut f, &key(KeyKind::Tab, "")), TextFieldResult::None);
     }
 
     #[test]
@@ -676,15 +582,9 @@ mod tests {
         let start = Instant::now();
         text_field_type_anim_sync(&mut a, &mut am, 100, "añ");
         assert_eq!(a.chars.len(), 2);
-        assert_eq!(
-            (a.chars[1].scale.get(), a.chars[1].slide_x.get()),
-            (0.0, TEXT_FIELD_POP_SLIDE_OFFSET_PX)
-        );
+        assert_eq!((a.chars[1].scale.get(), a.chars[1].slide_x.get()), (0.0, TEXT_FIELD_POP_SLIDE_OFFSET_PX));
         am.tick(start + Duration::from_secs(1));
-        assert_eq!(
-            (a.chars[1].scale.get(), a.chars[1].slide_x.get()),
-            (1.0, 0.0)
-        );
+        assert_eq!((a.chars[1].scale.get(), a.chars[1].slide_x.get()), (1.0, 0.0));
         text_field_type_anim_sync(&mut a, &mut am, 100, "a");
         assert_eq!(a.chars.len(), 1);
         text_field_type_anim_settle(&mut a, &mut am, 100, "abc");

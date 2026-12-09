@@ -64,13 +64,7 @@ impl Notifications {
         output: &WlOutput,
     ) -> Notifications {
         let surface = compositor.create_surface(qh);
-        let layer = layer_shell.create_layer_surface(
-            qh,
-            surface,
-            Layer::Top,
-            Some(LAYER_NAMESPACE),
-            Some(output),
-        );
+        let layer = layer_shell.create_layer_surface(qh, surface, Layer::Top, Some(LAYER_NAMESPACE), Some(output));
         layer.set_anchor(Anchor::BOTTOM | Anchor::RIGHT);
         layer.set_size(SURFACE_W as u32, SURFACE_H as u32);
         layer.set_margin(0, cfg::MARGIN_RIGHT, cfg::MARGIN_BOTTOM, 0);
@@ -97,8 +91,7 @@ impl Notifications {
     }
 
     pub fn configure(&mut self, egl: &Egl, width: i32) {
-        self.window
-            .configure(egl, if width > 0 { width } else { SURFACE_W });
+        self.window.configure(egl, if width > 0 { width } else { SURFACE_W });
     }
 
     /// Paints the stack and updates the input region; true while anything animates.
@@ -119,15 +112,7 @@ impl Notifications {
         let mut frame = self.canvas.begin(renderer, self.window.scale);
         let layout = layout_notifications(&mut frame, model, &self.view, SURFACE_H as f32);
         let origin = SURFACE_H as f32 - layout.height;
-        frame.begin_group(
-            Rect {
-                x: 0.0,
-                y: origin,
-                w: SURFACE_W as f32,
-                h: layout.height,
-            },
-            GroupOptions::default(),
-        );
+        frame.begin_group(Rect { x: 0.0, y: origin, w: SURFACE_W as f32, h: layout.height }, GroupOptions::default());
         view::paint(&mut frame, model, &self.view, &layout);
         frame.end_group();
         frame.flush();

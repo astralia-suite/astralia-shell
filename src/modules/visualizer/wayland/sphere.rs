@@ -3,8 +3,8 @@
 use glow::HasContext;
 
 use super::shaders::{
-    Colors, FULLSCREEN_VS, PRESENT_FS, PRESENT_VS, SPHERE1_SPLAT_FS, bind_sampler, draw_quad,
-    f32_bytes, glow_fs, program, quad_vbo, set_f, set_f2, set_f3, set_i, sphere1_vs, sphere2_fs,
+    Colors, FULLSCREEN_VS, PRESENT_FS, PRESENT_VS, SPHERE1_SPLAT_FS, bind_sampler, draw_quad, f32_bytes, glow_fs,
+    program, quad_vbo, set_f, set_f2, set_f3, set_i, sphere1_vs, sphere2_fs,
 };
 use crate::config::settings::VisualizerParams;
 use crate::config::visualizer_config::{CANVAS_FRACTION, CANVAS_MIN};
@@ -87,21 +87,13 @@ impl Sphere {
         );
         let (Some(sphere1), Some(sphere2), Some(glow), Some(present)) = compiled else {
             ::log::error!("visualizer_sphere: shader compile failed");
-            for p in [compiled.0, compiled.1, compiled.2, compiled.3]
-                .into_iter()
-                .flatten()
-            {
+            for p in [compiled.0, compiled.1, compiled.2, compiled.3].into_iter().flatten() {
                 // SAFETY: the context is current.
                 unsafe { gl.delete_program(p) };
             }
             return false;
         };
-        self.programs = Some(Programs {
-            sphere1,
-            sphere2,
-            glow,
-            present,
-        });
+        self.programs = Some(Programs { sphere1, sphere2, glow, present });
         self.vbo = quad_vbo(gl);
         // SAFETY: the context is current.
         self.particle_vbo = unsafe { gl.create_buffer().ok() };
@@ -129,10 +121,7 @@ impl Sphere {
                     gl.delete_program(program);
                 }
             }
-            for vbo in [self.vbo.take(), self.particle_vbo.take()]
-                .into_iter()
-                .flatten()
-            {
+            for vbo in [self.vbo.take(), self.particle_vbo.take()].into_iter().flatten() {
                 gl.delete_buffer(vbo);
             }
         }
@@ -148,11 +137,8 @@ impl Sphere {
         // SAFETY: the context is current.
         unsafe {
             for i in 0..3 {
-                let (internal, ty) = if i == 0 {
-                    (glow::RGBA32F as i32, glow::FLOAT)
-                } else {
-                    (glow::RGBA as i32, glow::UNSIGNED_BYTE)
-                };
+                let (internal, ty) =
+                    if i == 0 { (glow::RGBA32F as i32, glow::FLOAT) } else { (glow::RGBA as i32, glow::UNSIGNED_BYTE) };
                 let tex = gl.create_texture().ok();
                 gl.bind_texture(glow::TEXTURE_2D, tex);
                 gl.tex_image_2d(
@@ -176,13 +162,7 @@ impl Sphere {
                 }
                 let fbo = gl.create_framebuffer().ok();
                 gl.bind_framebuffer(glow::FRAMEBUFFER, fbo);
-                gl.framebuffer_texture_2d(
-                    glow::FRAMEBUFFER,
-                    glow::COLOR_ATTACHMENT0,
-                    glow::TEXTURE_2D,
-                    tex,
-                    0,
-                );
+                gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, tex, 0);
                 self.targets.tex[i] = tex;
                 self.targets.fbo[i] = fbo;
             }
@@ -270,9 +250,7 @@ impl Sphere {
             gl.bind_framebuffer(glow::FRAMEBUFFER, fbo0);
             gl.use_program(Some(p.sphere1));
         }
-        Self::set_audio_uniforms(
-            gl, p.sphere1, audio, audio_size, tick, canvas, params, colors,
-        );
+        Self::set_audio_uniforms(gl, p.sphere1, audio, audio_size, tick, canvas, params, colors);
         // SAFETY: as above.
         unsafe {
             gl.enable(glow::BLEND);
@@ -287,9 +265,7 @@ impl Sphere {
             gl.bind_framebuffer(glow::FRAMEBUFFER, fbo1);
             gl.use_program(Some(p.sphere2));
         }
-        Self::set_audio_uniforms(
-            gl, p.sphere2, audio, audio_size, tick, canvas, params, colors,
-        );
+        Self::set_audio_uniforms(gl, p.sphere2, audio, audio_size, tick, canvas, params, colors);
         bind_sampler(gl, p.sphere2, "tex", 0, tex0);
         draw_quad(gl, vbo);
 
@@ -337,30 +313,15 @@ mod tests {
         assert_eq!(particle_thin_hash(3.0, 7.0), 507.0 / 1024.0);
         assert_eq!(particle_thin_hash(120.0, 45.0), 0.4765625);
         assert_eq!(particle_thin_hash(511.0, 2.0), 293.0 / 2048.0);
-        assert_eq!(
-            particle_points(4, 0.0).len(),
-            4 * 4 * 2,
-            "a thin of 0 keeps every point"
-        );
+        assert_eq!(particle_points(4, 0.0).len(), 4 * 4 * 2, "a thin of 0 keeps every point");
         let thinned = particle_points(64, 0.5).len() / 2;
-        assert!(
-            thinned > 0 && thinned < 64 * 64,
-            "a thin drops part of the grid"
-        );
-        assert_eq!(
-            &particle_points(2, 0.0)[..4],
-            &[0.5, 0.5, 1.5, 0.5],
-            "points sit at texel centres, row by row"
-        );
+        assert!(thinned > 0 && thinned < 64 * 64, "a thin drops part of the grid");
+        assert_eq!(&particle_points(2, 0.0)[..4], &[0.5, 0.5, 1.5, 0.5], "points sit at texel centres, row by row");
     }
 
     #[test]
     fn sphere_canvas_size() {
-        assert_eq!(
-            canvas_size(1000, 800),
-            560,
-            "the smaller side times the fraction"
-        );
+        assert_eq!(canvas_size(1000, 800), 560, "the smaller side times the fraction");
         assert_eq!(canvas_size(100, 2000), 200, "never below the minimum");
     }
 }

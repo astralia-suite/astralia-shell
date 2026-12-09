@@ -26,11 +26,7 @@ fn url_encode(text: &str) -> String {
 
 pub fn make_search_url(text: &str, base: &str) -> String {
     let t = text.trim();
-    if t.is_empty() {
-        String::new()
-    } else {
-        format!("{base}{}", url_encode(t))
-    }
+    if t.is_empty() { String::new() } else { format!("{base}{}", url_encode(t)) }
 }
 
 /// `^[a-zA-Z][a-zA-Z0-9+.-]*://`
@@ -52,18 +48,14 @@ fn port_or_path_tail(rest: &str) -> bool {
 fn is_ipv4(t: &str) -> bool {
     let end = t.find([':', '/']).unwrap_or(t.len());
     let parts: Vec<&str> = t[..end].split('.').collect();
-    parts.len() == 4
-        && parts
-            .iter()
-            .all(|p| (1..=3).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()))
+    parts.len() == 4 && parts.iter().all(|p| (1..=3).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// `^[^\s@]+\.[^\s@]+$`
 fn is_host_tld(t: &str) -> bool {
     !t.contains('@')
         && !t.contains(char::is_whitespace)
-        && t.char_indices()
-            .any(|(i, c)| c == '.' && i > 0 && i + 1 < t.len())
+        && t.char_indices().any(|(i, c)| c == '.' && i > 0 && i + 1 < t.len())
 }
 
 /// `^[^\s/]+:\d+(?:/.*)?$`
@@ -94,20 +86,12 @@ pub fn normalize_url(text: &str) -> String {
         return String::new();
     }
     let localhost = t.strip_prefix("localhost").is_some_and(port_or_path_tail);
-    if localhost || is_ipv4(t) || is_host_tld(t) || is_host_port(t) {
-        format!("http://{t}")
-    } else {
-        String::new()
-    }
+    if localhost || is_ipv4(t) || is_host_tld(t) || is_host_port(t) { format!("http://{t}") } else { String::new() }
 }
 
 pub fn app_command(entry: &DesktopEntry) -> String {
     let command = strip_field_codes(&entry.exec);
-    if entry.terminal {
-        format!("{} {command}", cfg::TERMINAL)
-    } else {
-        command
-    }
+    if entry.terminal { format!("{} {command}", cfg::TERMINAL) } else { command }
 }
 
 fn spawn_with(app: &str, arg: &str) {
@@ -147,11 +131,9 @@ pub fn launch_submenu_action(entry: &SubmenuEntry, visits: &mut VisitStore) {
         SubmenuAction::FileOpen => spawn_with(cfg::OPEN, &entry.path),
         SubmenuAction::DirOpenFileManager => spawn_with(cfg::FILE_MANAGER, &entry.path),
         SubmenuAction::DirOpenEditor => spawn_with(cfg::EDITOR, &entry.path),
-        SubmenuAction::DirOpenTerminal => spawn_detached(&format!(
-            "cd {} && exec {}",
-            shell_quote(&entry.path),
-            cfg::TERMINAL
-        )),
+        SubmenuAction::DirOpenTerminal => {
+            spawn_detached(&format!("cd {} && exec {}", shell_quote(&entry.path), cfg::TERMINAL))
+        }
         _ => return,
     }
     visits.record(&visit_store_file_key(&entry.path));
@@ -171,59 +153,18 @@ mod tests {
 
     #[test]
     fn launcher_launch_urls() {
-        assert_eq!(
-            normalize_url("example.com"),
-            "http://example.com",
-            "bare host"
-        );
-        assert_eq!(
-            normalize_url("https://a.b/c"),
-            "https://a.b/c",
-            "scheme kept"
-        );
-        assert_eq!(
-            normalize_url("//example.com"),
-            "https://example.com",
-            "scheme-relative"
-        );
-        assert_eq!(
-            normalize_url("localhost:8080"),
-            "http://localhost:8080",
-            "localhost"
-        );
-        assert_eq!(
-            normalize_url("192.168.1.1:9000/path"),
-            "http://192.168.1.1:9000/path",
-            "ipv4 with port"
-        );
-        assert_eq!(
-            normalize_url("host:1234"),
-            "http://host:1234",
-            "host with port"
-        );
-        assert!(
-            normalize_url("two words").is_empty() && normalize_url("").is_empty(),
-            "spaces and empty are not URLs"
-        );
-        assert!(
-            normalize_url("plainword").is_empty() && normalize_url("a@b.c").is_empty(),
-            "no host shape, no URL"
-        );
-        assert_eq!(
-            make_search_url(" a b ", "q="),
-            "q=a%20b",
-            "search URL encodes"
-        );
+        assert_eq!(normalize_url("example.com"), "http://example.com", "bare host");
+        assert_eq!(normalize_url("https://a.b/c"), "https://a.b/c", "scheme kept");
+        assert_eq!(normalize_url("//example.com"), "https://example.com", "scheme-relative");
+        assert_eq!(normalize_url("localhost:8080"), "http://localhost:8080", "localhost");
+        assert_eq!(normalize_url("192.168.1.1:9000/path"), "http://192.168.1.1:9000/path", "ipv4 with port");
+        assert_eq!(normalize_url("host:1234"), "http://host:1234", "host with port");
+        assert!(normalize_url("two words").is_empty() && normalize_url("").is_empty(), "spaces and empty are not URLs");
+        assert!(normalize_url("plainword").is_empty() && normalize_url("a@b.c").is_empty(), "no host shape, no URL");
+        assert_eq!(make_search_url(" a b ", "q="), "q=a%20b", "search URL encodes");
         assert!(make_search_url("", "q=").is_empty(), "empty search URL");
-        assert!(
-            shell_quote("it's") == "'it'\\''s'" && shell_quote("").len() == 2,
-            "shell quoting"
-        );
-        assert_eq!(
-            shell_quote("Bob's Files"),
-            "'Bob'\\''s Files'",
-            "shell quoting with spaces"
-        );
+        assert!(shell_quote("it's") == "'it'\\''s'" && shell_quote("").len() == 2, "shell quoting");
+        assert_eq!(shell_quote("Bob's Files"), "'Bob'\\''s Files'", "shell quoting with spaces");
         let htop = DesktopEntry {
             id: "htop.desktop".into(),
             name: "htop".into(),
@@ -242,11 +183,7 @@ mod tests {
             exec: "x --flag".into(),
             ..DesktopEntry::default()
         };
-        assert_eq!(
-            app_command(&plain),
-            "x --flag",
-            "plain apps run as they are"
-        );
+        assert_eq!(app_command(&plain), "x --flag", "plain apps run as they are");
         assert!(
             !launch_non_drun(LauncherMode::Run, "")
                 && !launch_non_drun(LauncherMode::Google, "")

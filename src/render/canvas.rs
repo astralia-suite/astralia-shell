@@ -23,13 +23,7 @@ pub struct TextStyle {
 
 impl Default for TextStyle {
     fn default() -> Self {
-        TextStyle {
-            family: FontFamily::Text,
-            px: 13,
-            bold: false,
-            max_width: 0,
-            wrap: false,
-        }
+        TextStyle { family: FontFamily::Text, px: 13, bold: false, max_width: 0, wrap: false }
     }
 }
 
@@ -53,12 +47,7 @@ pub struct GroupOptions {
 
 impl Default for GroupOptions {
     fn default() -> Self {
-        GroupOptions {
-            scale: 1.0,
-            clip: false,
-            radius: 0.0,
-            rotation: 0.0,
-        }
+        GroupOptions { scale: 1.0, clip: false, radius: 0.0, rotation: 0.0 }
     }
 }
 

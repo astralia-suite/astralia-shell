@@ -9,9 +9,7 @@ pub struct Signal<A: ?Sized = ()> {
 
 impl<A: ?Sized> Default for Signal<A> {
     fn default() -> Self {
-        Signal {
-            handlers: RefCell::new(Vec::new()),
-        }
+        Signal { handlers: RefCell::new(Vec::new()) }
     }
 }
 

@@ -14,11 +14,7 @@ pub struct FileEntry {
 pub fn basename_of(path: &str) -> String {
     let p = path.trim_end_matches('/');
     if p.is_empty() {
-        return if path.is_empty() {
-            String::new()
-        } else {
-            "/".into()
-        };
+        return if path.is_empty() { String::new() } else { "/".into() };
     }
     p.rsplit_once('/').map_or(p, |(_, name)| name).to_string()
 }
@@ -94,11 +90,7 @@ pub fn split_query_parts(query: &str) -> Vec<String> {
     if !q.contains('*') {
         return vec![q.to_string()];
     }
-    q.split('*')
-        .map(|p| p.trim_matches(' '))
-        .filter(|p| !p.is_empty())
-        .map(String::from)
-        .collect()
+    q.split('*').map(|p| p.trim_matches(' ')).filter(|p| !p.is_empty()).map(String::from).collect()
 }
 
 pub fn score_path(name: &str, query: &str) -> f32 {
@@ -163,11 +155,7 @@ pub fn fd_search_argv(
     }
     argv.extend([
         "--".to_string(),
-        if pattern.is_empty() {
-            "*".into()
-        } else {
-            pattern.to_string()
-        },
+        if pattern.is_empty() { "*".into() } else { pattern.to_string() },
         root.to_string(),
     ]);
     argv
@@ -178,12 +166,7 @@ pub fn fd_search_parse_output(raw: &str, is_dir: bool) -> Vec<FileEntry> {
     raw.lines()
         .map(|l| l.trim_matches([' ', '\t']))
         .filter(|l| !l.is_empty())
-        .map(|path| FileEntry {
-            name: basename_of(path),
-            path: path.to_string(),
-            is_dir,
-            score: 0.0,
-        })
+        .map(|path| FileEntry { name: basename_of(path), path: path.to_string(), is_dir, score: 0.0 })
         .collect()
 }
 
@@ -193,19 +176,11 @@ pub fn list_directory(path: &str, want_dirs: bool) -> Vec<FileEntry> {
         return Vec::new();
     };
     read.flatten()
-        .filter(|e| {
-            e.file_type()
-                .is_ok_and(|t| if want_dirs { t.is_dir() } else { t.is_file() })
-        })
+        .filter(|e| e.file_type().is_ok_and(|t| if want_dirs { t.is_dir() } else { t.is_file() }))
         .take(cfg::LISTING_MAX_RESULTS as usize)
         .map(|e| {
             let full = e.path().to_string_lossy().into_owned();
-            FileEntry {
-                name: basename_of(&full),
-                path: full,
-                is_dir: want_dirs,
-                score: 0.0,
-            }
+            FileEntry { name: basename_of(&full), path: full, is_dir: want_dirs, score: 0.0 }
         })
         .collect()
 }
@@ -218,84 +193,36 @@ mod tests {
     fn launcher_text() {
         assert_eq!(elide("abcdef", 4), "abc…", "elide keeps max - 1 chars");
         assert_eq!(elide("héllo", 5), "héllo", "elide counts UTF-8 chars");
-        assert_eq!(
-            elide_middle("abcdefghij", 5),
-            "ab…ij",
-            "elide_middle keeps both ends"
-        );
-        assert_eq!(
-            collapse_home("/home/u/docs", "/home/u"),
-            "~/docs",
-            "home collapses"
-        );
-        assert_eq!(
-            collapse_home("/home/user2", "/home/u"),
-            "/home/user2",
-            "prefix without slash is kept"
-        );
-        assert!(
-            basename_of("/a/b/") == "b" && basename_of("/") == "/",
-            "basename_of"
-        );
-        assert_eq!(
-            basename_of("/home/user/file.txt"),
-            "file.txt",
-            "basename_of a file"
-        );
-        assert!(
-            parent_of("/a/b") == "/a" && parent_of("/a") == "/",
-            "parent_of"
-        );
+        assert_eq!(elide_middle("abcdefghij", 5), "ab…ij", "elide_middle keeps both ends");
+        assert_eq!(collapse_home("/home/u/docs", "/home/u"), "~/docs", "home collapses");
+        assert_eq!(collapse_home("/home/user2", "/home/u"), "/home/user2", "prefix without slash is kept");
+        assert!(basename_of("/a/b/") == "b" && basename_of("/") == "/", "basename_of");
+        assert_eq!(basename_of("/home/user/file.txt"), "file.txt", "basename_of a file");
+        assert!(parent_of("/a/b") == "/a" && parent_of("/a") == "/", "parent_of");
     }
 
     #[test]
     fn launcher_path_scoring() {
-        assert_eq!(
-            to_glob_pattern(" notes "),
-            "**/*notes*",
-            "glob wraps a bare word"
-        );
+        assert_eq!(to_glob_pattern(" notes "), "**/*notes*", "glob wraps a bare word");
         assert_eq!(to_glob_pattern("a/b"), "**/a/b", "glob anchors a path");
-        assert_eq!(
-            to_glob_pattern("/abs/path"),
-            "/abs/path",
-            "glob keeps an absolute path"
-        );
-        assert_eq!(
-            to_glob_pattern("**/already"),
-            "**/already",
-            "glob keeps an anchored pattern"
-        );
+        assert_eq!(to_glob_pattern("/abs/path"), "/abs/path", "glob keeps an absolute path");
+        assert_eq!(to_glob_pattern("**/already"), "**/already", "glob keeps an anchored pattern");
         assert!(to_glob_pattern("").is_empty(), "empty glob");
-        assert_eq!(
-            split_query_parts("Foo * bar"),
-            ["foo", "bar"],
-            "query splits on *"
-        );
+        assert_eq!(split_query_parts("Foo * bar"), ["foo", "bar"], "query splits on *");
         assert_eq!(split_query_parts("hello"), ["hello"], "single part");
         assert!(split_query_parts("").is_empty(), "no parts");
-        assert!(
-            score_path("report.pdf", "rep*pdf") > 0.0,
-            "ordered parts match"
-        );
-        assert!(
-            score_path("report.pdf", "pdf*rep") < 0.0,
-            "out of order parts fail"
-        );
+        assert!(score_path("report.pdf", "rep*pdf") > 0.0, "ordered parts match");
+        assert!(score_path("report.pdf", "pdf*rep") < 0.0, "out of order parts fail");
         assert!(
             score_path("notes.txt", "notes") > score_path("my-notes.txt", "notes"),
             "earlier path match scores higher"
         );
         assert!(
-            score_path("foobarxxxxxxxxxxxxxxxxxxxx", "foo*bar")
-                < score_path("fooxxxxxxxxxxxxxxxxxxxxbar", "foo*bar"),
+            score_path("foobarxxxxxxxxxxxxxxxxxxxx", "foo*bar") < score_path("fooxxxxxxxxxxxxxxxxxxxxbar", "foo*bar"),
             "tight parts score higher"
         );
         let parsed = fd_search_parse_output("/a/b\n\n  /c/d  \n", true);
-        assert!(
-            parsed.len() == 2 && parsed[1].name == "d" && parsed[1].is_dir,
-            "fd output parses"
-        );
+        assert!(parsed.len() == 2 && parsed[1].name == "d" && parsed[1].is_dir, "fd output parses");
     }
 
     #[test]
@@ -305,20 +232,10 @@ mod tests {
         std::fs::create_dir(dir.path().join("subdir")).unwrap();
         std::fs::write(dir.path().join("hello.txt"), "x").unwrap();
         let argv = fd_search_argv("**/*hello*", root, false, 10, 0, true);
-        assert_eq!(
-            argv.first().map(String::as_str),
-            Some("fd"),
-            "fd search argv starts with fd"
-        );
+        assert_eq!(argv.first().map(String::as_str), Some("fd"), "fd search argv starts with fd");
         let files = list_directory(root, false);
         let dirs = list_directory(root, true);
-        assert!(
-            files.len() == 1 && files[0].name == "hello.txt" && !files[0].is_dir,
-            "list_directory lists files"
-        );
-        assert!(
-            dirs.len() == 1 && dirs[0].name == "subdir" && dirs[0].is_dir,
-            "list_directory lists directories"
-        );
+        assert!(files.len() == 1 && files[0].name == "hello.txt" && !files[0].is_dir, "list_directory lists files");
+        assert!(dirs.len() == 1 && dirs[0].name == "subdir" && dirs[0].is_dir, "list_directory lists directories");
     }
 }

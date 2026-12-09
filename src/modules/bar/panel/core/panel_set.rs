@@ -65,11 +65,7 @@ impl PanelSet {
         let mut panel = Panel::new(content);
         let changed = self.on_changed.clone();
         panel.on_changed.set(Rc::new(move || changed.call()));
-        let (latest, state, changed) = (
-            self.latest.clone(),
-            self.on_state.clone(),
-            self.on_changed.clone(),
-        );
+        let (latest, state, changed) = (self.latest.clone(), self.on_state.clone(), self.on_changed.clone());
         panel.on_closed = Some(Box::new(move || {
             if latest.get() == Some(id) {
                 latest.set(None);
@@ -93,9 +89,7 @@ impl PanelSet {
     /// The panel opened last, while it is open and not closing.
     pub fn active_id(&self) -> Option<PanelId> {
         let id = self.latest.get()?;
-        self.find(id)
-            .filter(|p| p.is_open() && !p.closing())
-            .map(|_| id)
+        self.find(id).filter(|p| p.is_open() && !p.closing()).map(|_| id)
     }
 
     pub fn active(&mut self) -> Option<&mut Panel> {
@@ -112,10 +106,7 @@ impl PanelSet {
     }
 
     pub fn animating(&self) -> bool {
-        self.panels
-            .iter()
-            .flatten()
-            .any(|p| p.is_open() && p.animating())
+        self.panels.iter().flatten().any(|p| p.is_open() && p.animating())
     }
 
     /// Closes the open panel `id`, or opens it and closes the others.

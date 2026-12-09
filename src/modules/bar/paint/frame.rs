@@ -6,25 +6,9 @@ use crate::render::canvas::Canvas;
 use crate::render::geometry::Rect;
 
 /// Drawn under the items: islands hang from the rail, outline first, then their fill cut in with erase.
-pub fn frame_base(
-    canvas: &mut dyn Canvas,
-    style: &StyleSpec,
-    frame: &Frame,
-    width: f32,
-    height: f32,
-) {
+pub fn frame_base(canvas: &mut dyn Canvas, style: &StyleSpec, frame: &Frame, width: f32, height: f32) {
     if style.continuous {
-        paint_ringed(
-            canvas,
-            style,
-            Rect {
-                x: 0.0,
-                y: 0.0,
-                w: width,
-                h: height,
-            },
-            style.bg,
-        );
+        paint_ringed(canvas, style, Rect { x: 0.0, y: 0.0, w: width, h: height }, style.bg);
         return;
     }
     if !style.has_rail() {
@@ -32,23 +16,10 @@ pub fn frame_base(
     }
     let radius = style.island_radius;
     let bw = style.border_width;
-    canvas.rect(
-        Rect {
-            x: 0.0,
-            y: 0.0,
-            w: width,
-            h: style.rail_height,
-        },
-        style.border,
-    );
+    canvas.rect(Rect { x: 0.0, y: 0.0, w: width, h: style.rail_height }, style.border);
     for island in &frame.islands {
         canvas.rounded(
-            Rect {
-                x: island.outer_x,
-                y: -radius,
-                w: island.outer_width,
-                h: height + radius,
-            },
+            Rect { x: island.outer_x, y: -radius, w: island.outer_width, h: height + radius },
             radius,
             style.border,
             0.0,
@@ -56,23 +27,10 @@ pub fn frame_base(
         );
     }
     canvas.set_erase(true);
-    canvas.rect(
-        Rect {
-            x: 0.0,
-            y: 0.0,
-            w: width,
-            h: style.rail_height - bw,
-        },
-        style.bg,
-    );
+    canvas.rect(Rect { x: 0.0, y: 0.0, w: width, h: style.rail_height - bw }, style.bg);
     for island in &frame.islands {
         canvas.rounded(
-            Rect {
-                x: island.inner_x,
-                y: -radius,
-                w: island.inner_width,
-                h: height + radius - bw,
-            },
+            Rect { x: island.inner_x, y: -radius, w: island.inner_width, h: height + radius - bw },
             radius - bw,
             style.bg,
             0.0,
@@ -100,87 +58,29 @@ pub fn frame_overlay(
     let bw = style.border_width;
     let fr = style.fillet_radius;
     for f in &frame.fillets {
-        let x = if f.right_of_island {
-            f.edge_x
-        } else {
-            f.edge_x - fr
-        };
-        canvas.fillet(
-            Rect {
-                x,
-                y: style.rail_height,
-                w: fr,
-                h: fr,
-            },
-            f.right_of_island,
-            style.border,
-        );
+        let x = if f.right_of_island { f.edge_x } else { f.edge_x - fr };
+        canvas.fillet(Rect { x, y: style.rail_height, w: fr, h: fr }, f.right_of_island, style.border);
     }
     canvas.set_erase(true);
     for f in &frame.fillets {
-        let x = if f.right_of_island {
-            f.edge_x - bw
-        } else {
-            f.edge_x - fr
-        };
-        canvas.fillet(
-            Rect {
-                x,
-                y: style.rail_height - bw,
-                w: fr + bw,
-                h: fr + bw,
-            },
-            f.right_of_island,
-            style.bg,
-        );
+        let x = if f.right_of_island { f.edge_x - bw } else { f.edge_x - fr };
+        canvas.fillet(Rect { x, y: style.rail_height - bw, w: fr + bw, h: fr + bw }, f.right_of_island, style.bg);
     }
     canvas.set_erase(false);
     if hug_radius <= 0.0 {
         return;
     }
     if left_flush {
-        canvas.fillet(
-            Rect {
-                x: 0.0,
-                y: height,
-                w: hug_radius,
-                h: hug_radius,
-            },
-            true,
-            style.border,
-        );
+        canvas.fillet(Rect { x: 0.0, y: height, w: hug_radius, h: hug_radius }, true, style.border);
         canvas.set_erase(true);
-        canvas.fillet(
-            Rect {
-                x: -bw,
-                y: height - bw,
-                w: hug_radius + bw,
-                h: hug_radius + bw,
-            },
-            true,
-            style.bg,
-        );
+        canvas.fillet(Rect { x: -bw, y: height - bw, w: hug_radius + bw, h: hug_radius + bw }, true, style.bg);
         canvas.set_erase(false);
     }
     if right_flush {
-        canvas.fillet(
-            Rect {
-                x: width - hug_radius,
-                y: height,
-                w: hug_radius,
-                h: hug_radius,
-            },
-            false,
-            style.border,
-        );
+        canvas.fillet(Rect { x: width - hug_radius, y: height, w: hug_radius, h: hug_radius }, false, style.border);
         canvas.set_erase(true);
         canvas.fillet(
-            Rect {
-                x: width - hug_radius,
-                y: height - bw,
-                w: hug_radius + bw,
-                h: hug_radius + bw,
-            },
+            Rect { x: width - hug_radius, y: height - bw, w: hug_radius + bw, h: hug_radius + bw },
             false,
             style.bg,
         );
@@ -197,16 +97,7 @@ mod tests {
     #[test]
     fn bar_frame() {
         let okinami = style_spec(BarStyle::Okinami, false);
-        let f = frame(
-            &okinami,
-            Some(300.0),
-            Some(IslandSpan {
-                left: 500.0,
-                right: 700.0,
-            }),
-            Some(900.0),
-            1000.0,
-        );
+        let f = frame(&okinami, Some(300.0), Some(IslandSpan { left: 500.0, right: 700.0 }), Some(900.0), 1000.0);
 
         let mut base = RecordingCanvas::default();
         frame_base(&mut base, &okinami, &f, 1000.0, 40.0);
@@ -228,10 +119,7 @@ mod tests {
             "each fillet draws an outline and an inner cutout"
         );
         let last = overlay.ops.last().unwrap();
-        assert!(
-            last.kind == OpKind::Erase && last.value == 0.0,
-            "the overlay ends with erase off"
-        );
+        assert!(last.kind == OpKind::Erase && last.value == 0.0, "the overlay ends with erase off");
         let outer = &overlay.ops[0];
         assert!(
             outer.kind == OpKind::Fillet
@@ -250,16 +138,7 @@ mod tests {
         );
 
         let mut pill = RecordingCanvas::default();
-        frame_overlay(
-            &mut pill,
-            &style_spec(BarStyle::Continuous, false),
-            &f,
-            1000.0,
-            40.0,
-            12.0,
-            true,
-            true,
-        );
+        frame_overlay(&mut pill, &style_spec(BarStyle::Continuous, false), &f, 1000.0, 40.0, 12.0, true, true);
         assert!(pill.ops.is_empty(), "a style without a rail has no overlay");
     }
 }

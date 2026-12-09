@@ -15,11 +15,7 @@ pub fn volume_threshold(muted: bool, percent: i32) -> &'static str {
 }
 
 pub fn brightness_threshold(percent: i32) -> &'static str {
-    if percent < 50 {
-        icons::BRIGHTNESS_DOWN
-    } else {
-        icons::BRIGHTNESS_UP
-    }
+    if percent < 50 { icons::BRIGHTNESS_DOWN } else { icons::BRIGHTNESS_UP }
 }
 
 /// A `0..=1` level as a whole percent, nudged so `0.01` reads as 1.

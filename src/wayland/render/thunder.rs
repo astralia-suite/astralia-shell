@@ -4,18 +4,11 @@ use glow::HasContext;
 
 use super::renderer::Renderer;
 
-const BURST_FRAG: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/assets/shaders/thunder/thunder_burst.frag"
-));
-const SHOCK_FRAG: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/assets/shaders/logout/thunder_shock.frag"
-));
-const RECT_FRAG: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/assets/shaders/launcher/thunder_rect_shock.frag"
-));
+const BURST_FRAG: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/shaders/thunder/thunder_burst.frag"));
+const SHOCK_FRAG: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/shaders/logout/thunder_shock.frag"));
+const RECT_FRAG: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/shaders/launcher/thunder_rect_shock.frag"));
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ThunderParams {
@@ -119,12 +112,7 @@ impl Default for ThunderRectShockParams {
 /// A program built on first use; a failed build (logged by the compiler) is not retried.
 type Lazy = Option<Option<glow::Program>>;
 
-fn program(
-    slot: &mut Lazy,
-    renderer: &Renderer,
-    source: &str,
-    label: &str,
-) -> Option<glow::Program> {
+fn program(slot: &mut Lazy, renderer: &Renderer, source: &str, label: &str) -> Option<glow::Program> {
     *slot.get_or_insert_with(|| renderer.compile_program(source, label).ok())
 }
 
@@ -159,10 +147,7 @@ impl ThunderBurst {
         };
         let pad = p.pad + p.amp * 3.0 + p.thick * 30.0;
         let (min_x, min_y) = (p.ax.min(p.bx) - pad, p.ay.min(p.by) - pad);
-        let (w, h) = (
-            (p.bx - p.ax).abs() + pad * 2.0,
-            (p.by - p.ay).abs() + pad * 2.0,
-        );
+        let (w, h) = ((p.bx - p.ax).abs() + pad * 2.0, (p.by - p.ay).abs() + pad * 2.0);
         renderer.draw_custom(prog, min_x, min_y, w, h, |gl, prog| {
             set2(gl, prog, "u_size", w, h);
             set2(gl, prog, "u_a", p.ax - min_x, p.ay - min_y);
@@ -269,15 +254,9 @@ mod tests {
             ..ThunderParams::default()
         };
         tb.burst_draw(&r, &bolt);
-        let on = (40..=88)
-            .step_by(8)
-            .any(|x| read_pixel(&r, H, x, 32)[3] > 0);
+        let on = (40..=88).step_by(8).any(|x| read_pixel(&r, H, x, 32)[3] > 0);
         assert!(on, "a bolt paints along its segment");
-        assert_eq!(
-            read_pixel(&r, H, 0, 0)[3],
-            0,
-            "and leaves a far corner clear"
-        );
+        assert_eq!(read_pixel(&r, H, 0, 0)[3], 0, "and leaves a far corner clear");
 
         let shock = |progress, radius| ThunderShockParams {
             cx: 64.0,
@@ -290,17 +269,9 @@ mod tests {
         };
         frame(&mut r);
         tb.shock_draw(&r, &shock(1.0, 30.0));
-        assert_eq!(
-            read_pixel(&r, H, 64, 32)[3],
-            0,
-            "a finished shock paints nothing"
-        );
+        assert_eq!(read_pixel(&r, H, 64, 32)[3], 0, "a finished shock paints nothing");
         tb.shock_draw(&r, &shock(0.5, 0.0));
-        assert_eq!(
-            read_pixel(&r, H, 64, 32)[3],
-            0,
-            "a shock with no radius paints nothing"
-        );
+        assert_eq!(read_pixel(&r, H, 64, 32)[3], 0, "a shock with no radius paints nothing");
         tb.shock_draw(&r, &shock(0.5, 30.0));
         assert!(read_pixel(&r, H, 64, 32)[3] > 0, "a running shock paints");
 
@@ -318,11 +289,7 @@ mod tests {
             ..ThunderRectShockParams::default()
         };
         tb.rect_shock_draw(&r, &rect(1.0));
-        assert_eq!(
-            read_pixel(&r, H, 64, 32)[3],
-            0,
-            "a finished rectangle shock paints nothing"
-        );
+        assert_eq!(read_pixel(&r, H, 64, 32)[3], 0, "a finished rectangle shock paints nothing");
         tb.destroy(&r);
     }
 }

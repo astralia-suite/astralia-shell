@@ -57,11 +57,7 @@ struct Env {
 impl Env {
     fn new() -> Env {
         let store = Rc::new(Store::default());
-        Env {
-            model: Model::new(store.clone()),
-            store,
-            closed: 0,
-        }
+        Env { model: Model::new(store.clone()), store, closed: 0 }
     }
 
     fn config(&self) -> std::cell::RefMut<'_, Config> {
@@ -83,10 +79,7 @@ impl Env {
     }
 
     fn key(&mut self, kind: KeyKind) {
-        self.model.key(&KeyEvent {
-            kind,
-            ..KeyEvent::default()
-        });
+        self.model.key(&KeyEvent { kind, ..KeyEvent::default() });
         self.settle();
     }
 
@@ -110,10 +103,7 @@ struct Folder(tempfile::TempDir);
 
 impl Folder {
     fn new() -> Folder {
-        let root = tempfile::Builder::new()
-            .prefix("astralia_test_wallpaper_select_")
-            .tempdir()
-            .unwrap();
+        let root = tempfile::Builder::new().prefix("astralia_test_wallpaper_select_").tempdir().unwrap();
         for name in ["c.png", "a.png", "b.jpg", "notes.txt"] {
             std::fs::write(root.path().join(name), "x").unwrap();
         }
@@ -142,9 +132,7 @@ impl Pump {
     fn scanned(&mut self, model: &mut Model) -> bool {
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {
-            self.0
-                .dispatch(Some(Duration::from_millis(5)), &mut ())
-                .unwrap();
+            self.0.dispatch(Some(Duration::from_millis(5)), &mut ()).unwrap();
             model.poll();
             if !model.scanning() {
                 return true;
@@ -156,9 +144,7 @@ impl Pump {
 
 fn opened(pump: &mut Pump, env: &mut Env, folder: &Folder) -> bool {
     env.config().wallpaper_dir = folder.root().to_string_lossy().into_owned();
-    env.config()
-        .wallpaper_columns
-        .insert("DP-1".into(), vec![folder.file("b.jpg")]);
+    env.config().wallpaper_columns.insert("DP-1".into(), vec![folder.file("b.jpg")]);
     env.model.open("DP-1", 0);
     pump.scanned(&mut env.model)
 }
@@ -172,11 +158,7 @@ fn wallpaper_select_listing() {
     assert!(opened(&mut pump, &mut env, &folder), "the scan finishes");
     assert_eq!(
         env.model.files(),
-        [
-            folder.file("b.jpg"),
-            folder.file("a.png"),
-            folder.file("c.png")
-        ],
+        [folder.file("b.jpg"), folder.file("a.png"), folder.file("c.png")],
         "images sort by extension then name and other files are skipped"
     );
     assert!(
@@ -184,9 +166,7 @@ fn wallpaper_select_listing() {
         "the current wallpaper starts selected and the cards are shown"
     );
 
-    env.config()
-        .wallpaper_columns
-        .insert("DP-1".into(), vec![folder.file("c.png")]);
+    env.config().wallpaper_columns.insert("DP-1".into(), vec![folder.file("c.png")]);
     env.close();
     env.model.open("DP-1", 0);
     assert!(
@@ -195,9 +175,7 @@ fn wallpaper_select_listing() {
     );
 
     env.close();
-    env.config()
-        .wallpaper_columns
-        .insert("DP-1".into(), vec!["/elsewhere/z.png".into()]);
+    env.config().wallpaper_columns.insert("DP-1".into(), vec!["/elsewhere/z.png".into()]);
     env.model.open("DP-1", 0);
     assert!(
         pump.scanned(&mut env.model)
@@ -216,29 +194,18 @@ fn wallpaper_select_stepping() {
     let mut env = Env::new();
     opened(&mut pump, &mut env, &folder);
     env.model.step(1);
-    assert!(
-        env.model.selected() == 1 && env.model.position() == 1.0,
-        "stepping moves the selection and the scroller"
-    );
+    assert!(env.model.selected() == 1 && env.model.position() == 1.0, "stepping moves the selection and the scroller");
     env.model.step(10);
     assert_eq!(env.model.selected(), 2, "stepping stops at the last image");
     env.model.step(-10);
     assert_eq!(env.model.selected(), 0, "stepping stops at the first image");
 
     env.model.scroll(0.6);
-    assert_eq!(
-        env.model.selected(),
-        0,
-        "a part of a wheel notch does not step"
-    );
+    assert_eq!(env.model.selected(), 0, "a part of a wheel notch does not step");
     env.model.scroll(0.6);
     assert_eq!(env.model.selected(), 1, "wheel notches add up to a step");
     env.model.scroll(-1.2);
-    assert_eq!(
-        env.model.selected(),
-        0,
-        "scrolling back steps back, the remainder carried over"
-    );
+    assert_eq!(env.model.selected(), 0, "scrolling back steps back, the remainder carried over");
     env.model.scroll(2.0 * cfg::WHEEL_NOTCH);
     assert_eq!(env.model.selected(), 2, "a fast wheel steps more than once");
 
@@ -263,31 +230,21 @@ fn wallpaper_select_apply() {
     env.key(KeyKind::Enter);
     assert!(
         env.updates() == 1
-            && wallpaper_column_override(&env.store.config(), "DP-1", 0, WallpaperSlot::Still)
-                == folder.file("a.png"),
+            && wallpaper_column_override(&env.store.config(), "DP-1", 0, WallpaperSlot::Still) == folder.file("a.png"),
         "Enter sets the wallpaper of the opened column"
     );
-    assert!(
-        !env.model.is_open() && env.closed == 1,
-        "applying closes the selector"
-    );
+    assert!(!env.model.is_open() && env.closed == 1, "applying closes the selector");
 
     env.model.open("DP-1", 0);
     pump.scanned(&mut env.model);
     env.key(KeyKind::Enter);
-    assert!(
-        env.updates() == 1 && !env.model.is_open(),
-        "applying the current wallpaper changes nothing"
-    );
+    assert!(env.updates() == 1 && !env.model.is_open(), "applying the current wallpaper changes nothing");
 
     env.model.open("DP-1", 0);
     pump.scanned(&mut env.model);
     env.key(KeyKind::End);
     env.key(KeyKind::Escape);
-    assert!(
-        env.updates() == 1 && !env.model.is_open() && env.closed == 3,
-        "Escape closes without a change"
-    );
+    assert!(env.updates() == 1 && !env.model.is_open() && env.closed == 3, "Escape closes without a change");
 }
 
 #[test]
@@ -298,64 +255,25 @@ fn wallpaper_select_clicks() {
     let mut env = Env::new();
     opened(&mut pump, &mut env, &folder);
     env.model.begin_frame();
-    env.model.add_card(
-        Rect {
-            x: 0.0,
-            y: 0.0,
-            w: 10.0,
-            h: 10.0,
-        },
-        0,
-    );
-    env.model.add_card(
-        Rect {
-            x: 20.0,
-            y: 0.0,
-            w: 10.0,
-            h: 10.0,
-        },
-        1,
-    );
-    assert!(
-        env.model.clickable(25.0, 5.0) && !env.model.clickable(15.0, 5.0),
-        "cards are clickable, the gap is not"
-    );
+    env.model.add_card(Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 }, 0);
+    env.model.add_card(Rect { x: 20.0, y: 0.0, w: 10.0, h: 10.0 }, 1);
+    assert!(env.model.clickable(25.0, 5.0) && !env.model.clickable(15.0, 5.0), "cards are clickable, the gap is not");
     env.click(25.0, 5.0);
-    assert!(
-        env.model.selected() == 1 && env.updates() == 0,
-        "clicking a side card selects it"
-    );
+    assert!(env.model.selected() == 1 && env.updates() == 0, "clicking a side card selects it");
     env.click(25.0, 5.0);
-    assert!(
-        env.updates() == 1 && !env.model.is_open(),
-        "clicking the selected card applies it"
-    );
+    assert!(env.updates() == 1 && !env.model.is_open(), "clicking the selected card applies it");
 
     opened(&mut pump, &mut env, &folder);
     env.model.begin_frame();
-    env.model.add_card(
-        Rect {
-            x: 0.0,
-            y: 0.0,
-            w: 10.0,
-            h: 10.0,
-        },
-        0,
-    );
+    env.model.add_card(Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 }, 0);
     env.click(500.0, 500.0);
-    assert!(
-        !env.model.is_open() && env.updates() == 1,
-        "clicking outside the cards closes without a change"
-    );
+    assert!(!env.model.is_open() && env.updates() == 1, "clicking outside the cards closes without a change");
 }
 
 #[test]
 fn wallpaper_select_column_at() {
     let still = Env::new();
-    still
-        .config()
-        .wallpaper_column_counts
-        .insert("DP-1".into(), 3);
+    still.config().wallpaper_column_counts.insert("DP-1".into(), 3);
     assert!(
         still.model.column_at("DP-1", 0.0, 0.0, 900.0, 500.0) == 0
             && still.model.column_at("DP-1", 450.0, 10.0, 900.0, 500.0) == 1
@@ -384,28 +302,12 @@ fn wallpaper_select_view() {
     opened(&mut pump, &mut env, &folder);
     let mut canvas = RecordingCanvas::default();
     paint(&mut canvas, &mut env.model, 1920.0, 1080.0);
-    let groups = canvas
-        .ops
-        .iter()
-        .filter(|op| op.kind == OpKind::BeginGroup)
-        .count();
-    assert_eq!(
-        groups, 4,
-        "the current wallpaper and its neighbours are drawn inside the column clip"
-    );
-    let covered = canvas
-        .ops
-        .iter()
-        .any(|op| op.kind == OpKind::Rect && op.rect.w >= 1920.0 && op.rect.h >= 1080.0);
+    let groups = canvas.ops.iter().filter(|op| op.kind == OpKind::BeginGroup).count();
+    assert_eq!(groups, 4, "the current wallpaper and its neighbours are drawn inside the column clip");
+    let covered = canvas.ops.iter().any(|op| op.kind == OpKind::Rect && op.rect.w >= 1920.0 && op.rect.h >= 1080.0);
     assert!(!covered, "nothing covers the wallpaper behind the cards");
-    assert!(
-        env.model.clickable(960.0, 500.0),
-        "the cards register for clicks"
-    );
-    let label = canvas
-        .ops
-        .iter()
-        .any(|op| op.kind == OpKind::Text && op.text.contains("b.jpg"));
+    assert!(env.model.clickable(960.0, 500.0), "the cards register for clicks");
+    let label = canvas.ops.iter().any(|op| op.kind == OpKind::Text && op.text.contains("b.jpg"));
     assert!(label, "the file name is shown");
 }
 
@@ -415,19 +317,11 @@ fn wallpaper_select_appear() {
     let folder = Folder::new();
     let mut env = Env::new();
     env.config().wallpaper_dir = folder.root().to_string_lossy().into_owned();
-    env.config()
-        .wallpaper_columns
-        .insert("DP-1".into(), vec![folder.file("b.jpg")]);
+    env.config().wallpaper_columns.insert("DP-1".into(), vec![folder.file("b.jpg")]);
     env.model.open("DP-1", 0);
-    assert!(
-        env.model.appear() == 0.0 && env.model.animating(),
-        "opening starts the cards hidden and animating in"
-    );
+    assert!(env.model.appear() == 0.0 && env.model.animating(), "opening starts the cards hidden and animating in");
     env.tick(Instant::now() + Duration::from_millis(cfg::APPEAR_MS as u64 + 50));
-    assert!(
-        env.model.appear() == 1.0 && env.model.is_open(),
-        "the cards are fully shown after the appear time"
-    );
+    assert!(env.model.appear() == 1.0 && env.model.is_open(), "the cards are fully shown after the appear time");
     pump.scanned(&mut env.model);
 
     env.model.step(1);
@@ -463,9 +357,5 @@ fn wallpaper_select_target_resolution() {
         );
     }
     assert_eq!(sharp, 1, "only the selected card asks for the sharp size");
-    assert_eq!(
-        canvas.thumbnails[0].0,
-        folder.file("a.png"),
-        "the selected card is requested first"
-    );
+    assert_eq!(canvas.thumbnails[0].0, folder.file("a.png"), "the selected card is requested first");
 }

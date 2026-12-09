@@ -78,18 +78,8 @@ const OUTLINE_GAP: f32 = 0.3;
 const SHADOW_GAP: f32 = 0.06;
 const SETTLE_STEPS: usize = 16;
 
-const WHITE: Color = Color {
-    r: 1.0,
-    g: 1.0,
-    b: 1.0,
-    a: 1.0,
-};
-const BLACK: Color = Color {
-    r: 0.0,
-    g: 0.0,
-    b: 0.0,
-    a: 1.0,
-};
+const WHITE: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+const BLACK: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
 
 fn byte_alpha(value: u8) -> f32 {
     value as f32 / 255.0
@@ -139,8 +129,7 @@ pub fn theme_from_seed(e: &Extraction) -> Theme {
     let seeds = &e.seeds;
     let hue = seeds.first().map_or(FALLBACK_HUE, |s| s.hue);
     let chroma = seeds.first().map_or(DUSTY_CHROMA, |s| s.chroma);
-    let seed_hue =
-        |index: usize, offset: f32| seeds.get(index).map_or(wrap_hue(hue + offset), |s| s.hue);
+    let seed_hue = |index: usize, offset: f32| seeds.get(index).map_or(wrap_hue(hue + offset), |s| s.hue);
     let alt_hue = seed_hue(1, ALT_HUE_OFFSET);
 
     let vivid = ((chroma - DUSTY_CHROMA) / (CANDY_CHROMA - DUSTY_CHROMA)).clamp(0.0, 1.0);
@@ -215,9 +204,7 @@ pub fn theme_from_seed(e: &Extraction) -> Theme {
     let readable = |start: f32, chroma: f32, backdrops: &[Color]| {
         settle(start, text_pole, |lightness| {
             let color = rgb(lch(lightness, chroma, hue));
-            backdrops
-                .iter()
-                .all(|b| contrast_ratio(color, *b) >= TEXT_CONTRAST)
+            backdrops.iter().all(|b| contrast_ratio(color, *b) >= TEXT_CONTRAST)
         })
     };
 
@@ -226,25 +213,16 @@ pub fn theme_from_seed(e: &Extraction) -> Theme {
     if !light_text {
         ink_lightness = readable(ink_lightness, c(0.060, 0.100), &plain_grounds);
     }
-    let mut outline_lightness = settle(l(0.20, 0.66), text_pole, |lightness| {
-        (lightness - paper_l).abs() >= OUTLINE_GAP
-    });
+    let mut outline_lightness =
+        settle(l(0.20, 0.66), text_pole, |lightness| (lightness - paper_l).abs() >= OUTLINE_GAP);
     if !light_text {
         outline_lightness = outline_lightness.max(shadow_lightness + SHADOW_GAP);
     }
 
     let accent_alpha = |a: u8| with_alpha(accent, byte_alpha(a));
-    let text = rgb(lch(
-        readable(l(0.20, 0.93), c(0.060, 0.100), &all_grounds),
-        c(0.060, 0.100),
-        hue,
-    ));
+    let text = rgb(lch(readable(l(0.20, 0.93), c(0.060, 0.100), &all_grounds), c(0.060, 0.100), hue));
     let text_alpha = |a: u8| with_alpha(text, byte_alpha(a));
-    let text_muted = rgb(lch(
-        readable(l(0.42, 0.78), c(0.060, 0.100), &plain_grounds),
-        c(0.060, 0.100),
-        hue,
-    ));
+    let text_muted = rgb(lch(readable(l(0.42, 0.78), c(0.060, 0.100), &plain_grounds), c(0.060, 0.100), hue));
     let critical = rgb(lch(l(0.58, 0.66), 0.190, CRITICAL_HUE));
 
     Theme {
@@ -273,11 +251,7 @@ pub fn theme_from_seed(e: &Extraction) -> Theme {
         base: paper,
         overlay: with_alpha(paper, byte_alpha(0xEB)),
 
-        lavender: rgb(lch(
-            readable(l(0.48, 0.72), c(0.090, 0.150), &paper_ground),
-            c(0.090, 0.150),
-            hue,
-        )),
+        lavender: rgb(lch(readable(l(0.48, 0.72), c(0.090, 0.150), &paper_ground), c(0.090, 0.150), hue)),
 
         field_bg: surface,
 
@@ -330,26 +304,15 @@ mod tests {
 
     fn near(a: Color, b: Color) -> bool {
         let e = 1.5 / 255.0;
-        (a.r - b.r).abs() < e
-            && (a.g - b.g).abs() < e
-            && (a.b - b.b).abs() < e
-            && (a.a - b.a).abs() < e
+        (a.r - b.r).abs() < e && (a.g - b.g).abs() < e && (a.b - b.b).abs() < e && (a.a - b.a).abs() < e
     }
 
     fn seed(hue: f32, chroma: f32, lightness: f32) -> Seed {
-        Seed {
-            hue,
-            chroma,
-            lightness,
-        }
+        Seed { hue, chroma, lightness }
     }
 
     fn lit(seeds: Vec<Seed>, tone: f32) -> Extraction {
-        Extraction {
-            seeds,
-            found: true,
-            tone,
-        }
+        Extraction { seeds, found: true, tone }
     }
 
     fn base_extraction() -> Extraction {
@@ -381,47 +344,25 @@ mod tests {
 
         for hue in (0..360).step_by(15) {
             let t = theme_from_seed(&lit(vec![seed(hue as f32, 0.12, 0.7)], 0.9));
-            for ground in [
-                t.paper,
-                t.surface,
-                t.surface_alt,
-                t.accent,
-                t.accent_alt,
-                t.accent_container,
-            ] {
+            for ground in [t.paper, t.surface, t.surface_alt, t.accent, t.accent_alt, t.accent_container] {
                 assert!(contrast_ratio(t.text, ground) >= 4.5, "hue {hue}");
             }
-            assert!(
-                contrast_ratio(over(t.text_dim, t.paper), t.paper) >= 4.5,
-                "hue {hue}"
-            );
-            assert!(
-                contrast_ratio(over(t.text_dim, t.surface), t.surface) >= 4.5,
-                "hue {hue}"
-            );
-            assert!(
-                contrast_ratio(over(t.text_alpha65, t.paper), t.paper) >= 4.5,
-                "hue {hue}"
-            );
+            assert!(contrast_ratio(over(t.text_dim, t.paper), t.paper) >= 4.5, "hue {hue}");
+            assert!(contrast_ratio(over(t.text_dim, t.surface), t.surface) >= 4.5, "hue {hue}");
+            assert!(contrast_ratio(over(t.text_alpha65, t.paper), t.paper) >= 4.5, "hue {hue}");
             assert!(contrast_ratio(t.text_muted, t.pop_b) >= 4.5, "hue {hue}");
             for ground in [t.pop_a, t.pop_b, t.pop_c] {
                 assert!(contrast_ratio(t.text, ground) >= 4.5, "hue {hue}");
             }
             assert!(contrast_ratio(t.lavender, t.paper) >= 4.5, "hue {hue}");
             assert!(contrast_ratio(t.paper, t.ink) >= 4.5, "hue {hue}");
-            assert!(
-                contrast_ratio(t.text, t.critical_container) >= 4.5,
-                "hue {hue}"
-            );
+            assert!(contrast_ratio(t.text, t.critical_container) >= 4.5, "hue {hue}");
             assert!(contrast_ratio(t.text_muted, t.paper) >= 4.5, "hue {hue}");
         }
 
         let muted = theme_from_seed(&lit(vec![seed(350.0, 0.05, 0.7)], 0.9));
         let candy = theme_from_seed(&lit(vec![seed(350.0, 0.16, 0.7)], 0.9));
-        assert!(
-            oklch_from_color(candy.accent).c > oklch_from_color(muted.accent).c + 0.04,
-            "vivid is more saturated"
-        );
+        assert!(oklch_from_color(candy.accent).c > oklch_from_color(muted.accent).c + 0.04, "vivid is more saturated");
         assert!(
             oklch_from_color(muted.accent).c > 0.08 && oklch_from_color(muted.pop_a).c > 0.08,
             "muted still tinted"
@@ -435,27 +376,13 @@ mod tests {
             );
         }
 
-        let paired = theme_from_seed(&lit(
-            vec![seed(200.0, 0.1, 0.7), seed(320.0, 0.1, 0.7)],
-            0.9,
-        ));
+        let paired = theme_from_seed(&lit(vec![seed(200.0, 0.1, 0.7), seed(320.0, 0.1, 0.7)], 0.9));
         let rotated = theme_from_seed(&lit(vec![seed(200.0, 0.1, 0.7)], 0.9));
-        assert!(
-            hue_distance(oklch_from_color(paired.accent_alt).h, 320.0) < 6.0,
-            "second seed drives accent_alt"
-        );
-        assert!(
-            hue_distance(oklch_from_color(rotated.accent_alt).h, 240.0) < 6.0,
-            "accent_alt rotates by 40"
-        );
+        assert!(hue_distance(oklch_from_color(paired.accent_alt).h, 320.0) < 6.0, "second seed drives accent_alt");
+        assert!(hue_distance(oklch_from_color(rotated.accent_alt).h, 240.0) < 6.0, "accent_alt rotates by 40");
 
         let full = theme_from_seed(&lit(
-            vec![
-                seed(200.0, 0.1, 0.7),
-                seed(320.0, 0.1, 0.7),
-                seed(80.0, 0.1, 0.7),
-                seed(20.0, 0.1, 0.7),
-            ],
+            vec![seed(200.0, 0.1, 0.7), seed(320.0, 0.1, 0.7), seed(80.0, 0.1, 0.7), seed(20.0, 0.1, 0.7)],
             0.9,
         ));
         let hue_near = |c: Color, h: f32| hue_distance(oklch_from_color(c).h, h) < 8.0;
@@ -464,42 +391,24 @@ mod tests {
             "pops follow seeds"
         );
         assert!(
-            hue_near(rotated.pop_a, 320.0)
-                && hue_near(rotated.pop_b, 80.0)
-                && hue_near(rotated.pop_c, 20.0),
+            hue_near(rotated.pop_a, 320.0) && hue_near(rotated.pop_b, 80.0) && hue_near(rotated.pop_c, 20.0),
             "pops rotate the seed hue"
         );
-        assert!(
-            oklch_from_color(full.accent).c > 0.12 && oklch_from_color(full.pop_a).c > 0.12,
-            "bold accents"
-        );
+        assert!(oklch_from_color(full.accent).c > 0.12 && oklch_from_color(full.pop_a).c > 0.12, "bold accents");
         assert!(l_of(full.paper) > 0.96, "paper stays near white");
 
         let night = theme_from_seed(&lit(vec![seed(195.0, 0.09, 0.75)], 0.15));
+        assert!(l_of(night.paper) < 0.3 && l_of(night.text) > 0.85, "dark wallpaper, dark paper, light text");
+        assert!(l_of(night.ink) < l_of(night.paper), "dark wallpaper keeps ink dark");
         assert!(
-            l_of(night.paper) < 0.3 && l_of(night.text) > 0.85,
-            "dark wallpaper, dark paper, light text"
-        );
-        assert!(
-            l_of(night.ink) < l_of(night.paper),
-            "dark wallpaper keeps ink dark"
-        );
-        assert!(
-            l_of(night.border_outer) > l_of(night.shadow) + 0.4
-                && near(base.border_outer, base.ink),
+            l_of(night.border_outer) > l_of(night.shadow) + 0.4 && near(base.border_outer, base.ink),
             "dark outline apart from the shadow, bright outline is the ink"
         );
         assert!(
-            hue_distance(
-                oklch_from_color(night.accent).h,
-                oklch_from_color(base.accent).h
-            ) < 1.0,
+            hue_distance(oklch_from_color(night.accent).h, oklch_from_color(base.accent).h) < 1.0,
             "tone leaves the hue alone"
         );
-        assert!(
-            l_of(night.text_muted) > l_of(night.paper) + 0.3,
-            "muted text readable on dark paper"
-        );
+        assert!(l_of(night.text_muted) > l_of(night.paper) + 0.3, "muted text readable on dark paper");
 
         for tone in [0.15, 0.35, 0.5, 0.65, 0.9] {
             for hue in (0..360).step_by(15) {
@@ -516,29 +425,19 @@ mod tests {
                     t.accent_container,
                     t.critical_container,
                 ] {
-                    assert!(
-                        contrast_ratio(t.text, ground) >= 4.5,
-                        "tone {tone} hue {hue}"
-                    );
+                    assert!(contrast_ratio(t.text, ground) >= 4.5, "tone {tone} hue {hue}");
                 }
                 for ground in [t.paper, t.surface, t.surface_alt] {
-                    assert!(
-                        contrast_ratio(t.text_muted, ground) >= 4.5,
-                        "tone {tone} hue {hue}"
-                    );
+                    assert!(contrast_ratio(t.text_muted, ground) >= 4.5, "tone {tone} hue {hue}");
                 }
-                let (inner, outer, drop) =
-                    (l_of(t.border_inner), l_of(t.border_outer), l_of(t.shadow));
+                let (inner, outer, drop) = (l_of(t.border_inner), l_of(t.border_outer), l_of(t.shadow));
                 assert!(
-                    (inner - outer).abs() > 0.3
-                        && (outer - drop).abs() > 0.04
-                        && (inner - drop).abs() > 0.04,
+                    (inner - outer).abs() > 0.3 && (outer - drop).abs() > 0.04 && (inner - drop).abs() > 0.04,
                     "three distinct outline colours, tone {tone} hue {hue}"
                 );
                 let paper = l_of(t.paper);
                 assert!(
-                    l_of(t.ink) < paper
-                        && (l_of(t.text) > paper || contrast_ratio(t.ink, t.paper) >= 4.5),
+                    l_of(t.ink) < paper && (l_of(t.text) > paper || contrast_ratio(t.ink, t.paper) >= 4.5),
                     "ink deep and readable, tone {tone} hue {hue}"
                 );
             }
@@ -546,9 +445,7 @@ mod tests {
 
         let mut previous = 2.0;
         for step in (2..=18).rev() {
-            let paper = l_of(
-                theme_from_seed(&lit(vec![seed(195.0, 0.09, 0.75)], step as f32 * 0.05)).paper,
-            );
+            let paper = l_of(theme_from_seed(&lit(vec![seed(195.0, 0.09, 0.75)], step as f32 * 0.05)).paper);
             assert!(paper <= previous + 1e-4, "paper darkens as the tone falls");
             previous = paper;
         }
@@ -558,21 +455,13 @@ mod tests {
             "extreme tones give pale and deep paper"
         );
         assert!(
-            near(
-                theme_from_seed(&lit(vec![seed(195.0, 0.09, 0.75)], 0.75)).paper,
-                base.paper
-            ) && near(
-                theme_from_seed(&lit(vec![seed(195.0, 0.09, 0.75)], 0.35)).paper,
-                night.paper
-            ),
+            near(theme_from_seed(&lit(vec![seed(195.0, 0.09, 0.75)], 0.75)).paper, base.paper)
+                && near(theme_from_seed(&lit(vec![seed(195.0, 0.09, 0.75)], 0.35)).paper, night.paper),
             "ramp ends settle on the bright and dark tables"
         );
 
         let other = theme_from_seed(&lit(vec![seed(20.0, 0.12, 0.7)], 0.9));
-        assert!(
-            !near(other.accent, palette().accent),
-            "different seed, different accent"
-        );
+        assert!(!near(other.accent, palette().accent), "different seed, different accent");
         theme_apply(&other);
         let p = palette();
         assert!(
@@ -583,10 +472,7 @@ mod tests {
             "theme_apply sets the palette"
         );
         apply_base_theme();
-        assert!(
-            near(base.accent, palette().accent),
-            "theme_apply restores the base theme"
-        );
+        assert!(near(base.accent, palette().accent), "theme_apply restores the base theme");
     }
 
     #[test]

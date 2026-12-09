@@ -12,8 +12,8 @@ use crate::render::geometry::Rect;
 use crate::render::icons;
 use crate::render::marquee::MarqueeTextState;
 use crate::render::text_field::{
-    TextFieldResult, TextFieldState, TextFieldTypeAnim, text_field_handle_key,
-    text_field_type_anim_clear, text_field_type_anim_sync, text_field_utf8_len, text_field_wipe,
+    TextFieldResult, TextFieldState, TextFieldTypeAnim, text_field_handle_key, text_field_type_anim_clear,
+    text_field_type_anim_sync, text_field_utf8_len, text_field_wipe,
 };
 use crate::render::theme::palette;
 use crate::render::tokens::{Color, WHITE, metrics, with_alpha};
@@ -30,32 +30,12 @@ const OPEN_PORTAL: i32 = 8;
 
 const ANIM_OWNER: u64 = 10000;
 const ECHO_FILE: &str = "polkit/electro.png";
-const TEXT_STYLE: TextStyle = TextStyle {
-    family: FontFamily::Text,
-    px: cfg::TEXT_PX,
-    bold: false,
-    max_width: 0,
-    wrap: false,
-};
-const ICON_STYLE: TextStyle = TextStyle {
-    family: FontFamily::Icon,
-    px: cfg::ICON_PX,
-    bold: false,
-    max_width: 0,
-    wrap: false,
-};
-const CAPTIVE_BACKGROUND: Color = Color {
-    r: 1.0,
-    g: 0.76,
-    b: 0.03,
-    a: 0.15,
-};
-const CAPTIVE_FOREGROUND: Color = Color {
-    r: 1.0,
-    g: 0.7569,
-    b: 0.0275,
-    a: 1.0,
-};
+const TEXT_STYLE: TextStyle =
+    TextStyle { family: FontFamily::Text, px: cfg::TEXT_PX, bold: false, max_width: 0, wrap: false };
+const ICON_STYLE: TextStyle =
+    TextStyle { family: FontFamily::Icon, px: cfg::ICON_PX, bold: false, max_width: 0, wrap: false };
+const CAPTIVE_BACKGROUND: Color = Color { r: 1.0, g: 0.76, b: 0.03, a: 0.15 };
+const CAPTIVE_FOREGROUND: Color = Color { r: 1.0, g: 0.7569, b: 0.0275, a: 1.0 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NetworkRowKind {
@@ -118,11 +98,7 @@ fn elide(text: &str, max: usize) -> String {
 }
 
 pub fn network_rows<'a>(input: &NetworkRowsInput<'a>) -> Vec<NetworkRow<'a>> {
-    let row = |kind, height| NetworkRow {
-        kind,
-        height,
-        info: None,
-    };
+    let row = |kind, height| NetworkRow { kind, height, info: None };
     let mut rows = Vec::new();
     if input.has_error {
         rows.push(row(NetworkRowKind::Error, cfg::NETWORK_BANNER));
@@ -149,27 +125,15 @@ pub fn network_rows<'a>(input: &NetworkRowsInput<'a>) -> Vec<NetworkRow<'a>> {
         }
     }
     for (section, gap, mut list) in [
-        (
-            NetworkRowKind::SectionConnected,
-            cfg::NETWORK_SECTION_FIRST,
-            connected,
-        ),
+        (NetworkRowKind::SectionConnected, cfg::NETWORK_SECTION_FIRST, connected),
         (NetworkRowKind::SectionKnown, cfg::NETWORK_SECTION, saved),
-        (
-            NetworkRowKind::SectionAvailable,
-            cfg::NETWORK_SECTION,
-            available,
-        ),
+        (NetworkRowKind::SectionAvailable, cfg::NETWORK_SECTION, available),
     ] {
         if list.is_empty() {
             continue;
         }
         rows.push(row(section, gap));
-        list.sort_by(|a, b| {
-            signal_band(b.signal)
-                .cmp(&signal_band(a.signal))
-                .then(b.signal.cmp(&a.signal))
-        });
+        list.sort_by(|a, b| signal_band(b.signal).cmp(&signal_band(a.signal)).then(b.signal.cmp(&a.signal)));
         rows.extend(list.into_iter().map(|info| NetworkRow {
             kind: NetworkRowKind::Network,
             height: cfg::DEVICE_ROW_HEIGHT,
@@ -218,11 +182,7 @@ impl NetworkPanel {
     fn open_dialog(&mut self, dialog: Dialog, ssid: &str) {
         text_field_wipe(&mut self.password.text);
         self.password.preedit.clear();
-        text_field_type_anim_clear(
-            &mut self.password_anim,
-            &mut self.base.animations,
-            ANIM_OWNER,
-        );
+        text_field_type_anim_clear(&mut self.password_anim, &mut self.base.animations, ANIM_OWNER);
         self.dialog = dialog;
         self.ssid = ssid.to_string();
     }
@@ -244,8 +204,7 @@ impl NetworkPanel {
         paint: &mut PanelPaint,
     ) {
         let p = palette();
-        let portal = info.connected
-            && (self.network.connectivity() == "portal" || self.network.status().portal);
+        let portal = info.connected && (self.network.connectivity() == "portal" || self.network.status().portal);
         let busy = self.network.connecting_to() == info.ssid;
         let pick = |captive: Color, connected: Color, other: Color| {
             if portal {
@@ -277,11 +236,7 @@ impl NetworkPanel {
             },
             glyph_color: pick(CAPTIVE_FOREGROUND, p.accent, p.text_dim),
             title_color: pick(CAPTIVE_FOREGROUND, p.accent, p.text),
-            subtitle_color: if portal {
-                CAPTIVE_FOREGROUND
-            } else {
-                p.text_dim
-            },
+            subtitle_color: if portal { CAPTIVE_FOREGROUND } else { p.text_dim },
             connected: info.connected,
             busy,
             can_forget: info.existing && !info.connected && !busy,
@@ -300,19 +255,8 @@ impl NetworkPanel {
         let x = r.x + cfg::PADDING;
         let width = r.w - 2.0 * cfg::PADDING;
         let mut y = r.y + cfg::PADDING + cfg::DIALOG_SPACER;
-        let field = Rect {
-            x,
-            y,
-            w: width,
-            h: cfg::NETWORK_FIELD_HEIGHT,
-        };
-        canvas.rounded(
-            field,
-            metrics::RADIUS_WIDGET,
-            p.text_alpha08,
-            1.0,
-            p.text_alpha15,
-        );
+        let field = Rect { x, y, w: width, h: cfg::NETWORK_FIELD_HEIGHT };
+        canvas.rounded(field, metrics::RADIUS_WIDGET, p.text_alpha08, 1.0, p.text_alpha15);
         const DOT: f32 = 8.0;
         const GAP: f32 = 4.0;
         let cy = field.y + field.h / 2.0;
@@ -321,8 +265,7 @@ impl NetworkPanel {
             widgets::centered_text(canvas, "Password\u{2026}", &TEXT_STYLE, field, p.text_dim);
         } else {
             let echo = canvas.image(ECHO_FILE, DOT as i32);
-            let visible = count
-                .min(((width - 2.0 * cfg::ROW_ICON_GAP + GAP) / (DOT + GAP)).max(1.0) as usize);
+            let visible = count.min(((width - 2.0 * cfg::ROW_ICON_GAP + GAP) / (DOT + GAP)).max(1.0) as usize);
             let row = visible as f32 * DOT + visible.saturating_sub(1) as f32 * GAP;
             let dx = field.x + (field.w - row) / 2.0;
             let first = count - visible;
@@ -357,12 +300,7 @@ impl NetworkPanel {
         y += cfg::NETWORK_FIELD_HEIGHT + cfg::ROW_GAP;
         let ready = count >= cfg::NETWORK_PASSWORD_MIN as usize;
         let button_w = canvas.measure("Connect", &TEXT_STYLE).w + cfg::DIALOG_BUTTON_PAD;
-        let button = Rect {
-            x: x + (width - button_w) / 2.0,
-            y,
-            w: button_w,
-            h: cfg::DIALOG_BUTTON,
-        };
+        let button = Rect { x: x + (width - button_w) / 2.0, y, w: button_w, h: cfg::DIALOG_BUTTON };
         canvas.rounded(
             button,
             metrics::RADIUS_WIDGET,
@@ -408,8 +346,7 @@ impl PanelContent for NetworkPanel {
             wifi_enabled: self.network.wifi_enabled(),
         };
         let rows = network_rows(&input);
-        rows.iter().map(|r| r.height).sum::<f32>()
-            + cfg::LIST_SPACING * rows.len().saturating_sub(1) as f32
+        rows.iter().map(|r| r.height).sum::<f32>() + cfg::LIST_SPACING * rows.len().saturating_sub(1) as f32
     }
     fn paint_header(&mut self, canvas: &mut dyn Canvas, area: Rect, paint: &mut PanelPaint) {
         if !self.network.wifi_available() {
@@ -424,21 +361,12 @@ impl PanelContent for NetworkPanel {
         widgets::toggle(canvas, toggle, self.network.wifi_enabled());
         paint.region(toggle, WIFI);
         let size = cfg::CLOSE_BUTTON;
-        let scan = Rect {
-            x: toggle.x - cfg::ROW_GAP - size,
-            y: area.y + (area.h - size) / 2.0,
-            w: size,
-            h: size,
-        };
+        let scan = Rect { x: toggle.x - cfg::ROW_GAP - size, y: area.y + (area.h - size) / 2.0, w: size, h: size };
         widgets::icon_button(
             canvas,
             scan,
             icons::REFRESH,
-            if self.network.scanning() {
-                palette().accent
-            } else {
-                palette().text
-            },
+            if self.network.scanning() { palette().accent } else { palette().text },
         );
         paint.region(scan, RESCAN);
     }
@@ -467,34 +395,17 @@ impl PanelContent for NetworkPanel {
             if i > 0 {
                 y += cfg::LIST_SPACING;
             }
-            let r = Rect {
-                x: view.x,
-                y,
-                w: view.w,
-                h: row.height,
-            };
+            let r = Rect { x: view.x, y, w: view.w, h: row.height };
             y += row.height;
             if r.y + r.h < view.y || r.y > view.y + view.h {
                 continue;
             }
             match row.kind {
                 NetworkRowKind::Error => {
-                    canvas.rounded(
-                        r,
-                        metrics::RADIUS_WIDGET,
-                        p.critical_alpha15,
-                        0.0,
-                        Color::default(),
-                    );
+                    canvas.rounded(r, metrics::RADIUS_WIDGET, p.critical_alpha15, 0.0, Color::default());
                     let glyph = canvas.measure(icons::ALERT_TRIANGLE, &ICON_STYLE);
                     let mut text_x = r.x + cfg::ROW_ICON_GAP;
-                    canvas.text(
-                        icons::ALERT_TRIANGLE,
-                        &ICON_STYLE,
-                        text_x,
-                        r.y + (r.h - glyph.h) / 2.0,
-                        p.critical,
-                    );
+                    canvas.text(icons::ALERT_TRIANGLE, &ICON_STYLE, text_x, r.y + (r.h - glyph.h) / 2.0, p.critical);
                     text_x += glyph.w + cfg::ROW_GAP;
                     widgets::text_in_row(
                         canvas,
@@ -505,41 +416,25 @@ impl PanelContent for NetworkPanel {
                         p.critical,
                     );
                     let size = cfg::NETWORK_BANNER_CLOSE;
-                    let close = Rect {
-                        x: r.x + r.w - cfg::ROW_ICON_GAP - size,
-                        y: r.y + (r.h - size) / 2.0,
-                        w: size,
-                        h: size,
-                    };
+                    let close =
+                        Rect { x: r.x + r.w - cfg::ROW_ICON_GAP - size, y: r.y + (r.h - size) / 2.0, w: size, h: size };
                     widgets::centered_text(canvas, icons::CLOSE, &ICON_STYLE, close, p.critical);
                     paint.region(close, DISMISS_ERROR);
                 }
                 NetworkRowKind::Ethernet => {
-                    canvas.rounded(
-                        r,
-                        metrics::RADIUS_WIDGET,
-                        p.accent_alpha19,
-                        0.0,
-                        Color::default(),
-                    );
+                    canvas.rounded(r, metrics::RADIUS_WIDGET, p.accent_alpha19, 0.0, Color::default());
                     widgets::centered_text(canvas, "Ethernet", &TEXT_STYLE, r, p.text);
                 }
-                NetworkRowKind::NoAdapter => widgets::centered_text(
-                    canvas,
-                    "No Wi-Fi adapter found",
-                    &TEXT_STYLE,
-                    r,
-                    p.text_dim,
-                ),
+                NetworkRowKind::NoAdapter => {
+                    widgets::centered_text(canvas, "No Wi-Fi adapter found", &TEXT_STYLE, r, p.text_dim)
+                }
                 NetworkRowKind::Disabled => {
                     widgets::centered_text(canvas, "WiFi is disabled", &TEXT_STYLE, r, p.text_dim)
                 }
                 NetworkRowKind::Scanning => {
                     widgets::centered_text(canvas, "Scanning\u{2026}", &TEXT_STYLE, r, p.text_dim)
                 }
-                NetworkRowKind::SectionConnected
-                | NetworkRowKind::SectionKnown
-                | NetworkRowKind::SectionAvailable => {
+                NetworkRowKind::SectionConnected | NetworkRowKind::SectionKnown | NetworkRowKind::SectionAvailable => {
                     let label = match row.kind {
                         NetworkRowKind::SectionConnected => "Connected",
                         NetworkRowKind::SectionKnown => "Known",
@@ -550,10 +445,7 @@ impl PanelContent for NetworkPanel {
                 }
                 NetworkRowKind::Network => {
                     if let Some(info) = row.info {
-                        let index = networks
-                            .keys()
-                            .position(|k| *k == info.ssid)
-                            .map_or(-1, |i| i as i32);
+                        let index = networks.keys().position(|k| *k == info.ssid).map_or(-1, |i| i as i32);
                         self.paint_network(canvas, r, info, index, paint);
                     }
                 }
@@ -572,14 +464,8 @@ impl PanelContent for NetworkPanel {
         match self.dialog {
             Dialog::Disconnect | Dialog::Forget => {
                 let leaving = self.dialog == Dialog::Disconnect;
-                let (prompt, label) = if leaving {
-                    ("Disconnect?", "Disconnect")
-                } else {
-                    ("Forget?", "Forget")
-                };
-                widgets::confirm_dialog(
-                    canvas, r, &self.ssid, prompt, label, paint, CANCEL, CONFIRM,
-                );
+                let (prompt, label) = if leaving { ("Disconnect?", "Disconnect") } else { ("Forget?", "Forget") };
+                widgets::confirm_dialog(canvas, r, &self.ssid, prompt, label, paint, CANCEL, CONFIRM);
             }
             Dialog::Password => self.paint_password(canvas, r, paint),
             Dialog::None => {}
@@ -602,9 +488,8 @@ impl PanelContent for NetworkPanel {
             DISMISS_ERROR => self.network.clear_error(),
             OPEN_PORTAL => self.network.open_portal(),
             CONNECT | FORGET => {
-                let Some(info) = usize::try_from(region.a)
-                    .ok()
-                    .and_then(|i| self.network.networks().values().nth(i).cloned())
+                let Some(info) =
+                    usize::try_from(region.a).ok().and_then(|i| self.network.networks().values().nth(i).cloned())
                 else {
                     return true;
                 };
@@ -666,14 +551,7 @@ mod tests {
         let mut add = |ssid: &str, signal: i32, connected: bool, existing: bool, in_range: bool| {
             map.insert(
                 ssid.into(),
-                NetworkInfo {
-                    ssid: ssid.into(),
-                    signal,
-                    connected,
-                    existing,
-                    in_range,
-                    security: "WPA2".into(),
-                },
+                NetworkInfo { ssid: ssid.into(), signal, connected, existing, in_range, security: "WPA2".into() },
             );
         };
         add("Home", 80, true, true, true);
@@ -682,14 +560,12 @@ mod tests {
         add("Far", 20, false, true, false);
         add("Office", 40, false, true, true);
 
-        let input = |networks, has_error, ethernet_connected, wifi_available, wifi_enabled| {
-            NetworkRowsInput {
-                networks,
-                has_error,
-                ethernet_connected,
-                wifi_available,
-                wifi_enabled,
-            }
+        let input = |networks, has_error, ethernet_connected, wifi_available, wifi_enabled| NetworkRowsInput {
+            networks,
+            has_error,
+            ethernet_connected,
+            wifi_available,
+            wifi_enabled,
         };
         let rows = network_rows(&input(&map, false, false, true, true));
         let order: Vec<&str> = rows
@@ -704,11 +580,8 @@ mod tests {
             "connected, then known in range, then available by signal; out of range saved ones are hidden"
         );
         assert!(
-            rows.first()
-                .is_some_and(|r| r.kind == NetworkRowKind::SectionConnected)
-                && rows
-                    .last()
-                    .is_some_and(|r| r.kind == NetworkRowKind::Spacer),
+            rows.first().is_some_and(|r| r.kind == NetworkRowKind::SectionConnected)
+                && rows.last().is_some_and(|r| r.kind == NetworkRowKind::Spacer),
             "sections open the list and a spacer closes it"
         );
 
@@ -730,10 +603,6 @@ mod tests {
             NetworkRowKind::Disabled,
             "wifi disabled"
         );
-        assert_ne!(
-            network_signal_glyph(90),
-            network_signal_glyph(10),
-            "signal glyphs differ by band"
-        );
+        assert_ne!(network_signal_glyph(90), network_signal_glyph(10), "signal glyphs differ by band");
     }
 }

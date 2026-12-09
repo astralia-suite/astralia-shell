@@ -26,11 +26,7 @@ pub fn icon_theme_order(active: &str) -> Vec<String> {
 /// An absolute PNG path is used as is; anything else needs a lookup.
 #[cfg(test)]
 pub fn icon_direct_path(field: &str) -> String {
-    if field.starts_with('/') && field.ends_with(".png") {
-        field.to_string()
-    } else {
-        String::new()
-    }
+    if field.starts_with('/') && field.ends_with(".png") { field.to_string() } else { String::new() }
 }
 
 /// The file for a desktop-entry `Icon` value, or empty.
@@ -74,8 +70,7 @@ fn active_gtk_theme(home: &str) -> String {
     if home.is_empty() {
         return String::new();
     }
-    let text =
-        std::fs::read_to_string(format!("{home}/.config/gtk-3.0/settings.ini")).unwrap_or_default();
+    let text = std::fs::read_to_string(format!("{home}/.config/gtk-3.0/settings.ini")).unwrap_or_default();
     text.lines()
         .find_map(|line| line.strip_prefix("gtk-icon-theme-name="))
         .map(|v| v.trim_end_matches(['\r', ' ']).to_string())
@@ -98,9 +93,7 @@ fn walk(root: &Path, visit: &mut dyn FnMut(&Path)) {
 }
 
 fn stem(path: &Path) -> String {
-    path.file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default()
+    path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// The `Icon` of a desktop file under the stem and `StartupWMClass`, both lowercased; the first entry wins.
@@ -134,21 +127,14 @@ fn index_desktop_file(path: &Path, index: &mut HashMap<String, String>) {
     if icon.is_empty() {
         return;
     }
-    index
-        .entry(stem(path).to_lowercase())
-        .or_insert_with(|| icon.clone());
+    index.entry(stem(path).to_lowercase()).or_insert_with(|| icon.clone());
     if !class.is_empty() {
         index.entry(class.to_lowercase()).or_insert(icon);
     }
 }
 
 impl IconLookup {
-    pub fn new(
-        icon_bases: Vec<String>,
-        app_dirs: Vec<String>,
-        pixmaps: String,
-        active_theme: &str,
-    ) -> IconLookup {
+    pub fn new(icon_bases: Vec<String>, app_dirs: Vec<String>, pixmaps: String, active_theme: &str) -> IconLookup {
         IconLookup {
             icon_bases,
             app_dirs,
@@ -176,23 +162,9 @@ impl IconLookup {
             apps.push(format!("{home}/.local/share/applications"));
         }
         let data_dirs = env("XDG_DATA_DIRS");
-        let data_dirs = if data_dirs.is_empty() {
-            "/usr/local/share:/usr/share".to_string()
-        } else {
-            data_dirs
-        };
-        apps.extend(
-            data_dirs
-                .split(':')
-                .filter(|d| !d.is_empty())
-                .map(|d| format!("{d}/applications")),
-        );
-        IconLookup::new(
-            bases,
-            apps,
-            "/usr/share/pixmaps".to_string(),
-            &active_gtk_theme(&home),
-        )
+        let data_dirs = if data_dirs.is_empty() { "/usr/local/share:/usr/share".to_string() } else { data_dirs };
+        apps.extend(data_dirs.split(':').filter(|d| !d.is_empty()).map(|d| format!("{d}/applications")));
+        IconLookup::new(bases, apps, "/usr/share/pixmaps".to_string(), &active_gtk_theme(&home))
     }
 
     fn find_in_theme(&self, theme: &str, name: &str, svg: bool) -> Option<String> {
@@ -206,17 +178,12 @@ impl IconLookup {
                         Some("svg") => &mut index.svg,
                         _ => return,
                     };
-                    map.entry(stem(path))
-                        .or_insert_with(|| path.to_string_lossy().into_owned());
+                    map.entry(stem(path)).or_insert_with(|| path.to_string_lossy().into_owned());
                 });
             }
             index
         });
-        if svg {
-            index.svg.get(name).cloned()
-        } else {
-            index.png.get(name).cloned()
-        }
+        if svg { index.svg.get(name).cloned() } else { index.png.get(name).cloned() }
     }
 
     /// An absolute path if it exists; a name as a PNG in any theme, then an SVG, then a pixmap.
@@ -225,22 +192,14 @@ impl IconLookup {
             return String::new();
         }
         if field.starts_with('/') {
-            return if Path::new(field).exists() {
-                field.to_string()
-            } else {
-                String::new()
-            };
+            return if Path::new(field).exists() { field.to_string() } else { String::new() };
         }
         if let Some(found) = self.resolved.borrow().get(field) {
             return found.clone();
         }
         let found = [false, true]
             .iter()
-            .find_map(|&svg| {
-                self.order
-                    .iter()
-                    .find_map(|theme| self.find_in_theme(theme, field, svg))
-            })
+            .find_map(|&svg| self.order.iter().find_map(|theme| self.find_in_theme(theme, field, svg)))
             .or_else(|| {
                 [".png", ".svg"]
                     .iter()
@@ -248,9 +207,7 @@ impl IconLookup {
                     .find(|p| Path::new(p).exists())
             })
             .unwrap_or_default();
-        self.resolved
-            .borrow_mut()
-            .insert(field.to_string(), found.clone());
+        self.resolved.borrow_mut().insert(field.to_string(), found.clone());
         found
     }
 
@@ -293,28 +250,10 @@ mod tests {
 
     #[test]
     fn icon_lookup() {
-        assert_eq!(
-            icon_theme_order("Papirus").first().map(String::as_str),
-            Some("Papirus")
-        );
-        assert_eq!(
-            icon_theme_order("").last().map(String::as_str),
-            Some("hicolor")
-        );
-        assert_ne!(
-            icon_theme_order("hicolor").first().map(String::as_str),
-            Some("hicolor")
-        );
-        assert_eq!(
-            icon_theme_order("breeze"),
-            [
-                "breeze",
-                "Adwaita",
-                "AdwaitaLegacy",
-                "breeze-dark",
-                "hicolor"
-            ]
-        );
+        assert_eq!(icon_theme_order("Papirus").first().map(String::as_str), Some("Papirus"));
+        assert_eq!(icon_theme_order("").last().map(String::as_str), Some("hicolor"));
+        assert_ne!(icon_theme_order("hicolor").first().map(String::as_str), Some("hicolor"));
+        assert_eq!(icon_theme_order("breeze"), ["breeze", "Adwaita", "AdwaitaLegacy", "breeze-dark", "hicolor"]);
         assert_eq!(icon_direct_path("/a/b.png"), "/a/b.png");
         assert_eq!(icon_direct_path("/a/b.svg"), "");
         assert_eq!(icon_direct_path("name"), "");
@@ -330,24 +269,15 @@ mod tests {
         touch(&root.join("usr/icons/hicolor/scalable/apps/application-x-executable.svg"));
         touch(&root.join("pixmaps/baz.png"));
         std::fs::create_dir_all(root.join("apps/sub")).unwrap();
-        std::fs::write(root.join("apps/sub/Some.App.desktop"), "# c\n[Desktop Entry]\nName=Some\nIcon=foo\r\nStartupWMClass=SomeClass\n[Desktop Action x]\nIcon=bar\n").unwrap();
         std::fs::write(
-            root.join("apps/noicon.desktop"),
-            "[Desktop Entry]\nName=None\n",
+            root.join("apps/sub/Some.App.desktop"),
+            "# c\n[Desktop Entry]\nName=Some\nIcon=foo\r\nStartupWMClass=SomeClass\n[Desktop Action x]\nIcon=bar\n",
         )
         .unwrap();
+        std::fs::write(root.join("apps/noicon.desktop"), "[Desktop Entry]\nName=None\n").unwrap();
 
-        let lookup = IconLookup::new(
-            vec![p("home/icons"), p("usr/icons")],
-            vec![p("apps")],
-            p("pixmaps"),
-            "Mine",
-        );
-        assert_eq!(
-            lookup.app_icon_path("foo"),
-            p("home/icons/Mine/48x48/apps/foo.png"),
-            "active theme first"
-        );
+        let lookup = IconLookup::new(vec![p("home/icons"), p("usr/icons")], vec![p("apps")], p("pixmaps"), "Mine");
+        assert_eq!(lookup.app_icon_path("foo"), p("home/icons/Mine/48x48/apps/foo.png"), "active theme first");
         assert_eq!(
             lookup.app_icon_path("bar"),
             p("usr/icons/Adwaita/scalable/apps/bar.png"),
@@ -355,33 +285,19 @@ mod tests {
         );
         assert_eq!(lookup.app_icon_path("baz"), p("pixmaps/baz.png"));
         assert_eq!(lookup.app_icon_path("nothing"), "");
-        assert_eq!(
-            lookup.app_icon_path(&p("pixmaps/baz.png")),
-            p("pixmaps/baz.png")
-        );
+        assert_eq!(lookup.app_icon_path(&p("pixmaps/baz.png")), p("pixmaps/baz.png"));
         assert_eq!(lookup.app_icon_path(&p("pixmaps/gone.png")), "");
         assert_eq!(
             lookup.window_icon_path("someclass"),
             p("home/icons/Mine/48x48/apps/foo.png"),
             "StartupWMClass, any case"
         );
-        assert_eq!(
-            lookup.window_icon_path("some.app"),
-            p("home/icons/Mine/48x48/apps/foo.png"),
-            "desktop file stem"
-        );
-        assert_eq!(
-            lookup.window_icon_path("baz"),
-            p("pixmaps/baz.png"),
-            "the class as an icon name"
-        );
+        assert_eq!(lookup.window_icon_path("some.app"), p("home/icons/Mine/48x48/apps/foo.png"), "desktop file stem");
+        assert_eq!(lookup.window_icon_path("baz"), p("pixmaps/baz.png"), "the class as an icon name");
         assert_eq!(
             lookup.window_icon_path("unknown"),
             p("usr/icons/hicolor/scalable/apps/application-x-executable.svg")
         );
-        assert_eq!(
-            lookup.window_icon_path(""),
-            p("usr/icons/hicolor/scalable/apps/application-x-executable.svg")
-        );
+        assert_eq!(lookup.window_icon_path(""), p("usr/icons/hicolor/scalable/apps/application-x-executable.svg"));
     }
 }

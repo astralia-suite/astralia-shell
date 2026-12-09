@@ -19,9 +19,7 @@ pub fn format_line(stamp: &str, millis: u32, level: &str, message: &str) -> Stri
 }
 
 fn now() -> (String, u32) {
-    let elapsed = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
+    let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     let tm = wall_clock::local_tm(elapsed.as_secs() as i64);
     let stamp = format!(
         "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
@@ -74,18 +72,12 @@ fn open_file() -> Option<File> {
         rotated.push(".1");
         let _ = fs::rename(&path, rotated);
     }
-    OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
-        .ok()
+    OpenOptions::new().create(true).append(true).open(&path).ok()
 }
 
 /// Installs the stderr + file logger and a panic hook that logs a backtrace.
 pub fn init() {
-    let logger = Box::leak(Box::new(Logger {
-        file: Mutex::new(open_file()),
-    }));
+    let logger = Box::leak(Box::new(Logger { file: Mutex::new(open_file()) }));
     if ::log::set_logger(logger).is_ok() {
         ::log::set_max_level(LevelFilter::Debug);
     }
@@ -102,21 +94,13 @@ mod tests {
 
     #[test]
     fn dependency_chatter_is_filtered() {
-        assert!(wanted(
-            concat!(env!("CARGO_CRATE_NAME"), "::service"),
-            Level::Info
-        ));
-        assert!(
-            !wanted("zbus::connection", Level::Info) && !wanted("zbus::connection", Level::Trace)
-        );
+        assert!(wanted(concat!(env!("CARGO_CRATE_NAME"), "::service"), Level::Info));
+        assert!(!wanted("zbus::connection", Level::Info) && !wanted("zbus::connection", Level::Trace));
         assert!(wanted("zbus::connection", Level::Warn));
     }
 
     #[test]
     fn line_format() {
-        assert_eq!(
-            format_line("2026-11-18 23:44:01", 7, "info", "hi"),
-            "[2026-11-18 23:44:01.007] [info] hi\n"
-        );
+        assert_eq!(format_line("2026-11-18 23:44:01", 7, "info", "hi"), "[2026-11-18 23:44:01.007] [info] hi\n");
     }
 }

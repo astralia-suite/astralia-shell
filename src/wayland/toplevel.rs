@@ -26,14 +26,9 @@ pub struct ToplevelList {
 impl ToplevelList {
     /// Binds the manager when the compositor offers it; without it the list stays empty.
     pub fn bind(globals: &GlobalList, qh: &QueueHandle<State>) -> ToplevelList {
-        let manager = globals
-            .bind(qh, 1..=3, ())
-            .map_err(|e| ::log::info!("toplevel: no foreign toplevel manager: {e}"))
-            .ok();
-        ToplevelList {
-            manager,
-            handles: Vec::new(),
-        }
+        let manager =
+            globals.bind(qh, 1..=3, ()).map_err(|e| ::log::info!("toplevel: no foreign toplevel manager: {e}")).ok();
+        ToplevelList { manager, handles: Vec::new() }
     }
 
     fn entry(&mut self, handle: &ZwlrForeignToplevelHandleV1) -> Option<&mut ToplevelHandle> {
@@ -46,14 +41,8 @@ pub fn toplevel_handles_for(
     list: &ToplevelList,
     clients: &[CompositorClient],
 ) -> HashMap<String, ZwlrForeignToplevelHandleV1> {
-    let identities: Vec<ToplevelIdentity> = list
-        .handles
-        .iter()
-        .map(|h| ToplevelIdentity {
-            app_id: h.app_id.clone(),
-            title: h.title.clone(),
-        })
-        .collect();
+    let identities: Vec<ToplevelIdentity> =
+        list.handles.iter().map(|h| ToplevelIdentity { app_id: h.app_id.clone(), title: h.title.clone() }).collect();
     pair_toplevels(clients, &identities)
         .into_iter()
         .map(|(address, index)| (address, list.handles[index].handle.clone()))
@@ -76,9 +65,7 @@ impl Dispatch<ZwlrForeignToplevelManagerV1, ()> for State {
                 app_id: String::new(),
                 title: String::new(),
             }),
-            Event::Finished if state.toplevels.manager.as_ref() == Some(manager) => {
-                state.toplevels.manager = None
-            }
+            Event::Finished if state.toplevels.manager.as_ref() == Some(manager) => state.toplevels.manager = None,
             _ => {}
         }
     }

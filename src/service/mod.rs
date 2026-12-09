@@ -163,13 +163,7 @@ fn post_messages(
         let notifications = Rc::downgrade(notifications);
         network.messages.connect(move |m| {
             if let Some(n) = notifications.upgrade() {
-                n.post(
-                    "Network",
-                    &m.summary,
-                    &m.body,
-                    NOTICE_MS,
-                    m.click_command.clone(),
-                );
+                n.post("Network", &m.summary, &m.body, NOTICE_MS, m.click_command.clone());
             }
         });
     }
@@ -191,18 +185,10 @@ fn log_compositor(compositor: &Rc<dyn Compositor>) {
             return;
         };
         let state = compositor.state();
-        let active = state
-            .by_monitor
-            .get(&state.focused_monitor)
-            .map_or(-1, |m| m.active_id);
-        ::log::info!(
-            "compositor: active workspace {active} on {}",
-            state.focused_monitor
-        );
+        let active = state.by_monitor.get(&state.focused_monitor).map_or(-1, |m| m.active_id);
+        ::log::info!("compositor: active workspace {active} on {}", state.focused_monitor);
     });
-    compositor
-        .structure_changed()
-        .connect(|_| ::log::info!("compositor: structure changed"));
+    compositor.structure_changed().connect(|_| ::log::info!("compositor: structure changed"));
 }
 
 #[cfg(test)]

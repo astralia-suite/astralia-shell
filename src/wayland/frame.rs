@@ -24,9 +24,8 @@ impl PresentClock {
 
     /// The time the frame drawn at `now` is for; `now` while there is no fresh feedback.
     pub fn target(&mut self, now: Instant) -> Instant {
-        let fresh = self.presented.filter(|&(at, refresh)| {
-            !refresh.is_zero() && now.saturating_duration_since(at) <= STALE
-        });
+        let fresh =
+            self.presented.filter(|&(at, refresh)| !refresh.is_zero() && now.saturating_duration_since(at) <= STALE);
         let Some((at, refresh)) = fresh else {
             // Never earlier than a time already drawn for.
             let target = self.previous.map_or(now, |(_, target)| target.max(now));
@@ -35,13 +34,10 @@ impl PresentClock {
         };
         let grid = first_after(at, refresh, now);
         let target = match self.previous {
-            Some((previous_now, previous_target))
-                if now.saturating_duration_since(previous_now) <= STALE =>
-            {
+            Some((previous_now, previous_target)) if now.saturating_duration_since(previous_now) <= STALE => {
                 // Whole refreshes since the previous draw: callback jitter within half a refresh does not move the step.
-                let steps = (now.saturating_duration_since(previous_now).as_secs_f64()
-                    / refresh.as_secs_f64())
-                .round() as u32;
+                let steps =
+                    (now.saturating_duration_since(previous_now).as_secs_f64() / refresh.as_secs_f64()).round() as u32;
                 let stepped = previous_target + refresh * steps;
                 if stepped + refresh < grid || stepped > grid + refresh * 2 {
                     grid.max(previous_target)
@@ -67,25 +63,15 @@ fn first_after(at: Instant, refresh: Duration, now: Instant) -> Instant {
 
 /// A `CLOCK_MONOTONIC` timestamp as an `Instant`, which reads the same clock on Linux.
 pub fn monotonic_to_instant(seconds: u64, nanos: u32) -> Option<Instant> {
-    let mut now_ts = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
+    let mut now_ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: `now_ts` is a valid `timespec` to write into.
     if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now_ts) } != 0 {
         return None;
     }
     let now = Instant::now();
-    let monotonic_now = Duration::new(
-        u64::try_from(now_ts.tv_sec).ok()?,
-        u32::try_from(now_ts.tv_nsec).ok()?,
-    );
+    let monotonic_now = Duration::new(u64::try_from(now_ts.tv_sec).ok()?, u32::try_from(now_ts.tv_nsec).ok()?);
     let then = Duration::new(seconds, nanos);
-    if then <= monotonic_now {
-        now.checked_sub(monotonic_now - then)
-    } else {
-        now.checked_add(then - monotonic_now)
-    }
+    if then <= monotonic_now { now.checked_sub(monotonic_now - then) } else { now.checked_add(then - monotonic_now) }
 }
 
 /// What the caller does with the surface after a `request` or `done`.
@@ -176,11 +162,7 @@ mod tests {
         let mut clock = PresentClock::default();
         assert_eq!(clock.target(base), base, "no feedback draws for now");
         clock.presented(base, Duration::ZERO);
-        assert_eq!(
-            clock.target(base + ms(5.0)),
-            base + ms(5.0),
-            "a variable refresh draws for now"
-        );
+        assert_eq!(clock.target(base + ms(5.0)), base + ms(5.0), "a variable refresh draws for now");
         clock.presented(base, REFRESH);
         let late = base + ms(900.0);
         assert_eq!(clock.target(late), late, "stale feedback draws for now");
@@ -191,16 +173,8 @@ mod tests {
         let base = Instant::now();
         let mut clock = PresentClock::default();
         clock.presented(base, REFRESH);
-        assert_eq!(
-            clock.target(base + ms(5.0)),
-            base + REFRESH,
-            "the first draw is for the next refresh"
-        );
-        assert_eq!(
-            clock.target(base + ms(7.0)),
-            base + REFRESH,
-            "a second draw within the refresh keeps its time"
-        );
+        assert_eq!(clock.target(base + ms(5.0)), base + REFRESH, "the first draw is for the next refresh");
+        assert_eq!(clock.target(base + ms(7.0)), base + REFRESH, "a second draw within the refresh keeps its time");
     }
 
     #[test]
@@ -210,16 +184,9 @@ mod tests {
         clock.presented(base, REFRESH);
         // Callbacks straddling the grid points, as shojiwm's render-ahead sends them.
         let callbacks = [16.0, 34.0, 49.5, 67.8, 83.0, 101.5];
-        let targets: Vec<Instant> = callbacks
-            .iter()
-            .map(|&at| clock.target(base + ms(at)))
-            .collect();
+        let targets: Vec<Instant> = callbacks.iter().map(|&at| clock.target(base + ms(at))).collect();
         for pair in targets.windows(2) {
-            assert_eq!(
-                pair[1] - pair[0],
-                REFRESH,
-                "every frame advances by one refresh"
-            );
+            assert_eq!(pair[1] - pair[0], REFRESH, "every frame advances by one refresh");
         }
     }
 
@@ -230,11 +197,7 @@ mod tests {
         clock.presented(base, REFRESH);
         let first = clock.target(base + ms(16.0));
         let after_drop = clock.target(base + ms(49.0));
-        assert_eq!(
-            after_drop - first,
-            REFRESH * 2,
-            "a dropped frame moves two refreshes"
-        );
+        assert_eq!(after_drop - first, REFRESH * 2, "a dropped frame moves two refreshes");
     }
 
     #[test]
@@ -248,26 +211,17 @@ mod tests {
             let now = base + ms(10.0 * f64::from(i));
             let target = clock.target(now);
             assert!(target >= previous, "time never goes backwards");
-            assert!(
-                target <= now + REFRESH * 3,
-                "a drifting step resyncs to the grid"
-            );
+            assert!(target <= now + REFRESH * 3, "a drifting step resyncs to the grid");
             previous = target;
         }
     }
 
     #[test]
     fn monotonic_matches_instant() {
-        let mut ts = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
+        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
         // SAFETY: `ts` is a valid `timespec` to write into.
         unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
         let at = monotonic_to_instant(ts.tv_sec as u64, ts.tv_nsec as u32).unwrap();
-        assert!(
-            at.elapsed() < Duration::from_millis(50),
-            "a monotonic timestamp of now is about now"
-        );
+        assert!(at.elapsed() < Duration::from_millis(50), "a monotonic timestamp of now is about now");
     }
 }

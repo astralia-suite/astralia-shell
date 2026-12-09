@@ -147,10 +147,7 @@ impl Launcher {
         state.animations.cancel_owner(OVERLAY_FADE_OWNER);
         self.entrance_active.set(true);
         self.entrance_t.set(0.0);
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .subsec_nanos();
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().subsec_nanos();
         self.entrance_seed = (nanos % 4096) as f32 / 64.0;
         let active = self.entrance_active.clone();
         let done = Box::new(move |_: &mut _| active.set(false));
@@ -192,11 +189,7 @@ impl Launcher {
     }
 
     fn row_at(&self, x: f32, y: f32) -> Option<usize> {
-        self.frame
-            .rows
-            .iter()
-            .find(|(r, _)| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
-            .map(|&(_, i)| i)
+        self.frame.rows.iter().find(|(r, _)| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h).map(|&(_, i)| i)
     }
 
     /// A left press: a row launches, the field places the caret, outside the card closes.
@@ -207,8 +200,7 @@ impl Launcher {
         if let Some(row) = self.row_at(x, y) {
             self.model.click_row(row);
         } else if field_hit(&self.frame, x, y) {
-            self.model
-                .pointer_down(field_column(&self.frame, x), Instant::now());
+            self.model.pointer_down(field_column(&self.frame, x), Instant::now());
         } else {
             let r = self.frame.rect;
             if !(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
@@ -280,12 +272,7 @@ impl Launcher {
     }
 
     /// Paints one frame; true while something animates, so the caller asks for another.
-    pub fn draw(
-        &mut self,
-        egl: &Egl,
-        renderer: &mut Renderer,
-        compositor: &CompositorState,
-    ) -> bool {
+    pub fn draw(&mut self, egl: &Egl, renderer: &mut Renderer, compositor: &CompositorState) -> bool {
         let now = self.overlay.frame_time();
         self.overlay.tick(compositor, now);
         if !self.overlay.is_open() {
@@ -308,17 +295,8 @@ impl Launcher {
         let mut frame = self.canvas.begin(renderer, scale);
         frame.set_opacity(opacity);
         let entering = self.entrance_active.get();
-        let entrance = EntranceState {
-            t: self.entrance_t.get(),
-            seed: self.entrance_seed,
-        };
-        self.frame = view::paint(
-            &mut frame,
-            &mut self.model,
-            width,
-            height,
-            entering.then_some(&entrance),
-        );
+        let entrance = EntranceState { t: self.entrance_t.get(), seed: self.entrance_seed };
+        self.frame = view::paint(&mut frame, &mut self.model, width, height, entering.then_some(&entrance));
         frame.flush();
         if entering {
             self.draw_entrance(renderer);

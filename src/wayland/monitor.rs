@@ -174,11 +174,7 @@ mod tests {
             FrameTarget::Lock,
             "while locked the lock surface shows it, so it repaints"
         );
-        assert_eq!(
-            wallpaper_frame_target(false, false, false),
-            FrameTarget::None,
-            "nothing pending, nothing repaints"
-        );
+        assert_eq!(wallpaper_frame_target(false, false, false), FrameTarget::None, "nothing pending, nothing repaints");
         assert_eq!(
             wallpaper_frame_target(true, true, false),
             FrameTarget::Background,
@@ -202,39 +198,17 @@ mod tests {
         for _ in 0..10 {
             redraw.all();
         }
-        event_loop
-            .dispatch(Duration::from_millis(50), &mut runs)
-            .unwrap();
-        assert_eq!(
-            runs, 1,
-            "ten requests between two dispatches run the handler once"
-        );
-        assert_eq!(
-            seen.get(),
-            Reasons {
-                all: true,
-                panels: true,
-                ..Reasons::default()
-            }
-        );
+        event_loop.dispatch(Duration::from_millis(50), &mut runs).unwrap();
+        assert_eq!(runs, 1, "ten requests between two dispatches run the handler once");
+        assert_eq!(seen.get(), Reasons { all: true, panels: true, ..Reasons::default() });
         redraw.clone().config();
-        event_loop
-            .dispatch(Duration::from_millis(50), &mut runs)
-            .unwrap();
+        event_loop.dispatch(Duration::from_millis(50), &mut runs).unwrap();
         assert_eq!(
             (runs, seen.get()),
-            (
-                2,
-                Reasons {
-                    config: true,
-                    ..Reasons::default()
-                }
-            ),
+            (2, Reasons { config: true, ..Reasons::default() }),
             "each run sees only the reasons since the last"
         );
-        event_loop
-            .dispatch(Duration::from_millis(10), &mut runs)
-            .unwrap();
+        event_loop.dispatch(Duration::from_millis(10), &mut runs).unwrap();
         assert_eq!(runs, 2, "nothing requested, nothing run");
     }
 }

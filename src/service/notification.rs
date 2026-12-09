@@ -59,11 +59,7 @@ impl Notification {
 }
 
 pub fn notification_timeout(expire_timeout_ms: i32) -> Duration {
-    if expire_timeout_ms > 0 {
-        Duration::from_millis(expire_timeout_ms as u64)
-    } else {
-        NOTIFICATION_HANG_TIME
-    }
+    if expire_timeout_ms > 0 { Duration::from_millis(expire_timeout_ms as u64) } else { NOTIFICATION_HANG_TIME }
 }
 
 struct Incoming {
@@ -104,21 +100,9 @@ impl Server {
             .and_then(|v| v.try_clone().ok())
             .and_then(|v| u8::try_from(v).ok())
             .unwrap_or(NOTIFICATION_URGENCY_NORMAL);
-        let incoming = Incoming {
-            app: app_name,
-            replaces_id,
-            summary,
-            body,
-            urgency,
-            expire_timeout,
-        };
+        let incoming = Incoming { app: app_name, replaces_id, summary, body, urgency, expire_timeout };
         let (reply, id) = async_channel::bounded(1);
-        if self
-            .calls
-            .send(ServerCall::Notify(incoming, reply))
-            .await
-            .is_err()
-        {
+        if self.calls.send(ServerCall::Notify(incoming, reply)).await.is_err() {
             return 0;
         }
         id.recv().await.unwrap_or(0)
@@ -133,12 +117,7 @@ impl Server {
     }
 
     fn get_server_information(&self) -> (String, String, String, String) {
-        (
-            "astralia".into(),
-            "astralia".into(),
-            "0.1.0".into(),
-            "1.2".into(),
-        )
+        ("astralia".into(), "astralia".into(), "0.1.0".into(), "1.2".into())
     }
 }
 
@@ -238,12 +217,7 @@ impl NotificationService {
     }
 
     pub fn click(&self, id: u32) {
-        let command = self
-            .list
-            .borrow()
-            .iter()
-            .find(|n| n.id == id)
-            .map(|n| n.click_command.clone());
+        let command = self.list.borrow().iter().find(|n| n.id == id).map(|n| n.click_command.clone());
         let Some(command) = command.filter(|c| !c.is_empty()) else {
             return;
         };
@@ -251,14 +225,7 @@ impl NotificationService {
         self.close(id, REASON_DISMISSED);
     }
 
-    pub fn post(
-        &self,
-        app: &str,
-        summary: &str,
-        body: &str,
-        expire_timeout: i32,
-        click_command: String,
-    ) -> u32 {
+    pub fn post(&self, app: &str, summary: &str, body: &str, expire_timeout: i32, click_command: String) -> u32 {
         let incoming = Incoming {
             app: app.into(),
             replaces_id: 0,
@@ -292,12 +259,7 @@ impl NotificationService {
             entry.id = self.next_id.get();
             self.next_id.set(entry.id.wrapping_add(1).max(1));
         }
-        ::log::info!(
-            "notifications: {} {}: {}",
-            entry.id,
-            entry.app,
-            entry.summary
-        );
+        ::log::info!("notifications: {} {}: {}", entry.id, entry.app, entry.summary);
         let id = entry.id;
         {
             let mut list = self.list.borrow_mut();
@@ -322,15 +284,8 @@ impl NotificationService {
         ::log::info!("notifications: {id} closed");
         if let Some(bus) = self.bus.borrow().clone() {
             runtime::spawn(async move {
-                if let Err(e) = bus
-                    .emit_signal(
-                        None::<()>,
-                        OBJECT_PATH,
-                        INTERFACE,
-                        "NotificationClosed",
-                        &(id, reason),
-                    )
-                    .await
+                if let Err(e) =
+                    bus.emit_signal(None::<()>, OBJECT_PATH, INTERFACE, "NotificationClosed", &(id, reason)).await
                 {
                     ::log::error!("notifications: cannot emit NotificationClosed: {e}");
                 }
@@ -350,10 +305,7 @@ impl NotificationService {
         let weak = self.this.clone();
         runtime::spawn(async move {
             Timer::at(earliest).await;
-            if let Some(service) = weak
-                .upgrade()
-                .filter(|s| s.timer_generation.get() == generation)
-            {
+            if let Some(service) = weak.upgrade().filter(|s| s.timer_generation.get() == generation) {
                 service.expire();
             }
         });
@@ -361,13 +313,7 @@ impl NotificationService {
 
     fn expire(&self) {
         let now = Instant::now();
-        let expired: Vec<u32> = self
-            .list
-            .borrow()
-            .iter()
-            .filter(|n| n.deadline <= now)
-            .map(|n| n.id)
-            .collect();
+        let expired: Vec<u32> = self.list.borrow().iter().filter(|n| n.deadline <= now).map(|n| n.id).collect();
         for id in expired {
             self.close(id, REASON_EXPIRED);
         }
@@ -386,39 +332,19 @@ mod tests {
     fn pump(event_loop: &mut EventLoop<'static, ()>, done: impl Fn() -> bool) -> bool {
         let deadline = Instant::now() + Duration::from_secs(2);
         while !done() && Instant::now() < deadline {
-            event_loop
-                .dispatch(Duration::from_millis(10), &mut ())
-                .unwrap();
+            event_loop.dispatch(Duration::from_millis(10), &mut ()).unwrap();
         }
         done()
     }
 
     #[test]
     fn notification_rules() {
-        assert_eq!(
-            notification_timeout(-1),
-            NOTIFICATION_HANG_TIME,
-            "default expiry uses the hang time"
-        );
-        assert_eq!(
-            notification_timeout(0),
-            NOTIFICATION_HANG_TIME,
-            "zero expiry uses the hang time"
-        );
-        assert_eq!(
-            notification_timeout(1500),
-            Duration::from_millis(1500),
-            "an explicit expiry is honored"
-        );
+        assert_eq!(notification_timeout(-1), NOTIFICATION_HANG_TIME, "default expiry uses the hang time");
+        assert_eq!(notification_timeout(0), NOTIFICATION_HANG_TIME, "zero expiry uses the hang time");
+        assert_eq!(notification_timeout(1500), Duration::from_millis(1500), "an explicit expiry is honored");
         let now = Instant::now();
-        let critical = Notification {
-            urgency: NOTIFICATION_URGENCY_CRITICAL,
-            ..Notification::new(1, now)
-        };
-        assert!(
-            critical.critical() && !Notification::new(2, now).critical(),
-            "urgency 2 is critical"
-        );
+        let critical = Notification { urgency: NOTIFICATION_URGENCY_CRITICAL, ..Notification::new(1, now) };
+        assert!(critical.critical() && !Notification::new(2, now).critical(), "urgency 2 is critical");
     }
 
     #[test]
@@ -457,70 +383,35 @@ mod tests {
                     .member("NotificationClosed")
                     .unwrap()
                     .build();
-                let mut closed = zbus::MessageStream::for_match_rule(rule, &client, None)
-                    .await
-                    .unwrap();
-                let proxy = zbus::Proxy::new(&client, BUS_NAME, OBJECT_PATH, INTERFACE)
-                    .await
-                    .unwrap();
+                let mut closed = zbus::MessageStream::for_match_rule(rule, &client, None).await.unwrap();
+                let proxy = zbus::Proxy::new(&client, BUS_NAME, OBJECT_PATH, INTERFACE).await.unwrap();
                 let hints: HashMap<&str, zbus::zvariant::Value> =
                     [("urgency", zbus::zvariant::Value::from(2u8))].into();
                 let id: u32 = proxy
-                    .call(
-                        "Notify",
-                        &(
-                            "app",
-                            0u32,
-                            "",
-                            "hello",
-                            "body",
-                            Vec::<&str>::new(),
-                            hints,
-                            -1i32,
-                        ),
-                    )
+                    .call("Notify", &("app", 0u32, "", "hello", "body", Vec::<&str>::new(), hints, -1i32))
                     .await
                     .unwrap();
                 id_tx.send(id).unwrap();
                 go_rx.recv().unwrap();
-                proxy
-                    .call_method("CloseNotification", &(id,))
-                    .await
-                    .unwrap();
-                let message = futures_lite::StreamExt::next(&mut closed)
-                    .await
-                    .unwrap()
-                    .unwrap();
+                proxy.call_method("CloseNotification", &(id,)).await.unwrap();
+                let message = futures_lite::StreamExt::next(&mut closed).await.unwrap().unwrap();
                 message.body().deserialize::<(u32, u32)>().unwrap()
             })
         });
         assert!(pump(&mut event_loop, || !service.list().is_empty()));
-        assert_eq!(
-            id_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
-            1,
-            "Notify returns the new id"
-        );
+        assert_eq!(id_rx.recv_timeout(Duration::from_secs(2)).unwrap(), 1, "Notify returns the new id");
         let first = service.list()[0].clone();
         assert!(
             first.app == "app" && first.summary == "hello" && first.critical(),
             "a client Notify appears in list()"
         );
         go_tx.send(()).unwrap();
-        assert!(
-            pump(&mut event_loop, || service.list().is_empty()),
-            "CloseNotification removes it"
-        );
+        assert!(pump(&mut event_loop, || service.list().is_empty()), "CloseNotification removes it");
         let deadline = Instant::now() + Duration::from_secs(2);
         while !client.is_finished() && Instant::now() < deadline {
-            event_loop
-                .dispatch(Duration::from_millis(10), &mut ())
-                .unwrap();
+            event_loop.dispatch(Duration::from_millis(10), &mut ()).unwrap();
         }
-        assert_eq!(
-            client.join().unwrap(),
-            (1, 3),
-            "NotificationClosed carries the id and reason closed"
-        );
+        assert_eq!(client.join().unwrap(), (1, 3), "NotificationClosed carries the id and reason closed");
     }
 
     #[test]
@@ -529,12 +420,7 @@ mod tests {
         let event_loop: EventLoop<'static, ()> = EventLoop::try_new().unwrap();
         crate::service::runtime::attach(&event_loop.handle()).unwrap();
         // first owner takes the name, the second service must start without it and not panic
-        let (a, b) = block_on(async {
-            (
-                connect_to(bus.address()).await,
-                connect_to(bus.address()).await,
-            )
-        });
+        let (a, b) = block_on(async { (connect_to(bus.address()).await, connect_to(bus.address()).await) });
         block_on(a.request_name("org.freedesktop.Notifications")).unwrap();
         let svc = block_on(NotificationService::start_on(&b));
         assert!(!svc.owns_name());

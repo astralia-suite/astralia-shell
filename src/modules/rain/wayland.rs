@@ -21,11 +21,7 @@ impl FrameTexture {
     pub fn upload(&mut self, renderer: &Renderer, frame: Option<Frame>) {
         let Some(frame) = frame else { return };
         let rgba = unpremultiply_bgra(frame.pixels, frame.width, frame.height, frame.stride);
-        if let Some(tex) = self
-            .0
-            .as_ref()
-            .filter(|t| t.width == frame.width && t.height == frame.height)
-        {
+        if let Some(tex) = self.0.as_ref().filter(|t| t.width == frame.width && t.height == frame.height) {
             renderer.update_rgba(tex, &rgba);
             return;
         }
@@ -81,9 +77,7 @@ impl Rain {
         self.texture.clear(renderer);
         match self.params.mode {
             RainMode::Matrix => self.matrix.rebuild(size.0, size.1, self.params.async_speed),
-            RainMode::Stiletto => self
-                .stiletto
-                .rebuild(size.0, size.1, self.params.async_speed),
+            RainMode::Stiletto => self.stiletto.rebuild(size.0, size.1, self.params.async_speed),
         }
         self.built = size;
         self.last_tick = Instant::now();
@@ -108,8 +102,7 @@ impl Rain {
         if size != self.built {
             self.rebuild(renderer, size);
         }
-        if now.saturating_duration_since(self.last_tick).as_secs_f32() * 1000.0 >= FALL_INTERVAL_MS
-        {
+        if now.saturating_duration_since(self.last_tick).as_secs_f32() * 1000.0 >= FALL_INTERVAL_MS {
             let frame = match self.params.mode {
                 RainMode::Matrix => {
                     self.matrix.tick();
@@ -135,34 +128,13 @@ mod tests {
     #[test]
     fn rain_params_rebuild() {
         let matrix = RainParams::default();
-        let stiletto = RainParams {
-            mode: RainMode::Stiletto,
-            async_speed: false,
-        };
-        let async_matrix = RainParams {
-            mode: RainMode::Matrix,
-            async_speed: true,
-        };
+        let stiletto = RainParams { mode: RainMode::Stiletto, async_speed: false };
+        let async_matrix = RainParams { mode: RainMode::Matrix, async_speed: true };
         let mut rain = Rain::new(&matrix);
-        assert!(
-            !rain.apply_params(&matrix, true),
-            "the same params do not rebuild"
-        );
-        assert!(
-            rain.apply_params(&stiletto, true),
-            "a new mode rebuilds an open window"
-        );
-        assert!(
-            rain.apply_params(&async_matrix, true),
-            "a new async flag rebuilds"
-        );
-        assert!(
-            !rain.apply_params(&stiletto, false),
-            "a closed window only stores them"
-        );
-        assert!(
-            !rain.apply_params(&stiletto, true),
-            "and the stored params count as current"
-        );
+        assert!(!rain.apply_params(&matrix, true), "the same params do not rebuild");
+        assert!(rain.apply_params(&stiletto, true), "a new mode rebuilds an open window");
+        assert!(rain.apply_params(&async_matrix, true), "a new async flag rebuilds");
+        assert!(!rain.apply_params(&stiletto, false), "a closed window only stores them");
+        assert!(!rain.apply_params(&stiletto, true), "and the stored params count as current");
     }
 }

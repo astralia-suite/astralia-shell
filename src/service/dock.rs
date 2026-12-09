@@ -11,19 +11,10 @@ pub struct DockEntry {
 
 /// Windows on `monitor`'s active workspace, left to right; the most recently focused one is marked.
 pub fn dock_entries_for_monitor(state: &CompositorState, monitor: &str) -> Vec<DockEntry> {
-    let Some(active) = state
-        .by_monitor
-        .get(monitor)
-        .map(|m| m.active_id)
-        .filter(|&id| id >= 0)
-    else {
+    let Some(active) = state.by_monitor.get(monitor).map(|m| m.active_id).filter(|&id| id >= 0) else {
         return Vec::new();
     };
-    let mut matched: Vec<_> = state
-        .clients
-        .iter()
-        .filter(|c| c.workspace_id == active)
-        .collect();
+    let mut matched: Vec<_> = state.clients.iter().filter(|c| c.workspace_id == active).collect();
     matched.sort_by(|a, b| a.at[0].total_cmp(&b.at[0]));
     matched
         .into_iter()
@@ -40,13 +31,7 @@ mod tests {
     use super::*;
     use crate::service::compositor::CompositorClient;
 
-    fn client(
-        address: &str,
-        class: &str,
-        workspace_id: i32,
-        x: f64,
-        focus_history_id: i64,
-    ) -> CompositorClient {
+    fn client(address: &str, class: &str, workspace_id: i32, x: f64, focus_history_id: i64) -> CompositorClient {
         CompositorClient {
             address: address.into(),
             window_class: class.into(),
@@ -72,29 +57,16 @@ mod tests {
         assert_eq!(entries.len(), 2);
         assert_eq!(
             entries[0],
-            DockEntry {
-                address: "0xbbb".into(),
-                window_class: "kitty".into(),
-                focused: true
-            },
+            DockEntry { address: "0xbbb".into(), window_class: "kitty".into(), focused: true },
             "left to right, focused first here"
         );
         assert!(entries[1].address == "0xaaa" && !entries[1].focused);
-        assert!(
-            dock_entries_for_monitor(&state, "DP-2").is_empty(),
-            "empty workspace"
-        );
-        assert!(
-            dock_entries_for_monitor(&state, "HDMI-1").is_empty(),
-            "unknown output"
-        );
+        assert!(dock_entries_for_monitor(&state, "DP-2").is_empty(), "empty workspace");
+        assert!(dock_entries_for_monitor(&state, "HDMI-1").is_empty(), "unknown output");
         state.clients[0].at = [50.0, 0.0];
         let reordered = dock_entries_for_monitor(&state, "DP-1");
         assert_eq!(
-            reordered
-                .iter()
-                .map(|e| e.address.as_str())
-                .collect::<Vec<_>>(),
+            reordered.iter().map(|e| e.address.as_str()).collect::<Vec<_>>(),
             ["0xaaa", "0xbbb"],
             "follows window positions"
         );

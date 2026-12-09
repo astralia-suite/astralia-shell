@@ -10,14 +10,13 @@ use crate::render::canvas::{Canvas, FontFamily, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::icons;
 use crate::render::text_field::{
-    TextFieldResult, TextFieldState, text_field_backspace, text_field_handle_key,
-    text_field_utf8_len,
+    TextFieldResult, TextFieldState, text_field_backspace, text_field_handle_key, text_field_utf8_len,
 };
 use crate::render::theme::palette;
 use crate::render::tokens::{Color, metrics, with_alpha};
 use crate::service::bluetooth::{
-    AgentRequestKind, BluetoothDevice, BluetoothService, BluetoothStatus, bluetooth_is_connected,
-    bluetooth_is_nearby, bluetooth_is_paired,
+    AgentRequestKind, BluetoothDevice, BluetoothService, BluetoothStatus, bluetooth_is_connected, bluetooth_is_nearby,
+    bluetooth_is_paired,
 };
 
 const POWER: i32 = 1;
@@ -28,21 +27,13 @@ const CONFIRM: i32 = 5;
 const AGENT_YES: i32 = 6;
 const AGENT_CANCEL: i32 = 7;
 
-const TEXT_STYLE: TextStyle = TextStyle {
-    family: FontFamily::Text,
-    px: cfg::TEXT_PX,
-    bold: false,
-    max_width: 0,
-    wrap: false,
-};
+const TEXT_STYLE: TextStyle =
+    TextStyle { family: FontFamily::Text, px: cfg::TEXT_PX, bold: false, max_width: 0, wrap: false };
 const PASSKEY_MAX: usize = 6;
 const PIN_MAX: usize = 16;
 
 fn input_kind(kind: AgentRequestKind) -> bool {
-    matches!(
-        kind,
-        AgentRequestKind::InputPasskey | AgentRequestKind::InputPin
-    )
+    matches!(kind, AgentRequestKind::InputPasskey | AgentRequestKind::InputPin)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,16 +51,8 @@ pub struct BluetoothRow<'a> {
     pub device: Option<&'a BluetoothDevice>,
 }
 
-pub fn bluetooth_rows<'a>(
-    status: &BluetoothStatus,
-    devices: &'a [BluetoothDevice],
-) -> Vec<BluetoothRow<'a>> {
-    let message = |text, height| BluetoothRow {
-        kind: BluetoothRowKind::Message,
-        height,
-        text,
-        device: None,
-    };
+pub fn bluetooth_rows<'a>(status: &BluetoothStatus, devices: &'a [BluetoothDevice]) -> Vec<BluetoothRow<'a>> {
+    let message = |text, height| BluetoothRow { kind: BluetoothRowKind::Message, height, text, device: None };
     if !status.present {
         return vec![message("No adapter found", cfg::EMPTY_HEIGHT)];
     }
@@ -103,11 +86,7 @@ pub fn bluetooth_rows<'a>(
     }
     if rows.is_empty() {
         rows.push(message(
-            if status.scanning {
-                "Searching for devices\u{2026}"
-            } else {
-                "No paired devices"
-            },
+            if status.scanning { "Searching for devices\u{2026}" } else { "No paired devices" },
             cfg::EMPTY_HEIGHT,
         ));
     }
@@ -141,11 +120,7 @@ impl BluetoothPanel {
         if self.dialog_path.is_empty() {
             return None;
         }
-        self.bluetooth
-            .devices()
-            .iter()
-            .find(|d| d.path == self.dialog_path)
-            .cloned()
+        self.bluetooth.devices().iter().find(|d| d.path == self.dialog_path).cloned()
     }
 
     fn submit_code(&mut self) {
@@ -166,25 +141,10 @@ impl BluetoothPanel {
         let x = r.x + cfg::PADDING;
         let width = r.w - 2.0 * cfg::PADDING;
         let mut y = r.y + cfg::PADDING + cfg::DIALOG_SPACER;
-        let field = Rect {
-            x,
-            y,
-            w: width,
-            h: cfg::NETWORK_FIELD_HEIGHT,
-        };
-        canvas.rounded(
-            field,
-            metrics::RADIUS_WIDGET,
-            p.text_alpha08,
-            1.0,
-            p.text_alpha15,
-        );
+        let field = Rect { x, y, w: width, h: cfg::NETWORK_FIELD_HEIGHT };
+        canvas.rounded(field, metrics::RADIUS_WIDGET, p.text_alpha08, 1.0, p.text_alpha15);
         if self.code.text.is_empty() {
-            let hint = if kind == AgentRequestKind::InputPasskey {
-                "Passkey\u{2026}"
-            } else {
-                "PIN\u{2026}"
-            };
+            let hint = if kind == AgentRequestKind::InputPasskey { "Passkey\u{2026}" } else { "PIN\u{2026}" };
             widgets::centered_text(canvas, hint, &TEXT_STYLE, field, p.text_dim);
         } else {
             widgets::centered_text(canvas, &self.code.text, &TEXT_STYLE, field, p.text);
@@ -192,12 +152,7 @@ impl BluetoothPanel {
         y += cfg::NETWORK_FIELD_HEIGHT + cfg::ROW_GAP;
         let ready = !self.code.text.is_empty();
         let button_w = canvas.measure("Pair", &TEXT_STYLE).w + cfg::DIALOG_BUTTON_PAD;
-        let button = Rect {
-            x: x + (width - button_w) / 2.0,
-            y,
-            w: button_w,
-            h: cfg::DIALOG_BUTTON,
-        };
+        let button = Rect { x: x + (width - button_w) / 2.0, y, w: button_w, h: cfg::DIALOG_BUTTON };
         canvas.rounded(
             button,
             metrics::RADIUS_WIDGET,
@@ -239,8 +194,7 @@ impl PanelContent for BluetoothPanel {
     fn content_height(&mut self, _canvas: &mut dyn Canvas) -> f32 {
         let devices = self.bluetooth.devices();
         let rows = bluetooth_rows(&self.bluetooth.status(), &devices);
-        rows.iter().map(|r| r.height).sum::<f32>()
-            + cfg::LIST_SPACING * rows.len().saturating_sub(1) as f32
+        rows.iter().map(|r| r.height).sum::<f32>() + cfg::LIST_SPACING * rows.len().saturating_sub(1) as f32
     }
     fn paint_header(&mut self, canvas: &mut dyn Canvas, area: Rect, paint: &mut PanelPaint) {
         let status = self.bluetooth.status().clone();
@@ -265,12 +219,7 @@ impl PanelContent for BluetoothPanel {
             if i > 0 {
                 y += cfg::LIST_SPACING;
             }
-            let r = Rect {
-                x: view.x,
-                y,
-                w: view.w,
-                h: row.height,
-            };
+            let r = Rect { x: view.x, y, w: view.w, h: row.height };
             y += row.height;
             if r.y + r.h < view.y || r.y > view.y + view.h {
                 continue;
@@ -317,35 +266,22 @@ impl PanelContent for BluetoothPanel {
                 marquee: None,
                 animations: None,
             };
-            let index = devices
-                .iter()
-                .position(|x| x.path == d.path)
-                .map_or(-1, |i| i as i32);
+            let index = devices.iter().position(|x| x.path == d.path).map_or(-1, |i| i as i32);
             widgets::device_row(canvas, r, &mut device_row, paint, DEVICE, FORGET, index);
         }
     }
     fn wants_text(&self) -> bool {
-        self.bluetooth
-            .agent_request()
-            .is_some_and(|r| input_kind(r.kind))
+        self.bluetooth.agent_request().is_some_and(|r| input_kind(r.kind))
     }
     fn dialog_height(&mut self) -> f32 {
         if let Some(request) = self.bluetooth.agent_request() {
-            return if input_kind(request.kind) {
-                cfg::FIELD_DIALOG_HEIGHT
-            } else {
-                cfg::PAIRING_DIALOG_HEIGHT
-            };
+            return if input_kind(request.kind) { cfg::FIELD_DIALOG_HEIGHT } else { cfg::PAIRING_DIALOG_HEIGHT };
         }
         self.code = TextFieldState::default();
         if !self.dialog_path.is_empty() && self.dialog_device().is_none() {
             self.dialog_path.clear();
         }
-        if self.dialog_path.is_empty() {
-            0.0
-        } else {
-            cfg::CONFIRM_DIALOG_HEIGHT
-        }
+        if self.dialog_path.is_empty() { 0.0 } else { cfg::CONFIRM_DIALOG_HEIGHT }
     }
     fn paint_dialog(&mut self, canvas: &mut dyn Canvas, r: Rect, paint: &mut PanelPaint) {
         if let Some(request) = self.bluetooth.agent_request() {
@@ -365,16 +301,7 @@ impl PanelContent for BluetoothPanel {
                     if request.entered > 0 {
                         hint += &format!(" ({}/{PASSKEY_MAX})", request.entered);
                     }
-                    widgets::pairing_dialog(
-                        canvas,
-                        r,
-                        &request.name,
-                        &request.code,
-                        &hint,
-                        paint,
-                        AGENT_CANCEL,
-                        0,
-                    );
+                    widgets::pairing_dialog(canvas, r, &request.name, &request.code, &hint, paint, AGENT_CANCEL, 0);
                 }
                 AgentRequestKind::DisplayPin => widgets::pairing_dialog(
                     canvas,
@@ -394,21 +321,8 @@ impl PanelContent for BluetoothPanel {
             return;
         };
         let disconnecting = self.dialog_action == DEVICE;
-        let (prompt, label) = if disconnecting {
-            ("Disconnect?", "Disconnect")
-        } else {
-            ("Forget?", "Forget")
-        };
-        widgets::confirm_dialog(
-            canvas,
-            r,
-            &target.name,
-            prompt,
-            label,
-            paint,
-            CANCEL,
-            CONFIRM,
-        );
+        let (prompt, label) = if disconnecting { ("Disconnect?", "Disconnect") } else { ("Forget?", "Forget") };
+        widgets::confirm_dialog(canvas, r, &target.name, prompt, label, paint, CANCEL, CONFIRM);
     }
     fn dismiss_dialog(&mut self) -> bool {
         if self.bluetooth.agent_request().is_some() {
@@ -423,11 +337,7 @@ impl PanelContent for BluetoothPanel {
         true
     }
     fn activate(&mut self, region: &PanelRegion, _x: f64, _y: f64) -> bool {
-        let device_at = |index: i32| {
-            usize::try_from(index)
-                .ok()
-                .and_then(|i| self.bluetooth.devices().get(i).cloned())
-        };
+        let device_at = |index: i32| usize::try_from(index).ok().and_then(|i| self.bluetooth.devices().get(i).cloned());
         match region.id {
             POWER => {
                 let powered = self.bluetooth.status().powered;
@@ -474,11 +384,7 @@ impl PanelContent for BluetoothPanel {
         true
     }
     fn key(&mut self, event: &KeyEvent) -> bool {
-        let Some(request) = self
-            .bluetooth
-            .agent_request()
-            .filter(|r| input_kind(r.kind))
-        else {
+        let Some(request) = self.bluetooth.agent_request().filter(|r| input_kind(r.kind)) else {
             return event.kind == KeyKind::Escape && self.dismiss_dialog();
         };
         let passkey = request.kind == AgentRequestKind::InputPasskey;
@@ -496,9 +402,7 @@ impl PanelContent for BluetoothPanel {
             TextFieldResult::Committed => self.submit_code(),
             TextFieldResult::Cancelled => return self.dismiss_dialog(),
             TextFieldResult::Changed => {
-                while text_field_utf8_len(&self.code.text)
-                    > if passkey { PASSKEY_MAX } else { PIN_MAX }
-                {
+                while text_field_utf8_len(&self.code.text) > if passkey { PASSKEY_MAX } else { PIN_MAX } {
                     text_field_backspace(&mut self.code.text);
                 }
             }
@@ -545,17 +449,9 @@ mod tests {
             code: String::new(),
             entered: 0,
         });
-        assert_eq!(
-            panel.dialog_height(),
-            cfg::FIELD_DIALOG_HEIGHT,
-            "an input request opens the field dialog"
-        );
+        assert_eq!(panel.dialog_height(), cfg::FIELD_DIALOG_HEIGHT, "an input request opens the field dialog");
         assert!(panel.wants_text());
         service.cancel_pairing();
-        assert_eq!(
-            panel.dialog_height(),
-            0.0,
-            "cancelling the pairing closes it"
-        );
+        assert_eq!(panel.dialog_height(), 0.0, "cancelling the pairing closes it");
     }
 }

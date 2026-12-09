@@ -13,9 +13,7 @@ use super::bars::Bars;
 use super::shaders::Colors;
 use super::sphere::Sphere;
 use crate::config::settings::{VisualizerParams, VisualizerShape};
-use crate::config::visualizer_config::{
-    BAR_FPS, FFT_CUT_OFF, FFT_SCALE, FPS_MAX, FPS_MIN, FRAGMENT_SIZE,
-};
+use crate::config::visualizer_config::{BAR_FPS, FFT_CUT_OFF, FFT_SCALE, FPS_MAX, FPS_MIN, FRAGMENT_SIZE};
 use crate::modules::visualizer::audio_capture::{Accumulator, AudioCapture};
 use crate::modules::visualizer::fft::fft;
 use crate::wayland::render::egl::{Egl, load_gl};
@@ -81,33 +79,17 @@ impl Visualizer {
             ::log::error!("visualizer: eglCreateContext failed");
             return false;
         };
-        let signal: Signal = Arc::new((
-            Mutex::new(Shared {
-                shutdown: false,
-                params: params.clone(),
-                colors,
-            }),
-            Condvar::new(),
-        ));
+        let signal: Signal =
+            Arc::new((Mutex::new(Shared { shutdown: false, params: params.clone(), colors }), Condvar::new()));
         let shared_size = Arc::new(AtomicU64::new(pack(size)));
-        let handles = ThreadEgl {
-            display: egl.display,
-            surface,
-            context,
-        };
-        let (thread_signal, thread_size, source) =
-            (signal.clone(), shared_size.clone(), self.capture.source());
+        let handles = ThreadEgl { display: egl.display, surface, context };
+        let (thread_signal, thread_size, source) = (signal.clone(), shared_size.clone(), self.capture.source());
         let spawned = std::thread::Builder::new()
             .name("astralia-shell-visualizer".into())
             .spawn(move || render_thread_main(handles, thread_signal, thread_size, source));
         match spawned {
             Ok(handle) => {
-                self.thread = Some(RenderThread {
-                    signal,
-                    size: shared_size,
-                    handle,
-                    context,
-                });
+                self.thread = Some(RenderThread { signal, size: shared_size, handle, context });
                 self.sent = Some((params.clone(), colors));
                 true
             }
@@ -127,11 +109,7 @@ impl Visualizer {
     /// Hands new params and colours to the thread; unchanged ones wake nothing.
     pub fn apply_params(&mut self, params: &VisualizerParams, colors: Colors) {
         let Some(thread) = &self.thread else { return };
-        if self
-            .sent
-            .as_ref()
-            .is_some_and(|(p, c)| p == params && *c == colors)
-        {
+        if self.sent.as_ref().is_some_and(|(p, c)| p == params && *c == colors) {
             return;
         }
         if let Ok(mut shared) = thread.signal.0.lock() {
@@ -191,20 +169,10 @@ fn ms(d: Duration) -> f32 {
     d.as_secs_f32() * 1000.0
 }
 
-fn render_thread_main(
-    h: ThreadEgl,
-    signal: Signal,
-    size: Arc<AtomicU64>,
-    source: Option<Arc<Mutex<Accumulator>>>,
-) {
+fn render_thread_main(h: ThreadEgl, signal: Signal, size: Arc<AtomicU64>, source: Option<Arc<Mutex<Accumulator>>>) {
     let instance = egl::Instance::new(egl::Static);
-    if let Err(e) =
-        instance.make_current(h.display, Some(h.surface), Some(h.surface), Some(h.context))
-    {
-        ::log::error!(
-            "visualizer: render thread eglMakeCurrent failed, eglGetError=0x{:x}",
-            e.native()
-        );
+    if let Err(e) = instance.make_current(h.display, Some(h.surface), Some(h.surface), Some(h.context)) {
+        ::log::error!("visualizer: render thread eglMakeCurrent failed, eglGetError=0x{:x}", e.native());
         return;
     }
     let gl = load_gl(&instance);
@@ -218,19 +186,9 @@ fn render_thread_main(
     let mut bar = Bars::default();
     let stages_ok = stages.init(&gl);
     let (mut sphere_ok, mut bar_ok, mut sphere_tried, mut bar_tried) = (false, false, false, false);
-    ::log::info!(
-        "visualizer: audio stages init {}",
-        if stages_ok {
-            "ok"
-        } else {
-            "FAILED, showing cleared window"
-        }
-    );
+    ::log::info!("visualizer: audio stages init {}", if stages_ok { "ok" } else { "FAILED, showing cleared window" });
 
-    let (mut audio_l, mut audio_r) = (
-        Vec::with_capacity(FRAGMENT_SIZE),
-        Vec::with_capacity(FRAGMENT_SIZE),
-    );
+    let (mut audio_l, mut audio_r) = (Vec::with_capacity(FRAGMENT_SIZE), Vec::with_capacity(FRAGMENT_SIZE));
     let (mut fft_l, mut fft_r) = (vec![0.0f32; FRAGMENT_SIZE], vec![0.0f32; FRAGMENT_SIZE]);
     let (mut audio_size, mut tick, mut logged_frames) = (0i32, 0i32, 0i32);
     let mut first_frame_done = false;
@@ -263,28 +221,20 @@ fn render_thread_main(
         if want_sphere && !sphere_tried {
             sphere_tried = true;
             sphere_ok = sphere.init(&gl);
-            ::log::info!(
-                "visualizer: sphere renderer init {}",
-                if sphere_ok { "ok" } else { "FAILED" }
-            );
+            ::log::info!("visualizer: sphere renderer init {}", if sphere_ok { "ok" } else { "FAILED" });
         } else if !want_sphere && !bar_tried {
             bar_tried = true;
             bar_ok = bar.init(&gl);
-            ::log::info!(
-                "visualizer: bar renderer init {}",
-                if bar_ok { "ok" } else { "FAILED" }
-            );
+            ::log::info!("visualizer: bar renderer init {}", if bar_ok { "ok" } else { "FAILED" });
         }
         if !stages_ok || (if want_sphere { !sphere_ok } else { !bar_ok }) {
             clear_backbuffer(&gl, &instance, &h, (width, height), colors.backdrop);
             continue;
         }
 
-        let modified = source.as_ref().and_then(|s| {
-            s.lock()
-                .ok()
-                .and_then(|mut acc| acc.take(&mut audio_l, &mut audio_r))
-        }) == Some(true);
+        let modified =
+            source.as_ref().and_then(|s| s.lock().ok().and_then(|mut acc| acc.take(&mut audio_l, &mut audio_r)))
+                == Some(true);
         if modified && audio_l.len() >= FRAGMENT_SIZE && audio_r.len() >= FRAGMENT_SIZE {
             fft_l.copy_from_slice(&audio_l[..FRAGMENT_SIZE]);
             fft_r.copy_from_slice(&audio_r[..FRAGMENT_SIZE]);
@@ -303,23 +253,9 @@ fn render_thread_main(
             stages.run(&gl, audio_size, &fft_l, &fft_r, fps);
         }
         let t1 = Instant::now();
-        let (al, ar) = if stages.ready() {
-            (stages.smooth_l(), stages.smooth_r())
-        } else {
-            (None, None)
-        };
+        let (al, ar) = if stages.ready() { (stages.smooth_l(), stages.smooth_r()) } else { (None, None) };
         if want_sphere {
-            sphere.render(
-                &gl,
-                width,
-                height,
-                tick,
-                al,
-                ar,
-                stages.size(),
-                &params,
-                &colors,
-            );
+            sphere.render(&gl, width, height, tick, al, ar, stages.size(), &params, &colors);
         } else {
             bar.render(&gl, width, height, al, ar, &colors);
         }
@@ -386,11 +322,7 @@ mod tests {
         };
         let surface = egl
             .egl
-            .create_pbuffer_surface(
-                egl.display,
-                egl.config,
-                &[egl::WIDTH, 64, egl::HEIGHT, 64, egl::NONE],
-            )
+            .create_pbuffer_surface(egl.display, egl.config, &[egl::WIDTH, 64, egl::HEIGHT, 64, egl::NONE])
             .expect("pbuffer");
         let mut visualizer = Visualizer::default();
         let params = VisualizerParams::default();
@@ -398,33 +330,19 @@ mod tests {
         let context = visualizer.context().expect("share context");
         std::thread::sleep(Duration::from_millis(50));
         visualizer.apply_params(
-            &VisualizerParams {
-                visualizer_shape: VisualizerShape::Sphere,
-                ..params.clone()
-            },
+            &VisualizerParams { visualizer_shape: VisualizerShape::Sphere, ..params.clone() },
             Colors::default(),
         );
         std::thread::sleep(Duration::from_millis(50));
         visualizer.apply_params(
             &VisualizerParams { fps: 30, ..params },
-            Colors {
-                accent: [1.0, 0.0, 0.0],
-                backdrop: [0.0; 4],
-            },
+            Colors { accent: [1.0, 0.0, 0.0], backdrop: [0.0; 4] },
         );
         let started = Instant::now();
         visualizer.shutdown(&egl);
-        assert!(
-            started.elapsed() < Duration::from_secs(1),
-            "the thread joins within a second"
-        );
+        assert!(started.elapsed() < Duration::from_secs(1), "the thread joins within a second");
         assert!(visualizer.context().is_none());
-        assert!(
-            egl.egl
-                .query_context(egl.display, context, egl::CONFIG_ID)
-                .is_err(),
-            "the share context is destroyed"
-        );
+        assert!(egl.egl.query_context(egl.display, context, egl::CONFIG_ID).is_err(), "the share context is destroyed");
         let _ = egl.egl.destroy_surface(egl.display, surface);
     }
 }

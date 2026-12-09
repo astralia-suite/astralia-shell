@@ -173,12 +173,7 @@ pub fn bluetooth_parse(objects: &BluetoothObjects, busy: &BTreeSet<String>) -> B
     paths.sort_by(|a, b| a.as_str().cmp(b.as_str()));
     for path in paths {
         let interfaces = &objects[path];
-        let find = |name: &str| {
-            interfaces
-                .iter()
-                .find(|(k, _)| k.as_str() == name)
-                .map(|(_, v)| v)
-        };
+        let find = |name: &str| interfaces.iter().find(|(k, _)| k.as_str() == name).map(|(_, v)| v);
         if let Some(adapter) = find(ADAPTER_INTERFACE).filter(|_| !snapshot.status.present) {
             snapshot.status.present = true;
             snapshot.status.powered = flag(adapter, "Powered");
@@ -190,16 +185,8 @@ pub fn bluetooth_parse(objects: &BluetoothObjects, busy: &BTreeSet<String>) -> B
         };
         let text = |name| value::<String>(props, name).unwrap_or_default();
         let address = text("Address");
-        let name = [text("Alias"), text("Name")]
-            .into_iter()
-            .find(|n| !n.is_empty());
-        let name = name.unwrap_or_else(|| {
-            if address.is_empty() {
-                "Unknown Device".into()
-            } else {
-                address.clone()
-            }
-        });
+        let name = [text("Alias"), text("Name")].into_iter().find(|n| !n.is_empty());
+        let name = name.unwrap_or_else(|| if address.is_empty() { "Unknown Device".into() } else { address.clone() });
         let connected = flag(props, "Connected");
         let mut kind = bluetooth_classify_icon(&text("Icon"));
         if kind == BluetoothDeviceKind::Unknown {
@@ -230,9 +217,7 @@ pub fn bluetooth_parse(objects: &BluetoothObjects, busy: &BTreeSet<String>) -> B
 }
 
 pub fn bluetooth_changes(prev: &[BluetoothDevice], next: &[BluetoothDevice]) -> Vec<StatusMessage> {
-    let connected = |devices: &[BluetoothDevice], path: &str| {
-        devices.iter().any(|d| d.path == path && d.connected)
-    };
+    let connected = |devices: &[BluetoothDevice], path: &str| devices.iter().any(|d| d.path == path && d.connected);
     let dropped = prev
         .iter()
         .filter(|d| d.connected && !connected(next, &d.path))
@@ -252,12 +237,7 @@ pub mod rfkill {
 
     /// `fscanf("%u")`: the first unsigned number.
     pub fn read_sysfs_uint(path: &str) -> Option<u32> {
-        std::fs::read_to_string(path)
-            .ok()?
-            .split_whitespace()
-            .next()?
-            .parse()
-            .ok()
+        std::fs::read_to_string(path).ok()?.split_whitespace().next()?.parse().ok()
     }
 
     /// `fscanf("%31s")`: the first word, at most 31 bytes.
@@ -304,20 +284,8 @@ pub mod rfkill {
             return true;
         }
         // struct rfkill_event { u32 idx; u8 type; u8 op; u8 soft; u8 hard; }
-        let event = [
-            0,
-            0,
-            0,
-            0,
-            RFKILL_TYPE_BLUETOOTH,
-            RFKILL_OP_CHANGE_ALL,
-            u8::from(blocked),
-            0,
-        ];
-        let written = std::fs::OpenOptions::new()
-            .write(true)
-            .open("/dev/rfkill")
-            .and_then(|mut f| f.write_all(&event));
+        let event = [0, 0, 0, 0, RFKILL_TYPE_BLUETOOTH, RFKILL_OP_CHANGE_ALL, u8::from(blocked), 0];
+        let written = std::fs::OpenOptions::new().write(true).open("/dev/rfkill").and_then(|mut f| f.write_all(&event));
         if let Err(e) = written {
             ::log::error!("rfkill: write /dev/rfkill: {e}");
             return false;
@@ -349,11 +317,7 @@ type DeviceDone = Box<dyn FnOnce(&BluetoothService, bool)>;
 
 enum AgentCall {
     Drop,
-    Ask {
-        device: String,
-        ask: Ask,
-        reply: AgentReply,
-    },
+    Ask { device: String, ask: Ask, reply: AgentReply },
 }
 
 /// The exported `org.bluez.Agent1`; it runs on zbus's thread and forwards each call to the loop thread.
@@ -364,20 +328,12 @@ struct Agent {
 impl Agent {
     async fn ask(&self, device: OwnedObjectPath, ask: Ask) -> Result<String, AgentError> {
         let (reply, answer) = async_channel::bounded(1);
-        let call = AgentCall::Ask {
-            device: device.to_string(),
-            ask,
-            reply,
-        };
+        let call = AgentCall::Ask { device: device.to_string(), ask, reply };
         if self.calls.send(call).await.is_err() {
             return Err(AgentError::Rejected("Rejected".into()));
         }
         // A reply dropped unanswered (BlueZ cancelled, or the service went away) is a rejection.
-        answer
-            .recv()
-            .await
-            .unwrap_or_else(|_| Err("Rejected".into()))
-            .map_err(AgentError::Rejected)
+        answer.recv().await.unwrap_or_else(|_| Err("Rejected".into())).map_err(AgentError::Rejected)
     }
 
     async fn drop_request(&self) {
@@ -399,72 +355,34 @@ impl Agent {
         self.ask(device, Ask::Authorization).await.map(drop)
     }
 
-    async fn authorize_service(
-        &self,
-        device: OwnedObjectPath,
-        _uuid: String,
-    ) -> Result<(), AgentError> {
+    async fn authorize_service(&self, device: OwnedObjectPath, _uuid: String) -> Result<(), AgentError> {
         self.ask(device, Ask::Service).await.map(drop)
     }
 
-    async fn display_passkey(
-        &self,
-        device: OwnedObjectPath,
-        passkey: u32,
-        entered: u16,
-    ) -> Result<(), AgentError> {
+    async fn display_passkey(&self, device: OwnedObjectPath, passkey: u32, entered: u16) -> Result<(), AgentError> {
         self.ask(
             device,
-            Ask::Display(
-                AgentRequestKind::DisplayPasskey,
-                bluetooth_passkey_text(passkey),
-                u32::from(entered),
-            ),
+            Ask::Display(AgentRequestKind::DisplayPasskey, bluetooth_passkey_text(passkey), u32::from(entered)),
         )
         .await
         .map(drop)
     }
 
-    async fn display_pin_code(
-        &self,
-        device: OwnedObjectPath,
-        pin: String,
-    ) -> Result<(), AgentError> {
-        self.ask(device, Ask::Display(AgentRequestKind::DisplayPin, pin, 0))
-            .await
-            .map(drop)
+    async fn display_pin_code(&self, device: OwnedObjectPath, pin: String) -> Result<(), AgentError> {
+        self.ask(device, Ask::Display(AgentRequestKind::DisplayPin, pin, 0)).await.map(drop)
     }
 
-    async fn request_confirmation(
-        &self,
-        device: OwnedObjectPath,
-        passkey: u32,
-    ) -> Result<(), AgentError> {
-        self.ask(
-            device,
-            Ask::Request(AgentRequestKind::Confirm, bluetooth_passkey_text(passkey)),
-        )
-        .await
-        .map(drop)
+    async fn request_confirmation(&self, device: OwnedObjectPath, passkey: u32) -> Result<(), AgentError> {
+        self.ask(device, Ask::Request(AgentRequestKind::Confirm, bluetooth_passkey_text(passkey))).await.map(drop)
     }
 
     async fn request_passkey(&self, device: OwnedObjectPath) -> Result<u32, AgentError> {
-        let text = self
-            .ask(
-                device,
-                Ask::Request(AgentRequestKind::InputPasskey, String::new()),
-            )
-            .await?;
-        text.parse()
-            .map_err(|_| AgentError::Rejected("Rejected".into()))
+        let text = self.ask(device, Ask::Request(AgentRequestKind::InputPasskey, String::new())).await?;
+        text.parse().map_err(|_| AgentError::Rejected("Rejected".into()))
     }
 
     async fn request_pin_code(&self, device: OwnedObjectPath) -> Result<String, AgentError> {
-        self.ask(
-            device,
-            Ask::Request(AgentRequestKind::InputPin, String::new()),
-        )
-        .await
+        self.ask(device, Ask::Request(AgentRequestKind::InputPin, String::new())).await
     }
 }
 
@@ -596,12 +514,7 @@ impl BluetoothService {
         }
         if busy {
             self.busy.borrow_mut().insert(path.into());
-            for known in self
-                .devices
-                .borrow_mut()
-                .iter_mut()
-                .filter(|d| d.path == path && !d.connected)
-            {
+            for known in self.devices.borrow_mut().iter_mut().filter(|d| d.path == path && !d.connected) {
                 known.connecting = true;
             }
             self.emit_changed();
@@ -630,9 +543,7 @@ impl BluetoothService {
         }
         let bus = self.bus.clone();
         runtime::spawn(async move {
-            if let Err(e) =
-                BluetoothService::call(&bus, &adapter, ADAPTER_INTERFACE, method, &()).await
-            {
+            if let Err(e) = BluetoothService::call(&bus, &adapter, ADAPTER_INTERFACE, method, &()).await {
                 ::log::error!("bluetooth: {method} failed: {e}");
             }
         });
@@ -642,17 +553,9 @@ impl BluetoothService {
         let (weak, bus) = (self.this.clone(), self.bus.clone());
         runtime::spawn(async move {
             let result = async {
-                let proxy = zbus::fdo::PropertiesProxy::builder(&bus)
-                    .destination(BLUEZ)?
-                    .path(path)?
-                    .build()
-                    .await?;
+                let proxy = zbus::fdo::PropertiesProxy::builder(&bus).destination(BLUEZ)?.path(path)?.build().await?;
                 proxy
-                    .set(
-                        zbus::names::InterfaceName::try_from(interface)?,
-                        name,
-                        zbus::zvariant::Value::from(value),
-                    )
+                    .set(zbus::names::InterfaceName::try_from(interface)?, name, zbus::zvariant::Value::from(value))
                     .await?;
                 Ok::<(), zbus::Error>(())
             };
@@ -736,14 +639,7 @@ impl BluetoothService {
             return;
         };
         runtime::spawn(async move {
-            if let Err(e) = BluetoothService::call(
-                &bus,
-                &adapter,
-                ADAPTER_INTERFACE,
-                "RemoveDevice",
-                &(device,),
-            )
-            .await
+            if let Err(e) = BluetoothService::call(&bus, &adapter, ADAPTER_INTERFACE, "RemoveDevice", &(device,)).await
             {
                 ::log::error!("bluetooth: RemoveDevice failed: {e}");
             }
@@ -778,13 +674,9 @@ impl BluetoothService {
         let Some(kind) = self.agent_request.borrow().as_ref().map(|r| r.kind) else {
             return;
         };
-        let digits = !text.is_empty()
-            && text.len() <= PASSKEY_DIGITS
-            && text.bytes().all(|c| c.is_ascii_digit());
+        let digits = !text.is_empty() && text.len() <= PASSKEY_DIGITS && text.bytes().all(|c| c.is_ascii_digit());
         if (kind == AgentRequestKind::InputPasskey && digits)
-            || (kind == AgentRequestKind::InputPin
-                && !text.is_empty()
-                && text.len() <= PIN_MAX_CHARS)
+            || (kind == AgentRequestKind::InputPin && !text.is_empty() && text.len() <= PIN_MAX_CHARS)
         {
             self.finish_agent(true, text);
         }
@@ -809,28 +701,17 @@ impl BluetoothService {
         let reply = self.agent_reply.borrow_mut().take();
         self.agent_request.borrow_mut().take();
         if let Some(reply) = reply {
-            let _ = reply.try_send(if accept {
-                Ok(text.to_string())
-            } else {
-                Err("Rejected".into())
-            });
+            let _ = reply.try_send(if accept { Ok(text.to_string()) } else { Err("Rejected".into()) });
         }
         self.emit_changed();
     }
 
     fn device_name(&self, path: &str) -> String {
-        self.devices
-            .borrow()
-            .iter()
-            .find(|d| d.path == path)
-            .map_or_else(|| path.to_string(), |d| d.name.clone())
+        self.devices.borrow().iter().find(|d| d.path == path).map_or_else(|| path.to_string(), |d| d.name.clone())
     }
 
     fn device_known(&self, path: &str) -> bool {
-        self.devices
-            .borrow()
-            .iter()
-            .any(|d| d.path == path && (d.paired || d.trusted))
+        self.devices.borrow().iter().any(|d| d.path == path && (d.paired || d.trusted))
     }
 
     fn on_agent(&self, call: AgentCall) {
@@ -848,9 +729,7 @@ impl BluetoothService {
         };
         match ask {
             Ask::Authorization if !allowed => reject("Not pairing this device"),
-            Ask::Service
-                if !bluetooth_agent_allows(&device, &pairing, self.device_known(&device)) =>
-            {
+            Ask::Service if !bluetooth_agent_allows(&device, &pairing, self.device_known(&device)) => {
                 reject("Unknown device")
             }
             Ask::Authorization | Ask::Service => {
@@ -859,30 +738,12 @@ impl BluetoothService {
             Ask::Display(..) | Ask::Request(..) if !allowed => reject("Not pairing this device"),
             Ask::Display(kind, code, entered) => {
                 let name = self.device_name(&device);
-                self.hold(
-                    BluetoothAgentRequest {
-                        kind,
-                        path: device,
-                        name,
-                        code,
-                        entered,
-                    },
-                    None,
-                );
+                self.hold(BluetoothAgentRequest { kind, path: device, name, code, entered }, None);
                 let _ = reply.try_send(Ok(String::new()));
             }
             Ask::Request(kind, code) => {
                 let name = self.device_name(&device);
-                self.hold(
-                    BluetoothAgentRequest {
-                        kind,
-                        path: device,
-                        name,
-                        code,
-                        entered: 0,
-                    },
-                    Some(reply),
-                );
+                self.hold(BluetoothAgentRequest { kind, path: device, name, code, entered: 0 }, Some(reply));
             }
         }
     }
@@ -905,22 +766,16 @@ impl BluetoothService {
             )
             .await
             {
-                Err(zbus::Error::MethodError(name, _, _))
-                    if name.as_str() == ALREADY_EXISTS_ERROR => {}
+                Err(zbus::Error::MethodError(name, _, _)) if name.as_str() == ALREADY_EXISTS_ERROR => {}
                 Err(e) => {
                     ::log::error!("bluetooth: RegisterAgent failed: {e}");
                     return;
                 }
                 Ok(()) => {}
             }
-            if let Err(e) = BluetoothService::call(
-                &bus,
-                "/org/bluez",
-                AGENT_MANAGER_INTERFACE,
-                "RequestDefaultAgent",
-                &(&agent,),
-            )
-            .await
+            if let Err(e) =
+                BluetoothService::call(&bus, "/org/bluez", AGENT_MANAGER_INTERFACE, "RequestDefaultAgent", &(&agent,))
+                    .await
             {
                 ::log::error!("bluetooth: RequestDefaultAgent failed: {e}");
             }
@@ -948,10 +803,7 @@ async fn listen(bus: zbus::Connection, service: Weak<BluetoothService>) {
         }
         Err(e) => ::log::error!("bluetooth: cannot export agent: {e}"),
     }
-    let rule = zbus::MatchRule::builder()
-        .msg_type(MessageType::Signal)
-        .sender(BLUEZ)
-        .map(|b| b.build());
+    let rule = zbus::MatchRule::builder().msg_type(MessageType::Signal).sender(BLUEZ).map(|b| b.build());
     let stream = match rule {
         Ok(rule) => zbus::MessageStream::for_match_rule(rule, &bus, None).await,
         Err(e) => Err(e),
@@ -977,12 +829,8 @@ async fn listen(bus: zbus::Connection, service: Weak<BluetoothService>) {
 
 /// BlueZ restarting drops our agent registration.
 async fn watch_owner(bus: zbus::Connection, service: Weak<BluetoothService>) {
-    let stream = async {
-        zbus::fdo::DBusProxy::new(&bus)
-            .await?
-            .receive_name_owner_changed_with_args(&[(0, BLUEZ)])
-            .await
-    };
+    let stream =
+        async { zbus::fdo::DBusProxy::new(&bus).await?.receive_name_owner_changed_with_args(&[(0, BLUEZ)]).await };
     let mut stream = match stream.await {
         Ok(stream) => stream,
         Err(e) => {
@@ -1013,10 +861,7 @@ mod tests {
     use zbus::zvariant::{OwnedObjectPath, Value};
 
     fn props(entries: &[(&str, Value<'static>)]) -> Properties {
-        entries
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.try_to_owned().unwrap()))
-            .collect()
+        entries.iter().map(|(k, v)| (k.to_string(), v.try_to_owned().unwrap())).collect()
     }
 
     fn iface(name: &str) -> OwnedInterfaceName {
@@ -1029,76 +874,38 @@ mod tests {
 
     #[test]
     fn bluetooth_cases() {
-        assert_eq!(
-            bluetooth_classify_icon("audio-headset"),
-            BluetoothDeviceKind::Headset
-        );
-        assert_eq!(
-            bluetooth_classify_icon("audio-headphones"),
-            BluetoothDeviceKind::Headphones
-        );
-        assert_eq!(
-            bluetooth_classify_icon("input-mouse"),
-            BluetoothDeviceKind::Mouse
-        );
+        assert_eq!(bluetooth_classify_icon("audio-headset"), BluetoothDeviceKind::Headset);
+        assert_eq!(bluetooth_classify_icon("audio-headphones"), BluetoothDeviceKind::Headphones);
+        assert_eq!(bluetooth_classify_icon("input-mouse"), BluetoothDeviceKind::Mouse);
         assert_eq!(bluetooth_classify_icon("phone"), BluetoothDeviceKind::Phone);
-        assert_eq!(
-            bluetooth_classify_icon("something-unrecognized"),
-            BluetoothDeviceKind::Unknown
-        );
-        assert_eq!(
-            bluetooth_classify_class(0x0404),
-            BluetoothDeviceKind::Headset
-        );
+        assert_eq!(bluetooth_classify_icon("something-unrecognized"), BluetoothDeviceKind::Unknown);
+        assert_eq!(bluetooth_classify_class(0x0404), BluetoothDeviceKind::Headset);
         assert_eq!(bluetooth_classify_class(0x0508), BluetoothDeviceKind::Mouse);
-        assert_eq!(
-            bluetooth_classify_class(0x0504),
-            BluetoothDeviceKind::Keyboard
-        );
+        assert_eq!(bluetooth_classify_class(0x0504), BluetoothDeviceKind::Keyboard);
 
-        let connected = BluetoothDevice {
-            connected: true,
-            paired: true,
-            ..Default::default()
-        };
+        let connected = BluetoothDevice { connected: true, paired: true, ..Default::default() };
         assert!(
-            bluetooth_is_connected(&connected)
-                && !bluetooth_is_paired(&connected)
-                && !bluetooth_is_nearby(&connected),
+            bluetooth_is_connected(&connected) && !bluetooth_is_paired(&connected) && !bluetooth_is_nearby(&connected),
             "connected bucket"
         );
-        let paired = BluetoothDevice {
-            paired: true,
-            ..Default::default()
-        };
+        let paired = BluetoothDevice { paired: true, ..Default::default() };
         assert!(
-            !bluetooth_is_connected(&paired)
-                && bluetooth_is_paired(&paired)
-                && !bluetooth_is_nearby(&paired),
+            !bluetooth_is_connected(&paired) && bluetooth_is_paired(&paired) && !bluetooth_is_nearby(&paired),
             "paired bucket"
         );
         assert!(
-            bluetooth_is_paired(&BluetoothDevice {
-                trusted: true,
-                ..Default::default()
-            }),
+            bluetooth_is_paired(&BluetoothDevice { trusted: true, ..Default::default() }),
             "trusted counts as paired"
         );
         let nearby = BluetoothDevice::default();
-        assert!(
-            bluetooth_is_nearby(&nearby) && !bluetooth_is_paired(&nearby),
-            "nearby bucket"
-        );
+        assert!(bluetooth_is_nearby(&nearby) && !bluetooth_is_paired(&nearby), "nearby bucket");
 
         let mut objects = BluetoothObjects::new();
         objects.insert(
             path("/org/bluez/hci0"),
             [(
                 iface("org.bluez.Adapter1"),
-                props(&[
-                    ("Powered", Value::from(true)),
-                    ("Discovering", Value::from(true)),
-                ]),
+                props(&[("Powered", Value::from(true)), ("Discovering", Value::from(true))]),
             )]
             .into(),
         );
@@ -1106,10 +913,7 @@ mod tests {
             path("/org/bluez/hci0/dev_BB"),
             [(
                 iface("org.bluez.Device1"),
-                props(&[
-                    ("Address", Value::from("CC:DD")),
-                    ("Class", Value::from(0x0508u32)),
-                ]),
+                props(&[("Address", Value::from("CC:DD")), ("Class", Value::from(0x0508u32))]),
             )]
             .into(),
         );
@@ -1126,30 +930,17 @@ mod tests {
                         ("Icon", Value::from("audio-headset")),
                     ]),
                 ),
-                (
-                    iface("org.bluez.Battery1"),
-                    props(&[("Percentage", Value::from(77u8))]),
-                ),
+                (iface("org.bluez.Battery1"), props(&[("Percentage", Value::from(77u8))])),
             ]
             .into(),
         );
         let snapshot = bluetooth_parse(&objects, &["/org/bluez/hci0/dev_BB".to_string()].into());
-        assert!(
-            snapshot.status.present && snapshot.status.powered && snapshot.status.scanning,
-            "adapter state parses"
-        );
-        assert!(
-            snapshot.status.connected && snapshot.status.device == "Buds",
-            "connected device names the status"
-        );
-        assert_eq!(
-            snapshot.adapter_path, "/org/bluez/hci0",
-            "adapter path is kept"
-        );
+        assert!(snapshot.status.present && snapshot.status.powered && snapshot.status.scanning, "adapter state parses");
+        assert!(snapshot.status.connected && snapshot.status.device == "Buds", "connected device names the status");
+        assert_eq!(snapshot.adapter_path, "/org/bluez/hci0", "adapter path is kept");
         assert_eq!(snapshot.devices.len(), 2, "both devices parse");
         assert!(
-            snapshot.devices[0].battery == 77
-                && snapshot.devices[0].kind == BluetoothDeviceKind::Headset,
+            snapshot.devices[0].battery == 77 && snapshot.devices[0].kind == BluetoothDeviceKind::Headset,
             "battery and icon kind"
         );
         assert!(
@@ -1169,18 +960,9 @@ mod tests {
                 && bluetooth_passkey_text(42) == "000042"
                 && bluetooth_passkey_text(999999) == "999999"
         );
-        assert!(
-            bluetooth_agent_allows("/dev_A", "/dev_A", false),
-            "the pairing device is accepted"
-        );
-        assert!(
-            !bluetooth_agent_allows("/dev_B", "/dev_A", false),
-            "another device is rejected"
-        );
-        assert!(
-            bluetooth_agent_allows("/dev_B", "/dev_A", true),
-            "a known device is accepted for services"
-        );
+        assert!(bluetooth_agent_allows("/dev_A", "/dev_A", false), "the pairing device is accepted");
+        assert!(!bluetooth_agent_allows("/dev_B", "/dev_A", false), "another device is rejected");
+        assert!(bluetooth_agent_allows("/dev_B", "/dev_A", true), "a known device is accepted for services");
         assert!(
             !bluetooth_agent_allows("/dev_A", "", false) && !bluetooth_agent_allows("", "", false),
             "no pairing device rejects pairing requests"
@@ -1194,17 +976,9 @@ mod tests {
             "missing sysfs file reads as nothing"
         );
         std::fs::write(file, "1\n").unwrap();
-        assert_eq!(
-            rfkill::read_sysfs_uint(file),
-            Some(1),
-            "sysfs unsigned reads"
-        );
+        assert_eq!(rfkill::read_sysfs_uint(file), Some(1), "sysfs unsigned reads");
         std::fs::write(file, "bluetooth\n").unwrap();
-        assert_eq!(
-            rfkill::read_sysfs_string(file).as_deref(),
-            Some("bluetooth"),
-            "sysfs string reads"
-        );
+        assert_eq!(rfkill::read_sysfs_string(file).as_deref(), Some("bluetooth"), "sysfs string reads");
     }
 
     fn msg(summary: &str, body: &str) -> StatusMessage {
@@ -1219,25 +993,13 @@ mod tests {
             connected,
             ..Default::default()
         };
-        let (buds_off, buds_on, kbd_on) = (
-            device("/dev_F8", "Buds", false),
-            device("/dev_F8", "Buds", true),
-            device("/dev_D1", "Kbd", true),
-        );
+        let (buds_off, buds_on, kbd_on) =
+            (device("/dev_F8", "Buds", false), device("/dev_F8", "Buds", true), device("/dev_D1", "Kbd", true));
         let idle = vec![buds_off];
         let buds = vec![buds_on.clone()];
-        assert!(
-            bluetooth_changes(&idle, &idle).is_empty(),
-            "unchanged Bluetooth sends nothing"
-        );
-        assert_eq!(
-            bluetooth_changes(&idle, &buds),
-            vec![msg("Connected", "Connected to Buds")]
-        );
-        assert_eq!(
-            bluetooth_changes(&buds, &idle),
-            vec![msg("Disconnected", "Disconnected from Buds")]
-        );
+        assert!(bluetooth_changes(&idle, &idle).is_empty(), "unchanged Bluetooth sends nothing");
+        assert_eq!(bluetooth_changes(&idle, &buds), vec![msg("Connected", "Connected to Buds")]);
+        assert_eq!(bluetooth_changes(&buds, &idle), vec![msg("Disconnected", "Disconnected from Buds")]);
         assert_eq!(
             bluetooth_changes(&buds, &[kbd_on.clone(), buds_on.clone()]),
             vec![msg("Connected", "Connected to Kbd")],
@@ -1310,16 +1072,11 @@ mod tests {
         let mut pump = |done: &dyn Fn() -> bool| {
             let deadline = Instant::now() + Duration::from_secs(2);
             while !done() && Instant::now() < deadline {
-                event_loop
-                    .dispatch(Duration::from_millis(20), &mut ())
-                    .unwrap();
+                event_loop.dispatch(Duration::from_millis(20), &mut ()).unwrap();
             }
             done()
         };
-        assert!(
-            pump(&|| service.devices().len() == 1),
-            "the fake adapter and device are listed"
-        );
+        assert!(pump(&|| service.devices().len() == 1), "the fake adapter and device are listed");
         service.pair(DEVICE);
 
         let finished = Arc::new(AtomicBool::new(false));
@@ -1328,42 +1085,19 @@ mod tests {
         let caller = std::thread::spawn(move || {
             let result = block_on(async {
                 let client = connect_to(&address).await;
-                let proxy = zbus::Proxy::new(&client, service_name, AGENT_PATH, "org.bluez.Agent1")
-                    .await
-                    .unwrap();
-                proxy
-                    .call_method(
-                        "RequestConfirmation",
-                        &(OwnedObjectPath::try_from(DEVICE).unwrap(), 123456u32),
-                    )
-                    .await
+                let proxy = zbus::Proxy::new(&client, service_name, AGENT_PATH, "org.bluez.Agent1").await.unwrap();
+                proxy.call_method("RequestConfirmation", &(OwnedObjectPath::try_from(DEVICE).unwrap(), 123456u32)).await
             });
             done.store(true, Ordering::SeqCst);
             result.map(|_| ())
         });
-        assert!(
-            pump(&|| service.agent_request().is_some()),
-            "the request is held for the user"
-        );
+        assert!(pump(&|| service.agent_request().is_some()), "the request is held for the user");
         let request = service.agent_request().unwrap();
-        assert!(
-            request.kind == AgentRequestKind::Confirm
-                && request.code == "123456"
-                && request.name == "Phone"
-        );
-        assert!(
-            !pump(&|| finished.load(Ordering::SeqCst)),
-            "the call stays pending until answered"
-        );
+        assert!(request.kind == AgentRequestKind::Confirm && request.code == "123456" && request.name == "Phone");
+        assert!(!pump(&|| finished.load(Ordering::SeqCst)), "the call stays pending until answered");
         service.agent_answer(true);
-        assert!(
-            pump(&|| finished.load(Ordering::SeqCst)),
-            "answering replies"
-        );
-        assert!(
-            caller.join().unwrap().is_ok(),
-            "an accepted confirmation succeeds"
-        );
+        assert!(pump(&|| finished.load(Ordering::SeqCst)), "answering replies");
+        assert!(caller.join().unwrap().is_ok(), "an accepted confirmation succeeds");
         assert!(service.agent_request().is_none());
     }
 }

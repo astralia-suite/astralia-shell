@@ -31,10 +31,7 @@ pub struct VisitStore {
 impl VisitStore {
     /// Whitespace-separated key and count pairs; a missing or broken file gives what parsed.
     pub fn load(path: &str) -> VisitStore {
-        let mut store = VisitStore {
-            path: path.to_string(),
-            ..VisitStore::default()
-        };
+        let mut store = VisitStore { path: path.to_string(), ..VisitStore::default() };
         let text = std::fs::read_to_string(path).unwrap_or_default();
         let mut words = text.split_whitespace();
         while let (Some(key), Some(count)) = (words.next(), words.next()) {
@@ -47,10 +44,7 @@ impl VisitStore {
     /// The store at the default path.
     pub fn load_default() -> VisitStore {
         let var = |name| std::env::var(name).ok();
-        VisitStore::load(&visit_store_path(
-            var("XDG_STATE_HOME").as_deref(),
-            var("HOME").as_deref(),
-        ))
+        VisitStore::load(&visit_store_path(var("XDG_STATE_HOME").as_deref(), var("HOME").as_deref()))
     }
 
     pub fn get(&self, key: &str) -> i32 {
@@ -65,11 +59,7 @@ impl VisitStore {
         if let Some(dir) = std::path::Path::new(&self.path).parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let text: String = self
-            .counts
-            .iter()
-            .map(|(k, n)| format!("{k}\t{n}\n"))
-            .collect();
+        let text: String = self.counts.iter().map(|(k, n)| format!("{k}\t{n}\n")).collect();
         if let Err(e) = std::fs::write(&self.path, text) {
             ::log::error!("launcher: cannot write {}: {e}", self.path);
         }
@@ -93,12 +83,7 @@ mod tests {
             "visit store path from state home"
         );
         let dir = tempfile::tempdir().unwrap();
-        let path = dir
-            .path()
-            .join("nested/visits")
-            .to_str()
-            .unwrap()
-            .to_string();
+        let path = dir.path().join("nested/visits").to_str().unwrap().to_string();
         let mut store = VisitStore::load(&path);
         assert_eq!(store.get("app:x"), 0, "unknown key has no visits");
         store.record(&visit_store_app_key("firefox.desktop"));
@@ -107,11 +92,7 @@ mod tests {
         store.record("");
         let reloaded = VisitStore::load(&path);
         assert_eq!(reloaded.get("app:firefox.desktop"), 2, "app visits persist");
-        assert_eq!(
-            reloaded.get("file:/home/u/notes.txt"),
-            1,
-            "file visits persist"
-        );
+        assert_eq!(reloaded.get("file:/home/u/notes.txt"), 1, "file visits persist");
         assert_eq!(reloaded.counts.len(), 2, "empty keys are ignored");
     }
 }

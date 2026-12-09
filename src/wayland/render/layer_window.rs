@@ -68,12 +68,7 @@ impl<R: WaylandSurface> LayerWindow<R> {
         };
         // SAFETY: `window` is a live `wl_egl_window`, kept alive until after the `EGLSurface` is destroyed.
         match unsafe {
-            egl.egl.create_window_surface(
-                egl.display,
-                egl.config,
-                window.ptr() as egl::NativeWindowType,
-                None,
-            )
+            egl.egl.create_window_surface(egl.display, egl.config, window.ptr() as egl::NativeWindowType, None)
         } {
             Ok(surface) => self.egl_surface = Some(surface),
             Err(e) => ::log::error!("egl: eglCreateWindowSurface failed 0x{:04x}", e.native()),
@@ -108,10 +103,7 @@ impl<R: WaylandSurface> LayerWindow<R> {
     /// presentation times, else now. Animations tick at it so every frame advances them evenly.
     pub fn frame_time(&self) -> Instant {
         let now = Instant::now();
-        let time = self
-            .present
-            .lock()
-            .map_or(now, |mut clock| clock.target(now));
+        let time = self.present.lock().map_or(now, |mut clock| clock.target(now));
         if presentation::debug()
             && let Some(previous) = self.last_frame_time.replace(Some(time))
         {

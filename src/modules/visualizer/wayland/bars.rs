@@ -3,8 +3,7 @@
 use glow::HasContext;
 
 use super::shaders::{
-    BAR_FS, Colors, FULLSCREEN_VS, bind_sampler, draw_quad, program, quad_vbo, set_f, set_f2,
-    set_f3, set_i,
+    BAR_FS, Colors, FULLSCREEN_VS, bind_sampler, draw_quad, program, quad_vbo, set_f, set_f2, set_f3, set_i,
 };
 use crate::config::visualizer_config::{
     BAR_HEIGHT_RATIO, BAR_MIN_HEIGHT, BAR_OPACITY, BAR_RADIUS, BAR_SPACING, BAR_WIDTH,

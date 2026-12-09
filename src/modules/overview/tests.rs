@@ -14,9 +14,7 @@ use crate::render::geometry::Rect;
 use crate::render::recording_canvas::{OpKind, RecordingCanvas};
 use crate::render::scroll::{ScrollMetrics, paint_scroll, scroll_geometry};
 use crate::render::scroll_sequence::ScrollTimings;
-use crate::service::compositor::{
-    CloseScope, Compositor, CompositorClient, CompositorMonitor, CompositorState,
-};
+use crate::service::compositor::{CloseScope, Compositor, CompositorClient, CompositorMonitor, CompositorState};
 
 #[derive(Default)]
 struct FakeCompositor {
@@ -100,14 +98,7 @@ impl Drop for InstantGuard {
 }
 
 fn key(kind: KeyKind, text: &str, base: char, shift: bool, alt: bool, ctrl: bool) -> KeyEvent {
-    KeyEvent {
-        kind,
-        text: text.into(),
-        base_sym: base as u32,
-        shift,
-        alt,
-        ctrl,
-    }
+    KeyEvent { kind, text: text.into(), base_sym: base as u32, shift, alt, ctrl }
 }
 
 fn plain(kind: KeyKind) -> KeyEvent {
@@ -115,15 +106,7 @@ fn plain(kind: KeyKind) -> KeyEvent {
 }
 
 fn monitor(id: i32, name: &str, x: f64, y: f64, width: f64, height: f64) -> CompositorMonitor {
-    CompositorMonitor {
-        id,
-        name: name.into(),
-        x,
-        y,
-        width,
-        height,
-        ..CompositorMonitor::default()
-    }
+    CompositorMonitor { id, name: name.into(), x, y, width, height, ..CompositorMonitor::default() }
 }
 
 fn client(address: &str, workspace: i32, x: f64, y: f64, w: f64, h: f64) -> CompositorClient {
@@ -152,13 +135,7 @@ fn single() -> Rc<FakeCompositor> {
 }
 
 fn set_active(compositor: &FakeCompositor, name: &str, id: i32) {
-    compositor
-        .state
-        .borrow_mut()
-        .by_monitor
-        .entry(name.into())
-        .or_default()
-        .active_id = id;
+    compositor.state.borrow_mut().by_monitor.entry(name.into()).or_default().active_id = id;
 }
 
 fn no_art<C: Canvas>() -> impl FnMut(&mut C, &Tile, Rect, f32) -> bool {
@@ -167,41 +144,20 @@ fn no_art<C: Canvas>() -> impl FnMut(&mut C, &Tile, Rect, f32) -> bool {
 
 #[test]
 fn overview_paging() {
-    let grid = Grid {
-        columns: 5,
-        rows: 2,
-    };
+    let grid = Grid { columns: 5, rows: 2 };
     assert_eq!(grid.per_page(), 10, "a page holds columns times rows");
     assert_eq!(workspace_at(grid, 0, 0, 0), 1, "first cell is workspace 1");
-    assert_eq!(
-        workspace_at(grid, 0, 1, 4),
-        10,
-        "last cell of the first page"
-    );
-    assert_eq!(
-        workspace_at(grid, 2, 0, 3),
-        24,
-        "pages continue the numbering"
-    );
-    assert!(
-        page_of(grid, 1) == 0 && page_of(grid, 10) == 0 && page_of(grid, 11) == 1,
-        "page of a workspace"
-    );
-    assert!(
-        page_of(grid, 0) == 0 && page_of(grid, -3) == 0,
-        "invalid workspaces map to the first page"
-    );
+    assert_eq!(workspace_at(grid, 0, 1, 4), 10, "last cell of the first page");
+    assert_eq!(workspace_at(grid, 2, 0, 3), 24, "pages continue the numbering");
+    assert!(page_of(grid, 1) == 0 && page_of(grid, 10) == 0 && page_of(grid, 11) == 1, "page of a workspace");
+    assert!(page_of(grid, 0) == 0 && page_of(grid, -3) == 0, "invalid workspaces map to the first page");
     assert_eq!(step(grid, 0, 1, 1, 0), 2, "step right");
     assert_eq!(step(grid, 0, 1, -1, 0), 5, "step left wraps within the row");
     assert_eq!(step(grid, 0, 5, 1, 0), 1, "step right wraps within the row");
     assert_eq!(step(grid, 0, 3, 0, 1), 8, "step down");
     assert_eq!(step(grid, 0, 3, 0, -1), 8, "step up wraps to the last row");
     assert_eq!(step(grid, 1, 13, 1, 0), 14, "step stays on the given page");
-    assert_eq!(
-        step(grid, 1, 3, 1, 0),
-        14,
-        "the given page wins over the workspace's own page"
-    );
+    assert_eq!(step(grid, 1, 3, 1, 0), 14, "the given page wins over the workspace's own page");
     assert_eq!(step(grid, 0, 1, 7, 0), 3, "large steps wrap");
 }
 
@@ -220,24 +176,16 @@ fn overview_layout() {
     assert_eq!(layout.panels.len(), 1, "one panel");
     let panel = layout.panels[0];
     assert!(
-        panel.x >= 0.0
-            && panel.y >= 0.0
-            && panel.x + panel.w <= 1366.0
-            && panel.y + panel.h <= 768.0,
+        panel.x >= 0.0 && panel.y >= 0.0 && panel.x + panel.w <= 1366.0 && panel.y + panel.h <= 768.0,
         "the panel fits the surface"
     );
-    assert!(
-        (panel.x + panel.w / 2.0 - 683.0).abs() <= 1.0,
-        "the panel is centred"
-    );
+    assert!((panel.x + panel.w / 2.0 - 683.0).abs() <= 1.0, "the panel is centred");
 
     model.sync(5000.0, 3000.0);
     assert_eq!(model.layout().scale, cfg::SCALE, "the scale is capped");
     model.sync(400.0, 300.0);
     assert!(
-        model.layout().scale < cfg::SCALE
-            && model.layout().panels[0].w <= 400.0
-            && model.layout().panels[0].h <= 300.0,
+        model.layout().scale < cfg::SCALE && model.layout().panels[0].w <= 400.0 && model.layout().panels[0].h <= 300.0,
         "the scale shrinks to fit"
     );
     model.sync(1366.0, 768.0);
@@ -246,18 +194,12 @@ fn overview_layout() {
     model.close();
     model.open("A", 1366.0, 768.0);
     model.sync(1366.0, 768.0);
-    assert!(
-        model.layout().cells[0].workspace == 11 && model.selected() == 12,
-        "the page follows the active workspace"
-    );
+    assert!(model.layout().cells[0].workspace == 11 && model.selected() == 12, "the page follows the active workspace");
 
     let two = Rc::new(FakeCompositor::default());
     {
         let mut s = two.state.borrow_mut();
-        s.monitors = vec![
-            monitor(1, "A", 0.0, 0.0, 1920.0, 1080.0),
-            monitor(2, "B", 1920.0, 0.0, 1920.0, 1080.0),
-        ];
+        s.monitors = vec![monitor(1, "A", 0.0, 0.0, 1920.0, 1080.0), monitor(2, "B", 1920.0, 0.0, 1920.0, 1080.0)];
         s.focused_monitor = "A".into();
     }
     set_active(&two, "A", 1);
@@ -267,15 +209,8 @@ fn overview_layout() {
     global.key(&plain(KeyKind::Tab));
     assert!(global.global_mode(), "tab switches to the global view");
     global.sync(1920.0, 1080.0);
-    assert!(
-        global.layout().panels.len() == 2 && global.layout().cells.len() == 10,
-        "one block per monitor"
-    );
-    assert_eq!(
-        global.layout().cells[5].workspace,
-        11,
-        "each block shows its own page"
-    );
+    assert!(global.layout().panels.len() == 2 && global.layout().cells.len() == 10, "one block per monitor");
+    assert_eq!(global.layout().cells[5].workspace, 11, "each block shows its own page");
     global.key(&plain(KeyKind::Tab));
     assert!(!global.global_mode(), "tab switches back");
 }
@@ -297,33 +232,16 @@ fn overview_tiles() {
     model.open("A", 1366.0, 768.0);
     model.sync(1366.0, 768.0);
     assert_eq!(model.tiles().len(), 2, "windows on other pages get no tile");
-    let cell = model
-        .layout()
-        .cells
-        .iter()
-        .find(|c| c.workspace == 2)
-        .map(|c| c.rect)
-        .expect("cell for workspace two");
+    let cell = model.layout().cells.iter().find(|c| c.workspace == 2).map(|c| c.rect).expect("cell for workspace two");
     for tile in model.tiles() {
         let r = model.tile_rect(tile);
-        let c = if tile.workspace == 1 {
-            model.layout().cells[0].rect
-        } else {
-            cell
-        };
+        let c = if tile.workspace == 1 { model.layout().cells[0].rect } else { cell };
         assert!(
-            r.x >= c.x - 1e-3
-                && r.y >= c.y - 1e-3
-                && r.x + r.w <= c.x + c.w + 1e-3
-                && r.y + r.h <= c.y + c.h + 1e-3,
+            r.x >= c.x - 1e-3 && r.y >= c.y - 1e-3 && r.x + r.w <= c.x + c.w + 1e-3 && r.y + r.h <= c.y + c.h + 1e-3,
             "tiles stay inside their cell"
         );
     }
-    assert_eq!(
-        model.tiles()[0].address,
-        "0x2",
-        "floating windows draw on top"
-    );
+    assert_eq!(model.tiles()[0].address, "0x2", "floating windows draw on top");
 }
 
 #[test]
@@ -333,52 +251,37 @@ fn overview_input() {
     compositor.state.borrow_mut().clients = vec![client("0x1", 1, 100.0, 100.0, 400.0, 300.0)];
     let mut model = Model::new(compositor.clone());
     let mut close_requests = 0;
-    assert!(
-        !model.key(&plain(KeyKind::Right)),
-        "a closed overview ignores keys"
-    );
+    assert!(!model.key(&plain(KeyKind::Right)), "a closed overview ignores keys");
     model.open("A", 1366.0, 768.0);
     model.sync(1366.0, 768.0);
 
     assert!(
-        model.key(&plain(KeyKind::Right))
-            && compositor.last() == "focus 2"
-            && model.selected() == 2,
+        model.key(&plain(KeyKind::Right)) && compositor.last() == "focus 2" && model.selected() == 2,
         "right selects the next workspace"
     );
     assert!(
-        model.key(&plain(KeyKind::Left))
-            && model.key(&plain(KeyKind::Left))
-            && compositor.last() == "focus 5",
+        model.key(&plain(KeyKind::Left)) && model.key(&plain(KeyKind::Left)) && compositor.last() == "focus 5",
         "left wraps within the page"
     );
+    assert!(model.key(&plain(KeyKind::Down)) && compositor.last() == "focus 5", "down stays on the only row");
     assert!(
-        model.key(&plain(KeyKind::Down)) && compositor.last() == "focus 5",
-        "down stays on the only row"
-    );
-    assert!(
-        model.key(&key(KeyKind::Right, "", '\0', true, false, false))
-            && compositor.last() == "swap 1",
+        model.key(&key(KeyKind::Right, "", '\0', true, false, false)) && compositor.last() == "swap 1",
         "shift moves the workspace contents"
     );
     assert!(
-        model.key(&key(KeyKind::Right, "", '\0', false, true, false))
-            && compositor.last() == "move-in 2",
+        model.key(&key(KeyKind::Right, "", '\0', false, true, false)) && compositor.last() == "move-in 2",
         "alt moves the workspace into the monitor"
     );
     assert!(
-        model.key(&key(KeyKind::Text, "3", '3', false, false, false))
-            && compositor.last() == "focus 3",
+        model.key(&key(KeyKind::Text, "3", '3', false, false, false)) && compositor.last() == "focus 3",
         "digits pick a workspace on the page"
     );
     assert!(
-        model.key(&key(KeyKind::Text, "0", '0', false, false, false))
-            && compositor.last() == "focus 3",
+        model.key(&key(KeyKind::Text, "0", '0', false, false, false)) && compositor.last() == "focus 3",
         "zero is past the five and does nothing"
     );
     assert!(
-        model.key(&key(KeyKind::Text, "#", '3', true, false, false))
-            && compositor.last() == "swap 3",
+        model.key(&key(KeyKind::Text, "#", '3', true, false, false)) && compositor.last() == "swap 3",
         "shift digit uses the base symbol"
     );
     assert!(
@@ -387,54 +290,26 @@ fn overview_input() {
         "d closes the workspace"
     );
     assert!(
-        model.key(&key(KeyKind::Text, "D", 'd', true, false, false))
-            && compositor.last() == "close-windows monitor 1",
+        model.key(&key(KeyKind::Text, "D", 'd', true, false, false)) && compositor.last() == "close-windows monitor 1",
         "shift d closes the monitor"
     );
     assert!(
-        model.key(&key(KeyKind::Text, "d", 'd', false, false, true))
-            && compositor.last() == "close-windows all -1",
+        model.key(&key(KeyKind::Text, "d", 'd', false, false, true)) && compositor.last() == "close-windows all -1",
         "ctrl d closes everything"
     );
-    assert!(
-        !model.key(&key(KeyKind::Text, "x", 'x', false, false, false)),
-        "other text is ignored"
-    );
+    assert!(!model.key(&key(KeyKind::Text, "x", 'x', false, false, false)), "other text is ignored");
     assert!(model.key(&plain(KeyKind::Escape)), "escape is taken");
     close_requests += usize::from(model.take_close_request());
     assert_eq!(close_requests, 1, "escape asks to close");
 
     model.sync(1366.0, 768.0);
     let fourth = model.layout().cells[3].rect;
-    model.press(
-        f64::from(fourth.x) + 2.0,
-        f64::from(fourth.y) + 2.0,
-        false,
-        false,
-    );
+    model.press(f64::from(fourth.x) + 2.0, f64::from(fourth.y) + 2.0, false, false);
     assert_eq!(compositor.last(), "focus 4", "clicking a cell focuses it");
-    model.press(
-        f64::from(fourth.x) + 2.0,
-        f64::from(fourth.y) + 2.0,
-        true,
-        false,
-    );
-    assert_eq!(
-        compositor.last(),
-        "swap 4",
-        "shift click swaps the workspace"
-    );
-    model.press(
-        f64::from(fourth.x) + 2.0,
-        f64::from(fourth.y) + 2.0,
-        false,
-        true,
-    );
-    assert_eq!(
-        compositor.last(),
-        "move-in 4",
-        "alt click moves the workspace in"
-    );
+    model.press(f64::from(fourth.x) + 2.0, f64::from(fourth.y) + 2.0, true, false);
+    assert_eq!(compositor.last(), "swap 4", "shift click swaps the workspace");
+    model.press(f64::from(fourth.x) + 2.0, f64::from(fourth.y) + 2.0, false, true);
+    assert_eq!(compositor.last(), "move-in 4", "alt click moves the workspace in");
     model.press(1.0, 1.0, false, false);
     close_requests += usize::from(model.take_close_request());
     assert_eq!(close_requests, 2, "clicking outside closes");
@@ -442,17 +317,10 @@ fn overview_input() {
     let tile = model.tile_rect(&model.tiles()[0]);
     let (tx, ty) = (f64::from(tile.x), f64::from(tile.y));
     model.press(tx + 2.0, ty + 2.0, false, false);
-    assert!(
-        model.dragging() && model.clickable(tx + 2.0, ty + 2.0),
-        "pressing a tile starts a drag"
-    );
+    assert!(model.dragging() && model.clickable(tx + 2.0, ty + 2.0), "pressing a tile starts a drag");
     let target = model.layout().cells[4].rect;
     model.move_to(f64::from(target.x) + 3.0, f64::from(target.y) + 3.0);
-    assert_eq!(
-        model.drag_target(),
-        5,
-        "the cell under the pointer is the drop target"
-    );
+    assert_eq!(model.drag_target(), 5, "the cell under the pointer is the drop target");
     model.sync(1366.0, 768.0);
     let last = model.tiles().last().expect("a tile").clone();
     assert_eq!(
@@ -461,19 +329,12 @@ fn overview_input() {
         "the dragged tile follows the pointer"
     );
     model.release();
-    assert!(
-        !model.dragging() && compositor.last() == "move 0x1 5",
-        "dropping on another workspace moves the window"
-    );
+    assert!(!model.dragging() && compositor.last() == "move 0x1 5", "dropping on another workspace moves the window");
 
     model.press(tx + 2.0, ty + 2.0, false, false);
     model.move_to(tx + 4.0, ty + 4.0);
     model.release();
-    assert_eq!(
-        compositor.last(),
-        "focus 1",
-        "dropping on the same workspace focuses it"
-    );
+    assert_eq!(compositor.last(), "focus 1", "dropping on the same workspace focuses it");
 }
 
 #[test]
@@ -489,10 +350,7 @@ fn overview_stages() {
         "the closed scroll starts below the screen"
     );
     model.sync(1366.0, 768.0);
-    assert!(
-        model.indicator().is_none() && !model.clickable(683.0, 384.0),
-        "nothing reacts while the scroll is closed"
-    );
+    assert!(model.indicator().is_none() && !model.clickable(683.0, 384.0), "nothing reacts while the scroll is closed");
     let calls = compositor.calls.borrow().len();
     model.press(683.0, 384.0, false, false);
     assert!(
@@ -507,37 +365,19 @@ fn overview_stages() {
     );
     model.tick(at(2));
     assert!(
-        model.scroll() == 1.0
-            && model.grid_alpha() == 0.0
-            && model.fully_open()
-            && model.animating(),
+        model.scroll() == 1.0 && model.grid_alpha() == 0.0 && model.fully_open() && model.animating(),
         "then it unrolls and the grid starts to fade in"
     );
     model.tick(at(3));
-    assert!(
-        model.grid_alpha() == 1.0 && !model.animating(),
-        "the grid settles last"
-    );
+    assert!(model.grid_alpha() == 1.0 && !model.animating(), "the grid settles last");
     model.sync(1366.0, 768.0);
-    assert!(
-        model.indicator().is_some(),
-        "the indicator shows once settled"
-    );
+    assert!(model.indicator().is_some(), "the indicator shows once settled");
 
     model.close();
-    assert!(
-        model.is_open() && !model.fully_open(),
-        "closing keeps the overview until the drop ends"
-    );
-    assert!(
-        !model.key(&plain(KeyKind::Right)),
-        "keys are ignored while closing"
-    );
+    assert!(model.is_open() && !model.fully_open(), "closing keeps the overview until the drop ends");
+    assert!(!model.key(&plain(KeyKind::Right)), "keys are ignored while closing");
     model.tick(at(4));
-    assert!(
-        model.grid_alpha() == 0.0 && model.scroll() == 1.0,
-        "the grid fades out before the scroll moves"
-    );
+    assert!(model.grid_alpha() == 0.0 && model.scroll() == 1.0, "the grid fades out before the scroll moves");
     model.tick(at(5));
     closed += usize::from(model.take_closed());
     assert!(
@@ -546,10 +386,7 @@ fn overview_stages() {
     );
     model.tick(at(6));
     closed += usize::from(model.take_closed());
-    assert!(
-        !model.is_open() && closed == 1,
-        "the overview closes after the drop"
-    );
+    assert!(!model.is_open() && closed == 1, "the overview closes after the drop");
 
     model.open("A", 1366.0, 768.0);
     model.close();
@@ -564,15 +401,9 @@ fn overview_stages() {
     let _instant = InstantGuard::new();
     let mut snap = Model::new(compositor);
     snap.open("A", 1366.0, 768.0);
-    assert!(
-        snap.fully_open() && !snap.animating(),
-        "instant mode opens straight to the final scroll"
-    );
+    assert!(snap.fully_open() && !snap.animating(), "instant mode opens straight to the final scroll");
     snap.close();
-    assert!(
-        !snap.is_open() && snap.take_closed(),
-        "and closes straight away"
-    );
+    assert!(!snap.is_open() && snap.take_closed(), "and closes straight away");
 }
 
 #[test]
@@ -585,11 +416,7 @@ fn overview_view() {
     model.sync(1366.0, 768.0);
     let metrics = ScrollMetrics::default();
     let mut frame = RecordingCanvas::default();
-    paint_scroll(
-        &mut frame,
-        &scroll_geometry(model.layout().panels[0], 1.0, &metrics),
-        &metrics,
-    );
+    paint_scroll(&mut frame, &scroll_geometry(model.layout().panels[0], 1.0, &metrics), &metrics);
     let scroll_ops = frame.count(OpKind::Rounded);
 
     let mut canvas = RecordingCanvas::default();
@@ -599,45 +426,25 @@ fn overview_view() {
         scroll_ops + 10 + 2 + 2 + 2,
         "the scroll, cells, one tile, the banner and the indicator with its shadow"
     );
-    let frames: Vec<_> = canvas
-        .ops
-        .iter()
-        .filter(|op| op.kind == OpKind::Rounded)
-        .collect();
+    let frames: Vec<_> = canvas.ops.iter().filter(|op| op.kind == OpKind::Rounded).collect();
     assert!(
-        frames.len() >= 2
-            && frames[frames.len() - 1].color.a == 0.0
-            && frames[frames.len() - 2].color.a == 0.0,
+        frames.len() >= 2 && frames[frames.len() - 1].color.a == 0.0 && frames[frames.len() - 2].color.a == 0.0,
         "the indicator and its shadow leave the tiles visible"
     );
-    assert!(
-        canvas.count(OpKind::Text) == 6 && canvas.count(OpKind::Image) <= 1,
-        "a number per cell and the banner"
-    );
-    assert_eq!(
-        model.banner(),
-        (1, 1),
-        "the banner counts the active workspace's windows"
-    );
+    assert!(canvas.count(OpKind::Text) == 6 && canvas.count(OpKind::Image) <= 1, "a number per cell and the banner");
+    assert_eq!(model.banner(), (1, 1), "the banner counts the active workspace's windows");
     let bottom = model.layout().panels[0].y + model.layout().panels[0].h;
     assert!(
-        canvas
-            .ops
-            .iter()
-            .any(|op| op.kind == OpKind::Rounded && op.rect.y == bottom + cfg::BANNER_GAP),
+        canvas.ops.iter().any(|op| op.kind == OpKind::Rounded && op.rect.y == bottom + cfg::BANNER_GAP),
         "the banner sits under the grid"
     );
 
     let mut live = RecordingCanvas::default();
     let mut art_calls = 0;
-    view::paint(
-        &mut live,
-        &mut model,
-        &mut |_: &mut RecordingCanvas, _: &Tile, _: Rect, _: f32| {
-            art_calls += 1;
-            true
-        },
-    );
+    view::paint(&mut live, &mut model, &mut |_: &mut RecordingCanvas, _: &Tile, _: Rect, _: f32| {
+        art_calls += 1;
+        true
+    });
     assert!(
         art_calls == 1 && live.count(OpKind::Rounded) == scroll_ops + 10 + 2 + 2,
         "live art replaces the placeholder tile"
@@ -664,25 +471,16 @@ fn overview_staged_view() {
     model.tick(after(1000.0));
     model.tick(after(timings.scroll_ms / 2.0));
     model.sync(1366.0, 768.0);
-    assert!(
-        model.scroll() > 0.0 && model.scroll() < 1.0,
-        "the scroll is half unrolled"
-    );
+    assert!(model.scroll() > 0.0 && model.scroll() < 1.0, "the scroll is half unrolled");
     let mut unrolling = RecordingCanvas::default();
     view::paint(&mut unrolling, &mut model, &mut no_art());
-    assert!(
-        unrolling.count(OpKind::Text) == 0 && unrolling.count(OpKind::BeginGroup) == 0,
-        "the scroll unrolls empty"
-    );
+    assert!(unrolling.count(OpKind::Text) == 0 && unrolling.count(OpKind::BeginGroup) == 0, "the scroll unrolls empty");
 
     model.tick(after(2000.0));
     model.sync(1366.0, 768.0);
     let mut waiting = RecordingCanvas::default();
     view::paint(&mut waiting, &mut model, &mut no_art());
-    assert!(
-        model.scroll() == 1.0 && waiting.count(OpKind::Text) == 0,
-        "the grid waits for the open scroll"
-    );
+    assert!(model.scroll() == 1.0 && waiting.count(OpKind::Text) == 0, "the grid waits for the open scroll");
 
     model.tick(after(3000.0));
     model.sync(1366.0, 768.0);
@@ -711,8 +509,5 @@ fn overview_staged_view() {
     model.sync(1366.0, 768.0);
     let mut gone = RecordingCanvas::default();
     view::paint(&mut gone, &mut model, &mut no_art());
-    assert!(
-        gone.count(OpKind::Text) == 0 && model.scroll() == 1.0,
-        "the grid is gone before the scroll rolls up"
-    );
+    assert!(gone.count(OpKind::Text) == 0 && model.scroll() == 1.0, "the grid is gone before the scroll rolls up");
 }

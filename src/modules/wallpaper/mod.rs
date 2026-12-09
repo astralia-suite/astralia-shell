@@ -13,10 +13,7 @@ mod tests {
     #[test]
     fn desktop_menu() {
         let mut menu = DesktopMenuModel::default();
-        assert!(
-            !menu.is_open() && menu.entry_at(5.0, 5.0).is_none(),
-            "the menu starts closed"
-        );
+        assert!(!menu.is_open() && menu.entry_at(5.0, 5.0).is_none(), "the menu starts closed");
 
         menu.open(100.0, 80.0, 800.0, 600.0, 1);
         assert!(
@@ -45,14 +42,8 @@ mod tests {
             "rows are hit tested in menu coordinates"
         );
 
-        assert!(
-            menu.hover(first.x + 1.0, first.y + 1.0) && menu.hovered() == Some(0),
-            "hovering a row highlights it"
-        );
-        assert!(
-            !menu.hover(first.x + 2.0, first.y + 2.0),
-            "staying on a row changes nothing"
-        );
+        assert!(menu.hover(first.x + 1.0, first.y + 1.0) && menu.hovered() == Some(0), "hovering a row highlights it");
+        assert!(!menu.hover(first.x + 2.0, first.y + 2.0), "staying on a row changes nothing");
         menu.clear_hover();
         assert_eq!(menu.hovered(), None, "hover clears");
 
@@ -63,21 +54,13 @@ mod tests {
             .iter()
             .filter(|op| {
                 op.kind == OpKind::Text
-                    && (op.text == "Settings"
-                        || op.text == "Wallpaper"
-                        || op.text == "Edit widgets")
+                    && (op.text == "Settings" || op.text == "Wallpaper" || op.text == "Edit widgets")
             })
             .count();
         assert_eq!(labels, 3, "every entry is drawn");
 
-        assert!(
-            !menu.toggle(10.0, 10.0, 800.0, 600.0, 0) && !menu.is_open(),
-            "toggling an open menu closes it"
-        );
-        assert!(
-            menu.toggle(10.0, 10.0, 800.0, 600.0, 0) && menu.is_open(),
-            "toggling a closed menu opens it"
-        );
+        assert!(!menu.toggle(10.0, 10.0, 800.0, 600.0, 0) && !menu.is_open(), "toggling an open menu closes it");
+        assert!(menu.toggle(10.0, 10.0, 800.0, 600.0, 0) && menu.is_open(), "toggling a closed menu opens it");
         menu.close();
         let mut empty = RecordingCanvas::default();
         paint(&mut empty, &menu, 0.0, 0.0);
@@ -92,17 +75,9 @@ mod tests {
         let mut canvas = RecordingCanvas::default();
         paint(&mut canvas, &menu, 10.0, 10.0);
         let kinds: Vec<OpKind> = canvas.ops.iter().map(|op| op.kind).collect();
-        assert_eq!(
-            kinds.first(),
-            Some(&OpKind::Opacity),
-            "the menu resets the opacity first"
-        );
-        let texts: Vec<&str> = canvas
-            .ops
-            .iter()
-            .filter(|op| op.kind == OpKind::Text)
-            .map(|op| op.text.as_str())
-            .collect();
+        assert_eq!(kinds.first(), Some(&OpKind::Opacity), "the menu resets the opacity first");
+        let texts: Vec<&str> =
+            canvas.ops.iter().filter(|op| op.kind == OpKind::Text).map(|op| op.text.as_str()).collect();
         assert_eq!(
             texts,
             [
@@ -115,15 +90,9 @@ mod tests {
             ],
             "each row draws its icon, then its label, in entry order"
         );
-        let first_text = canvas
-            .ops
-            .iter()
-            .position(|op| op.kind == OpKind::Text)
-            .unwrap();
+        let first_text = canvas.ops.iter().position(|op| op.kind == OpKind::Text).unwrap();
         assert!(
-            canvas.ops[..first_text]
-                .iter()
-                .any(|op| op.kind == OpKind::Rounded),
+            canvas.ops[..first_text].iter().any(|op| op.kind == OpKind::Rounded),
             "the card is drawn under the rows"
         );
     }

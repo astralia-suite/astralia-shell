@@ -41,54 +41,30 @@ pub struct PanelSources {
 /// Adds every panel whose service is there.
 pub fn add_panels(set: &mut PanelSet, sources: &PanelSources) {
     if let Some(tray) = &sources.tray {
-        set.add(
-            PanelId::Tray,
-            Box::new(tray_panel::TrayPanel::new(tray.clone())),
-        );
+        set.add(PanelId::Tray, Box::new(tray_panel::TrayPanel::new(tray.clone())));
     }
     if let Some(telemetry) = &sources.telemetry {
-        set.add(
-            PanelId::Resource,
-            Box::new(resource_panel::ResourcePanel::new(telemetry.clone())),
-        );
+        set.add(PanelId::Resource, Box::new(resource_panel::ResourcePanel::new(telemetry.clone())));
     }
     if let Some(network) = &sources.network {
-        set.add(
-            PanelId::Network,
-            Box::new(network_panel::NetworkPanel::new(network.clone())),
-        );
+        set.add(PanelId::Network, Box::new(network_panel::NetworkPanel::new(network.clone())));
     }
     if let Some(bluetooth) = &sources.bluetooth {
-        set.add(
-            PanelId::Bluetooth,
-            Box::new(bluetooth_panel::BluetoothPanel::new(bluetooth.clone())),
-        );
+        set.add(PanelId::Bluetooth, Box::new(bluetooth_panel::BluetoothPanel::new(bluetooth.clone())));
     }
     if let Some(audio) = &sources.audio {
-        set.add(
-            PanelId::Volume,
-            Box::new(volume_panel::VolumePanel::new(audio.clone())),
-        );
+        set.add(PanelId::Volume, Box::new(volume_panel::VolumePanel::new(audio.clone())));
     }
     if let Some(battery) = &sources.battery {
-        set.add(
-            PanelId::Battery,
-            Box::new(battery_panel::BatteryPanel::new(battery.clone())),
-        );
+        set.add(PanelId::Battery, Box::new(battery_panel::BatteryPanel::new(battery.clone())));
     }
     if let Some(media) = &sources.media {
-        set.add(
-            PanelId::Media,
-            Box::new(media_panel::MediaPanel::new(media.clone())),
-        );
+        set.add(PanelId::Media, Box::new(media_panel::MediaPanel::new(media.clone())));
     }
     if let Some(brightness) = &sources.brightness {
         set.add(
             PanelId::Brightness,
-            Box::new(brightness_panel::BrightnessPanel::new(
-                brightness.clone(),
-                &sources.output,
-            )),
+            Box::new(brightness_panel::BrightnessPanel::new(brightness.clone(), &sources.output)),
         );
     }
     set.add(PanelId::Time, Box::new(time_panel::TimePanel::default()));

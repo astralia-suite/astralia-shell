@@ -24,15 +24,12 @@ pub fn bar_height(magnitude: f32, area_height: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::visualizer_config::{
-        BAR_HEIGHT_RATIO, BAR_MIN_HEIGHT, BAR_SPACING, BAR_WIDTH,
-    };
+    use crate::config::visualizer_config::{BAR_HEIGHT_RATIO, BAR_MIN_HEIGHT, BAR_SPACING, BAR_WIDTH};
 
     #[test]
     fn check_visualizer_bars() {
         assert!(
-            bar_count(0.0) == 1
-                && bar_count(1000.0) == ((1000.0 - BAR_SPACING) / (BAR_WIDTH + BAR_SPACING)) as i32,
+            bar_count(0.0) == 1 && bar_count(1000.0) == ((1000.0 - BAR_SPACING) / (BAR_WIDTH + BAR_SPACING)) as i32,
             "the bar count follows the slot width and never drops below one"
         );
         let mut last = -1;
@@ -42,18 +39,10 @@ mod tests {
             rising = rising && texel >= last && (0..4096).contains(&texel);
             last = texel;
         }
+        assert!(rising && last < 4096 / 2, "bars sample the lower half of the spectrum, rising");
+        assert_eq!(bar_texel(0, 0, 0), 0, "an empty spectrum maps to the first texel");
         assert!(
-            rising && last < 4096 / 2,
-            "bars sample the lower half of the spectrum, rising"
-        );
-        assert_eq!(
-            bar_texel(0, 0, 0),
-            0,
-            "an empty spectrum maps to the first texel"
-        );
-        assert!(
-            bar_height(0.0, 800.0) == BAR_MIN_HEIGHT
-                && bar_height(2.0, 800.0) == BAR_HEIGHT_RATIO * 800.0,
+            bar_height(0.0, 800.0) == BAR_MIN_HEIGHT && bar_height(2.0, 800.0) == BAR_HEIGHT_RATIO * 800.0,
             "a bar has a minimum height and clamps at the ratio"
         );
     }

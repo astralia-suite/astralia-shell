@@ -16,11 +16,7 @@ impl Color {
 }
 
 const fn digit(c: u8) -> u8 {
-    if c <= b'9' {
-        c - b'0'
-    } else {
-        (c | 0x20) - b'a' + 10
-    }
+    if c <= b'9' { c - b'0' } else { (c | 0x20) - b'a' + 10 }
 }
 
 /// Parses `#RRGGBB` or `#RRGGBBAA`; the `#` is optional and case does not matter.
@@ -31,12 +27,7 @@ pub const fn color(hex: &str) -> Color {
         (digit(h[at]) as u32 * 16 + digit(h[at + 1]) as u32) as f32 / 255.0
     }
     let a = if h.len() - i > 6 { byte(h, i + 6) } else { 1.0 };
-    Color {
-        r: byte(h, i),
-        g: byte(h, i + 2),
-        b: byte(h, i + 4),
-        a,
-    }
+    Color { r: byte(h, i), g: byte(h, i + 2), b: byte(h, i + 4), a }
 }
 
 pub const fn with_alpha(c: Color, a: f32) -> Color {
@@ -44,20 +35,10 @@ pub const fn with_alpha(c: Color, a: f32) -> Color {
 }
 
 pub fn lerp_color(a: Color, b: Color, t: f32) -> Color {
-    Color {
-        r: a.r + (b.r - a.r) * t,
-        g: a.g + (b.g - a.g) * t,
-        b: a.b + (b.b - a.b) * t,
-        a: a.a + (b.a - a.a) * t,
-    }
+    Color { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t, a: a.a + (b.a - a.a) * t }
 }
 
-pub const WHITE: Color = Color {
-    r: 1.0,
-    g: 1.0,
-    b: 1.0,
-    a: 1.0,
-};
+pub const WHITE: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
 
 pub mod metrics {
     pub const RADIUS_CARD: f32 = 10.0;
@@ -82,11 +63,7 @@ mod tests {
     #[test]
     fn tokens_parse() {
         const OPAQUE: Color = color("#9B57F4");
-        assert!(
-            near(OPAQUE.r, 155.0 / 255.0)
-                && near(OPAQUE.g, 87.0 / 255.0)
-                && near(OPAQUE.b, 244.0 / 255.0)
-        );
+        assert!(near(OPAQUE.r, 155.0 / 255.0) && near(OPAQUE.g, 87.0 / 255.0) && near(OPAQUE.b, 244.0 / 255.0));
         assert!(near(OPAQUE.a, 1.0));
 
         const TRANSLUCENT: Color = color("F0ECF914");

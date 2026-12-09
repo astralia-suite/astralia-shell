@@ -10,11 +10,7 @@ use crate::wayland::render::renderer::compile_with;
 
 macro_rules! src {
     ($name:literal) => {
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/assets/shaders/visualizer/",
-            $name
-        ))
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/shaders/visualizer/", $name))
     };
 }
 
@@ -49,21 +45,15 @@ pub fn sphere2_fs() -> String {
 }
 
 pub fn glow_fs() -> String {
-    [
-        src!("sphere/glow_head.glsl"),
-        src!("sphere/common.glsl"),
-        src!("sphere/glow_main.glsl"),
-    ]
-    .concat()
+    [src!("sphere/glow_head.glsl"), src!("sphere/common.glsl"), src!("sphere/glow_main.glsl")].concat()
 }
 
 pub fn program(gl: &glow::Context, vs: &str, fs: &str, label: &str) -> Option<glow::Program> {
     compile_with(gl, vs, fs, label).ok()
 }
 
-const QUAD_VERTS: [f32; 18] = [
-    -1.0, -1.0, 0.0, 1.0, -1.0, 0.0, -1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, -1.0, 0.0, -1.0, 1.0, 0.0,
-];
+const QUAD_VERTS: [f32; 18] =
+    [-1.0, -1.0, 0.0, 1.0, -1.0, 0.0, -1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, -1.0, 0.0, -1.0, 1.0, 0.0];
 
 pub fn f32_bytes(v: &[f32]) -> &[u8] {
     // SAFETY: any f32 slice is a valid byte slice of four times its length.
@@ -76,11 +66,7 @@ pub fn quad_vbo(gl: &glow::Context) -> Option<glow::Buffer> {
     unsafe {
         let vbo = gl.create_buffer().ok()?;
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-        gl.buffer_data_u8_slice(
-            glow::ARRAY_BUFFER,
-            f32_bytes(&QUAD_VERTS),
-            glow::STATIC_DRAW,
-        );
+        gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, f32_bytes(&QUAD_VERTS), glow::STATIC_DRAW);
         gl.bind_buffer(glow::ARRAY_BUFFER, None);
         Some(vbo)
     }
@@ -114,24 +100,11 @@ pub fn set_f2(gl: &glow::Context, program: glow::Program, name: &str, x: f32, y:
 
 pub fn set_f3(gl: &glow::Context, program: glow::Program, name: &str, v: [f32; 3]) {
     // SAFETY: the context is current and `program` is in use.
-    unsafe {
-        gl.uniform_3_f32(
-            gl.get_uniform_location(program, name).as_ref(),
-            v[0],
-            v[1],
-            v[2],
-        )
-    }
+    unsafe { gl.uniform_3_f32(gl.get_uniform_location(program, name).as_ref(), v[0], v[1], v[2]) }
 }
 
 /// Binds `tex` to texture unit `unit` and points sampler `name` at it.
-pub fn bind_sampler(
-    gl: &glow::Context,
-    program: glow::Program,
-    name: &str,
-    unit: u32,
-    tex: Option<glow::Texture>,
-) {
+pub fn bind_sampler(gl: &glow::Context, program: glow::Program, name: &str, unit: u32, tex: Option<glow::Texture>) {
     // SAFETY: the context is current and `program` is in use.
     unsafe {
         gl.active_texture(glow::TEXTURE0 + unit);

@@ -21,10 +21,7 @@ pub struct Slot {
 
 impl Slot {
     const fn item(item: Item) -> Slot {
-        Slot {
-            kind: SlotKind::Item,
-            item: Some(item),
-        }
+        Slot { kind: SlotKind::Item, item: Some(item) }
     }
 
     const fn of(kind: SlotKind) -> Slot {

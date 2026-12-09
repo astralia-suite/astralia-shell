@@ -32,14 +32,7 @@ impl Instance {
     /// Any failure other than a held lock runs unguarded.
     pub fn acquire(path: &Path) -> Result<Instance, AlreadyRunning> {
         // std opens with O_CLOEXEC.
-        let file = match OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(path)
-        {
+        let file = match OpenOptions::new().read(true).write(true).create(true).truncate(false).mode(0o600).open(path) {
             Ok(file) => file,
             Err(e) => {
                 ::log::error!("open {}: {e}; running unguarded", path.display());
@@ -125,9 +118,7 @@ fn child_environ() -> Option<Vec<CString>> {
                 let mut entry = k.into_vec();
                 entry.push(b'=');
                 entry.extend(v.into_vec());
-                (!entry.starts_with(prefix.as_bytes()))
-                    .then(|| CString::new(entry).ok())
-                    .flatten()
+                (!entry.starts_with(prefix.as_bytes())).then(|| CString::new(entry).ok()).flatten()
             })
             .collect(),
     )
@@ -149,17 +140,8 @@ enum Output {
 
 /// `posix_spawnp` with stdin on `stdin` (else `/dev/null`), an empty signal mask and default `SIGPIPE`;
 /// `std::process` keeps the caller's mask, which on the loop thread blocks `SIGINT`/`SIGTERM`.
-fn spawn_child(
-    argv: &[&str],
-    stdin: Option<RawFd>,
-    stdout: Output,
-    stderr: Output,
-) -> io::Result<libc::pid_t> {
-    let args = argv
-        .iter()
-        .map(|a| CString::new(*a))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(io::Error::other)?;
+fn spawn_child(argv: &[&str], stdin: Option<RawFd>, stdout: Output, stderr: Output) -> io::Result<libc::pid_t> {
+    let args = argv.iter().map(|a| CString::new(*a)).collect::<Result<Vec<_>, _>>().map_err(io::Error::other)?;
     if args.is_empty() {
         return Err(io::ErrorKind::InvalidInput.into());
     }
@@ -193,10 +175,7 @@ fn spawn_child(
                 );
             }
         }
-        for (target, out) in [
-            (libc::STDOUT_FILENO, &stdout),
-            (libc::STDERR_FILENO, &stderr),
-        ] {
+        for (target, out) in [(libc::STDOUT_FILENO, &stdout), (libc::STDERR_FILENO, &stderr)] {
             match out {
                 Output::Inherit => {}
                 Output::Null => {
@@ -227,11 +206,7 @@ fn spawn_child(
             (libc::POSIX_SPAWN_SETSIGMASK | libc::POSIX_SPAWN_SETSIGDEF) as libc::c_short,
         );
         let mut pid = -1;
-        let envp = if own_env.is_some() {
-            env_ptrs.as_ptr()
-        } else {
-            environ
-        };
+        let envp = if own_env.is_some() { env_ptrs.as_ptr() } else { environ };
         let result = libc::posix_spawnp(&mut pid, ptrs[0], &actions, &attr, ptrs.as_ptr(), envp);
         libc::posix_spawn_file_actions_destroy(&mut actions);
         libc::posix_spawnattr_destroy(&mut attr);
@@ -265,12 +240,7 @@ async fn reap(pid: Pid) {
         // SAFETY: plain wait syscalls on our own child.
         unsafe {
             let mut info: libc::siginfo_t = std::mem::zeroed();
-            while libc::waitid(
-                libc::P_PID,
-                raw as libc::id_t,
-                &mut info,
-                libc::WEXITED | libc::WNOWAIT,
-            ) < 0
+            while libc::waitid(libc::P_PID, raw as libc::id_t, &mut info, libc::WEXITED | libc::WNOWAIT) < 0
                 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted
             {}
             *pid.lock().unwrap_or_else(|e| e.into_inner()) = -1;
@@ -293,11 +263,7 @@ pub struct AsyncProcess {
 impl AsyncProcess {
     /// Resolves `None` when this run is cancelled or fails to start, else its stdout
     /// (with stderr when `merge_stderr`).
-    pub fn start(
-        &mut self,
-        argv: &[&str],
-        merge_stderr: bool,
-    ) -> impl Future<Output = Option<String>> + 'static {
+    pub fn start(&mut self, argv: &[&str], merge_stderr: bool) -> impl Future<Output = Option<String>> + 'static {
         self.cancel();
         let spawned = self.spawn(argv, merge_stderr);
         let generation = self.generation.get();
@@ -316,22 +282,11 @@ impl AsyncProcess {
     }
 
     fn spawn(&mut self, argv: &[&str], merge_stderr: bool) -> Option<(Async<io::PipeReader>, Pid)> {
-        let (reader, writer) = io::pipe()
-            .inspect_err(|e| ::log::error!("async_process: pipe: {e}"))
-            .ok()?;
+        let (reader, writer) = io::pipe().inspect_err(|e| ::log::error!("async_process: pipe: {e}")).ok()?;
         let fd = writer.as_raw_fd();
-        let stderr = if merge_stderr {
-            Output::Fd(fd)
-        } else {
-            Output::Null
-        };
+        let stderr = if merge_stderr { Output::Fd(fd) } else { Output::Null };
         let pid = spawn_child(argv, None, Output::Fd(fd), stderr)
-            .inspect_err(|e| {
-                ::log::error!(
-                    "async_process: cannot run {}: {e}",
-                    argv.first().unwrap_or(&"")
-                )
-            })
+            .inspect_err(|e| ::log::error!("async_process: cannot run {}: {e}", argv.first().unwrap_or(&"")))
             .ok()?;
         let pid = Arc::new(Mutex::new(pid));
         // Our write end closes here, so the read sees EOF when the child exits.
@@ -342,13 +297,7 @@ impl AsyncProcess {
                 ::log::error!("async_process: {e}");
                 kill_child(&pid);
                 // SAFETY: reaps the child just killed; nothing else waits for it.
-                unsafe {
-                    libc::waitpid(
-                        *pid.lock().unwrap_or_else(|e| e.into_inner()),
-                        std::ptr::null_mut(),
-                        0,
-                    )
-                };
+                unsafe { libc::waitpid(*pid.lock().unwrap_or_else(|e| e.into_inner()), std::ptr::null_mut(), 0) };
                 return None;
             }
         };
@@ -379,12 +328,7 @@ impl Drop for AsyncProcess {
 /// Runs `command` through `sh` in the background; it reparents to init, so nothing is left to reap.
 pub fn spawn_detached(command: &str) {
     ::log::info!("spawn: {command}");
-    match spawn_child(
-        &["/bin/sh", "-c", "eval \"$1\" &", "sh", command],
-        None,
-        Output::Inherit,
-        Output::Inherit,
-    ) {
+    match spawn_child(&["/bin/sh", "-c", "eval \"$1\" &", "sh", command], None, Output::Inherit, Output::Inherit) {
         // SAFETY: waits for the `sh` just spawned, which exits once the job is backgrounded.
         Ok(pid) => unsafe {
             while libc::waitpid(pid, std::ptr::null_mut(), 0) < 0
@@ -400,12 +344,7 @@ pub fn spawn_detached(command: &str) {
 pub fn spawn_piped(argv: &[&str]) -> io::Result<(libc::pid_t, io::PipeWriter, io::PipeReader)> {
     let (child_in, stdin) = io::pipe()?;
     let (stdout, child_out) = io::pipe()?;
-    let pid = spawn_child(
-        argv,
-        Some(child_in.as_raw_fd()),
-        Output::Fd(child_out.as_raw_fd()),
-        Output::Inherit,
-    )?;
+    let pid = spawn_child(argv, Some(child_in.as_raw_fd()), Output::Fd(child_out.as_raw_fd()), Output::Inherit)?;
     Ok((pid, stdin, stdout))
 }
 
@@ -434,13 +373,10 @@ mod tests {
     fn child_cmdlines() -> Vec<String> {
         let mut out = Vec::new();
         for task in std::fs::read_dir("/proc/self/task").unwrap().flatten() {
-            let children =
-                std::fs::read_to_string(task.path().join("children")).unwrap_or_default();
+            let children = std::fs::read_to_string(task.path().join("children")).unwrap_or_default();
             for pid in children.split_whitespace() {
                 out.push(
-                    std::fs::read_to_string(format!("/proc/{pid}/cmdline"))
-                        .unwrap_or_default()
-                        .replace('\0', " "),
+                    std::fs::read_to_string(format!("/proc/{pid}/cmdline")).unwrap_or_default().replace('\0', " "),
                 );
             }
         }
@@ -453,18 +389,10 @@ mod tests {
         let mut proc = AsyncProcess::default();
         let run = proc.start(&["echo", "hello"], false);
         assert!(proc.running(), "a started process is running");
-        assert_eq!(
-            block_on(run).as_deref(),
-            Some("hello\n"),
-            "output is delivered"
-        );
+        assert_eq!(block_on(run).as_deref(), Some("hello\n"), "output is delivered");
         assert!(!proc.running(), "a finished process is not running");
 
-        assert_eq!(
-            block_on(proc.start(&[], false)),
-            None,
-            "an empty command is rejected"
-        );
+        assert_eq!(block_on(proc.start(&[], false)), None, "an empty command is rejected");
         assert!(!proc.running());
         assert_eq!(
             block_on(proc.start(&["definitely-not-a-real-command"], false)),
@@ -481,21 +409,14 @@ mod tests {
         for _ in 0..10 {
             let stale = proc.start(&["sleep", "1"], false);
             let fresh = proc.start(&["echo", "fresh"], false);
-            assert_eq!(
-                block_on(fresh).as_deref(),
-                Some("fresh\n"),
-                "only the newest job reports"
-            );
+            assert_eq!(block_on(fresh).as_deref(), Some("fresh\n"), "only the newest job reports");
             assert_eq!(block_on(stale), None, "restart cancels the previous job");
         }
 
         block_on(proc.start(&["echo", "warmup"], false));
         let before = open_pipes();
         for _ in 0..30 {
-            assert!(
-                block_on(proc.start(&["echo", "x"], false)).is_some(),
-                "repeat job finishes"
-            );
+            assert!(block_on(proc.start(&["echo", "x"], false)).is_some(), "repeat job finishes");
         }
         // Other tests open pipes concurrently for a moment; a leak from these jobs never goes away.
         let settled = (0..50).any(|_| {
@@ -522,10 +443,7 @@ mod tests {
             libc::sigaddset(&mut set, libc::SIGTERM);
             libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut())
         };
-        let out = block_on(
-            AsyncProcess::default().start(&["grep", "SigBlk", "/proc/self/status"], false),
-        )
-        .unwrap();
+        let out = block_on(AsyncProcess::default().start(&["grep", "SigBlk", "/proc/self/status"], false)).unwrap();
         unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &set, std::ptr::null_mut()) };
         assert!(out.trim_end().ends_with("0000000000000000"), "{out}");
     }
@@ -541,10 +459,7 @@ mod tests {
             libc::sigaddset(&mut set, libc::SIGTERM);
             libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut())
         };
-        spawn_detached(&format!(
-            "grep SigBlk /proc/self/status > {}.tmp; mv {0}.tmp {0}",
-            marker.display()
-        ));
+        spawn_detached(&format!("grep SigBlk /proc/self/status > {}.tmp; mv {0}.tmp {0}", marker.display()));
         unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &set, std::ptr::null_mut()) };
         let created = (0..50).any(|_| {
             std::thread::sleep(std::time::Duration::from_millis(20));
@@ -559,10 +474,7 @@ mod tests {
         }
         // Only this test's shells: other tests running in parallel spawn their own `sh -c` children.
         let ours = |c: &String| c.contains(&tag) || c.starts_with("/bin/sh -c eval \"$1\" &");
-        assert!(
-            !child_cmdlines().iter().any(ours),
-            "spawn_detached leaves no children to reap"
-        );
+        assert!(!child_cmdlines().iter().any(ours), "spawn_detached leaves no children to reap");
     }
 
     #[test]

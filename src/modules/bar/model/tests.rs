@@ -6,9 +6,7 @@ use crate::base::animation;
 use crate::render::recording_canvas::RecordingCanvas;
 use crate::service::battery::BatteryStatus;
 use crate::service::bluetooth::BluetoothStatus;
-use crate::service::compositor::{
-    CompositorClient, CompositorState, MonitorWorkspaces, NullCompositor, Workspace,
-};
+use crate::service::compositor::{CompositorClient, CompositorState, MonitorWorkspaces, NullCompositor, Workspace};
 
 struct InstantAnimations;
 
@@ -26,21 +24,14 @@ impl Drop for InstantAnimations {
 }
 
 fn ws(id: i32, occupied: bool) -> Workspace {
-    Workspace {
-        id,
-        name: id.to_string(),
-        occupied,
-    }
+    Workspace { id, name: id.to_string(), occupied }
 }
 
 fn make_state() -> CompositorState {
     let mut state = CompositorState::default();
     state.by_monitor.insert(
         "DP-1".into(),
-        MonitorWorkspaces {
-            active_id: 2,
-            workspaces: vec![ws(1, true), ws(2, true), ws(3, false)],
-        },
+        MonitorWorkspaces { active_id: 2, workspaces: vec![ws(1, true), ws(2, true), ws(3, false)] },
     );
     state.clients.push(CompositorClient {
         address: "0x1".into(),
@@ -75,36 +66,15 @@ fn style(s: BarStyle, islands: bool) -> StyleSpec {
 
 #[test]
 fn bar_glyphs() {
-    assert!(
-        wifi_glyph(90) == icons::WIFI && wifi_glyph(10) == icons::WIFI0,
-        "wifi glyph bands"
-    );
-    let mut status = BatteryStatus {
-        present: true,
-        percent: 40,
-        charging: true,
-        ..Default::default()
-    };
-    assert_eq!(
-        battery_glyph(&status),
-        icons::BATTERY_CHARGING,
-        "charging glyph"
-    );
-    status = BatteryStatus {
-        present: true,
-        percent: 40,
-        ..Default::default()
-    };
+    assert!(wifi_glyph(90) == icons::WIFI && wifi_glyph(10) == icons::WIFI0, "wifi glyph bands");
+    let mut status = BatteryStatus { present: true, percent: 40, charging: true, ..Default::default() };
+    assert_eq!(battery_glyph(&status), icons::BATTERY_CHARGING, "charging glyph");
+    status = BatteryStatus { present: true, percent: 40, ..Default::default() };
     assert!(
         battery_glyph(&status) == icons::BATTERY2 && battery_label(&status) == "40%",
         "discharging glyph and label"
     );
-    status = BatteryStatus {
-        present: true,
-        percent: 100,
-        full: true,
-        ..Default::default()
-    };
+    status = BatteryStatus { present: true, percent: 100, full: true, ..Default::default() };
     assert!(
         battery_glyph(&status) == icons::PLUGGED_IN && battery_label(&status) == "Plugged in",
         "full glyph and label"
@@ -120,26 +90,15 @@ fn bar_text() {
         device: device.into(),
         scanning: false,
     };
-    assert_eq!(
-        bluetooth_glyph(&bt(true, false, true, "")),
-        icons::BLUETOOTH_OFF,
-        "unpowered is off"
-    );
+    assert_eq!(bluetooth_glyph(&bt(true, false, true, "")), icons::BLUETOOTH_OFF, "unpowered is off");
     assert_eq!(
         bluetooth_glyph(&bt(true, true, true, "")),
         icons::BLUETOOTH_CONNECTED,
         "a connected device shows connected"
     );
-    assert!(
-        bluetooth_label(&BluetoothStatus::default()).is_empty(),
-        "no adapter has no label"
-    );
+    assert!(bluetooth_label(&BluetoothStatus::default()).is_empty(), "no adapter has no label");
     assert_eq!(bluetooth_label(&bt(true, false, false, "")), "Off");
-    assert_eq!(
-        clip("Living Room Speaker"),
-        "Living Room S\u{2026}",
-        "long names are clipped"
-    );
+    assert_eq!(clip("Living Room Speaker"), "Living Room S\u{2026}", "long names are clipped");
     assert_eq!(clip("Buds"), "Buds");
     assert_eq!(bluetooth_label(&bt(true, true, false, "")), "Idle");
     assert_eq!(bluetooth_label(&bt(true, true, true, "Buds")), "Buds");
@@ -181,52 +140,30 @@ fn bar_layout() {
             && media.x == window.rect.x + window.rect.w + 10.0,
         "the workspace info and media follow the logout pill"
     );
-    assert_eq!(
-        model.item(Item::Tray).rect.x,
-        media.x + media.w + 10.0,
-        "the tray follows media"
-    );
+    assert_eq!(model.item(Item::Tray).rect.x, media.x + media.w + 10.0, "the tray follows media");
     assert_eq!(
         model.layout_ref().workspaces.x + model.layout_ref().workspaces.w + 10.0,
         clock.x,
         "the time pill follows the workspaces"
     );
     let date = model.item(Item::Date).rect;
-    assert_eq!(
-        clock.x + clock.w + 10.0,
-        date.x,
-        "the date pill follows the time pill"
-    );
+    assert_eq!(clock.x + clock.w + 10.0, date.x, "the date pill follows the time pill");
     let center = (model.layout_ref().workspaces.x + date.x + date.w) / 2.0;
-    assert!(
-        (center - 500.0).abs() <= 1.0,
-        "the center group is centered"
-    );
+    assert!((center - 500.0).abs() <= 1.0, "the center group is centered");
     assert!(
         model.layout_ref().left_end.is_none()
             && model.layout_ref().center.is_none()
             && model.layout_ref().right_start.is_none(),
         "continuous has no islands"
     );
+    assert!(!model.layout_ref().dividers.is_empty(), "continuous has dividers");
     assert!(
-        !model.layout_ref().dividers.is_empty(),
-        "continuous has dividers"
-    );
-    assert!(
-        model.workspaces().len() == 3
-            && model.workspaces()[1].rect.w == 24.0
-            && model.workspaces()[0].rect.w == 12.0,
+        model.workspaces().len() == 3 && model.workspaces()[1].rect.w == 24.0 && model.workspaces()[0].rect.w == 12.0,
         "the active workspace pill is twice as wide"
     );
     assert!(model.layout_ref().workspaces.w > 0.0);
-    assert!(
-        model.dock().len() == 1 && model.layout_ref().dock.w == 18.0 + 20.0,
-        "one dock icon in a padded capsule"
-    );
-    assert!(
-        model.layout_ref().dock.x > date.x + date.w,
-        "the dock opens the right region"
-    );
+    assert!(model.dock().len() == 1 && model.layout_ref().dock.w == 18.0 + 20.0, "one dock icon in a padded capsule");
+    assert!(model.layout_ref().dock.x > date.x + date.w, "the dock opens the right region");
 
     model.set_style(&style(BarStyle::Okinami, false));
     model.layout(&mut canvas, 1000.0);
@@ -236,16 +173,8 @@ fn bar_layout() {
             && model.layout_ref().right_start.is_some(),
         "okinami has three islands"
     );
-    assert_eq!(
-        model.frame().islands.len(),
-        3,
-        "the frame follows the layout"
-    );
-    assert_eq!(
-        model.item(Item::Logout).rect.x,
-        6.0,
-        "okinami uses the island padding"
-    );
+    assert_eq!(model.frame().islands.len(), 3, "the frame follows the layout");
+    assert_eq!(model.item(Item::Logout).rect.x, 6.0, "okinami uses the island padding");
 
     model.set_style(&style(BarStyle::Pop, true));
     model.refresh(now);
@@ -267,21 +196,15 @@ fn bar_layout() {
         ActionKind::Overview,
         "the window widget opens the overview"
     );
-    assert!(
-        model.item(Item::Logout).rect.w > 0.0 && model.layout_ref().dock.w > 0.0,
-        "pop shows logout and the dock"
-    );
+    assert!(model.item(Item::Logout).rect.w > 0.0 && model.layout_ref().dock.w > 0.0, "pop shows logout and the dock");
     assert!(
         date.rect.x == clock.rect.x + clock.rect.w + 10.0
-            && ((model.layout_ref().workspaces.x + date.rect.x + date.rect.w) / 2.0 - 500.0).abs()
-                <= 1.0,
+            && ((model.layout_ref().workspaces.x + date.rect.x + date.rect.w) / 2.0 - 500.0).abs() <= 1.0,
         "pop center zone is centered"
     );
     let w = model.workspaces();
     assert!(
-        w[1].rect.w == 42.0
-            && w[0].rect.w == 36.0
-            && w[1].rect.x == w[0].rect.x + 36.0 + bar_layout::POP_BADGE_GAP,
+        w[1].rect.w == 42.0 && w[0].rect.w == 36.0 && w[1].rect.x == w[0].rect.x + 36.0 + bar_layout::POP_BADGE_GAP,
         "pop workspaces are separate badges, the active one wider"
     );
     assert!(
@@ -289,9 +212,7 @@ fn bar_layout() {
         "pop has no dividers or islands"
     );
     assert!(
-        clock.expand == 1.0
-            && clock.rect.w > clock.icon_w + 2.0 * 13.0
-            && date.rect.w == date.icon_w + 26.0,
+        clock.expand == 1.0 && clock.rect.w > clock.icon_w + 2.0 * 13.0 && date.rect.w == date.icon_w + 26.0,
         "the time stays expanded while other items retract to their icon"
     );
     assert!(
@@ -328,10 +249,7 @@ fn bar_dock_slide() {
     model.set_style(&style(BarStyle::Continuous, false));
     model.refresh(now);
     model.layout(&mut canvas, 1000.0);
-    assert!(
-        model.dock().len() == 2 && model.dock()[1].x == 28.0,
-        "the second dock icon starts one slot over"
-    );
+    assert!(model.dock().len() == 2 && model.dock()[1].x == 28.0, "the second dock icon starts one slot over");
 
     state.clients.remove(0);
     compositor.set_state(state.clone());
@@ -344,17 +262,11 @@ fn bar_dock_slide() {
         "the icon after a removed one slides up instead of snapping: {mid}"
     );
     let mid_w = model.layout_ref().dock.w;
-    assert!(
-        mid_w > 38.0 && mid_w < 66.0,
-        "the dock capsule shrinks with the slide: {mid_w}"
-    );
+    assert!(mid_w > 38.0 && mid_w < 66.0, "the dock capsule shrinks with the slide: {mid_w}");
     model.refresh(now + Duration::from_millis(110));
     model.tick(now + Duration::from_millis(400));
     model.layout(&mut canvas, 1000.0);
-    assert!(
-        model.dock()[0].x == 0.0 && model.layout_ref().dock.w == 38.0,
-        "the slide settles on the new slot"
-    );
+    assert!(model.dock()[0].x == 0.0 && model.layout_ref().dock.w == 38.0, "the slide settles on the new slot");
 
     let mut third = state.clients[0].clone();
     third.address = "0x3".into();
@@ -363,10 +275,7 @@ fn bar_dock_slide() {
     compositor.set_state(state);
     model.refresh(now + Duration::from_millis(420));
     model.layout(&mut canvas, 1000.0);
-    assert!(
-        model.dock().len() == 2 && model.dock()[1].appear < 1.0,
-        "a new dock icon fades in"
-    );
+    assert!(model.dock().len() == 2 && model.dock()[1].appear < 1.0, "a new dock icon fades in");
 }
 
 #[test]
@@ -374,31 +283,16 @@ fn bar_workspace_slots() {
     let _instant = InstantAnimations::on();
     let mut state = make_state();
     state.focused_monitor = "DP-1".into();
-    state.by_monitor.insert(
-        "HDMI-1".into(),
-        MonitorWorkspaces {
-            active_id: 5,
-            workspaces: vec![ws(5, true)],
-        },
-    );
+    state.by_monitor.insert("HDMI-1".into(), MonitorWorkspaces { active_id: 5, workspaces: vec![ws(5, true)] });
     let now = Instant::now();
     let (mut sources, _c) = make_sources(state.clone());
     sources.workspace_slots = 5;
     let mut model = Model::new(sources, now);
     model.refresh(now);
-    assert_eq!(
-        model.workspaces().len(),
-        5,
-        "persistent slots always show five pills"
-    );
+    assert_eq!(model.workspaces().len(), 5, "persistent slots always show five pills");
+    assert!(model.workspaces()[1].active && !model.workspaces()[4].active, "the output's own workspace is active");
     assert!(
-        model.workspaces()[1].active && !model.workspaces()[4].active,
-        "the output's own workspace is active"
-    );
-    assert!(
-        model.workspaces()[0].occupied
-            && model.workspaces()[4].occupied
-            && !model.workspaces()[2].occupied,
+        model.workspaces()[0].occupied && model.workspaces()[4].occupied && !model.workspaces()[2].occupied,
         "occupied covers every output"
     );
     let (mut unknown, _c2) = make_sources(state);
@@ -406,10 +300,7 @@ fn bar_workspace_slots() {
     unknown.output = "unknown".into();
     let mut fallback = Model::new(unknown, now);
     fallback.refresh(now);
-    assert!(
-        fallback.workspaces()[1].active,
-        "an unknown output follows the focused one"
-    );
+    assert!(fallback.workspaces()[1].active, "an unknown output follows the focused one");
 }
 
 #[test]
@@ -424,10 +315,7 @@ fn bar_empty_tray() {
     bare.tray_occupied = None;
     let mut unsourced = Model::new(bare, now);
     unsourced.refresh(now);
-    assert!(
-        !unsourced.item(Item::Tray).visible,
-        "a tray without a source is hidden"
-    );
+    assert!(!unsourced.item(Item::Tray).visible, "a tray without a source is hidden");
 }
 
 #[test]
@@ -441,18 +329,11 @@ fn bar_interaction() {
     model.refresh(now);
     model.layout(&mut canvas, 1000.0);
 
-    assert_eq!(
-        model.item(Item::Time).expand,
-        1.0,
-        "the time never retracts"
-    );
+    assert_eq!(model.item(Item::Time).expand, 1.0, "the time never retracts");
     let collapsed = model.item(Item::Date).rect.w;
     let cx = model.item(Item::Date).rect.x as f64 + 5.0;
     let action = model.press(cx, 20.0);
-    assert!(
-        action.kind == ActionKind::Toggle && action.item == Some(Item::Date),
-        "clicking an item toggles it"
-    );
+    assert!(action.kind == ActionKind::Toggle && action.item == Some(Item::Date), "clicking an item toggles it");
     model.hover(Some(cx), Some(20.0), now);
     model.layout(&mut canvas, 1000.0);
     assert!(
@@ -461,29 +342,15 @@ fn bar_interaction() {
     );
     model.hover(None, None, now);
     model.layout(&mut canvas, 1000.0);
-    assert_eq!(
-        model.item(Item::Date).rect.w,
-        collapsed,
-        "leaving collapses it"
-    );
+    assert_eq!(model.item(Item::Date).rect.w, collapsed, "leaving collapses it");
 
     model.set_open(Some(Item::Tray), now);
     model.layout(&mut canvas, 1000.0);
-    assert!(
-        model.item(Item::Tray).expand == 1.0 && model.open() == Some(Item::Tray),
-        "an open panel pins its pill"
-    );
+    assert!(model.item(Item::Tray).expand == 1.0 && model.open() == Some(Item::Tray), "an open panel pins its pill");
     model.set_open(None, now);
     let idle = model.until_idle(now);
-    assert!(
-        idle <= Duration::from_millis(80) && idle > Duration::ZERO,
-        "a closed panel lingers briefly"
-    );
-    assert_eq!(
-        model.item(Item::Tray).expand,
-        1.0,
-        "the pill stays open during the linger"
-    );
+    assert!(idle <= Duration::from_millis(80) && idle > Duration::ZERO, "a closed panel lingers briefly");
+    assert_eq!(model.item(Item::Tray).expand, 1.0, "the pill stays open during the linger");
     model.tick(now + Duration::from_millis(200));
     assert!(
         model.item(Item::Tray).expand == 0.0
@@ -491,60 +358,27 @@ fn bar_interaction() {
         "the linger ends and the model goes idle"
     );
 
-    assert_eq!(
-        model.item(Item::WorkspaceInfo).lead,
-        "1",
-        "the active workspace's window count leads the name"
-    );
+    assert_eq!(model.item(Item::WorkspaceInfo).lead, "1", "the active workspace's window count leads the name");
     let mut state = make_state();
-    state.clients.push(CompositorClient {
-        address: "0x2".into(),
-        workspace_id: 2,
-        ..Default::default()
-    });
-    state.clients.push(CompositorClient {
-        address: "0x3".into(),
-        workspace_id: 1,
-        ..Default::default()
-    });
+    state.clients.push(CompositorClient { address: "0x2".into(), workspace_id: 2, ..Default::default() });
+    state.clients.push(CompositorClient { address: "0x3".into(), workspace_id: 1, ..Default::default() });
     _c.set_state(state);
     model.refresh(now);
     model.layout(&mut canvas, 1000.0);
-    assert_eq!(
-        model.item(Item::WorkspaceInfo).lead,
-        "2",
-        "other workspaces' windows are left out"
-    );
+    assert_eq!(model.item(Item::WorkspaceInfo).lead, "2", "other workspaces' windows are left out");
 
     model.set_expand_all(true);
     model.tick(now);
-    assert!(
-        model.item(Item::Date).expand == 1.0,
-        "expand all keeps value labels out without hover"
-    );
-    assert_eq!(
-        model.item(Item::Logout).expand,
-        0.0,
-        "name-only labels stay a hover hint"
-    );
+    assert!(model.item(Item::Date).expand == 1.0, "expand all keeps value labels out without hover");
+    assert_eq!(model.item(Item::Logout).expand, 0.0, "name-only labels stay a hover hint");
     model.set_expand_all(false);
     model.tick(now);
-    assert_eq!(
-        model.item(Item::Date).expand,
-        0.0,
-        "switching it off retracts them again"
-    );
+    assert_eq!(model.item(Item::Date).expand, 0.0, "switching it off retracts them again");
 
     let second = model.workspaces()[1].rect;
     let action = model.press(second.x as f64 + 2.0, 20.0);
-    assert!(
-        action.kind == ActionKind::Workspace && action.workspace == 2,
-        "clicking a workspace pill focuses it"
-    );
-    assert!(
-        model.clickable(second.x as f64, 20.0) && !model.clickable(330.0, 20.0),
-        "clickable follows the hit test"
-    );
+    assert!(action.kind == ActionKind::Workspace && action.workspace == 2, "clicking a workspace pill focuses it");
+    assert!(model.clickable(second.x as f64, 20.0) && !model.clickable(330.0, 20.0), "clickable follows the hit test");
 }
 
 #[test]
@@ -558,33 +392,18 @@ fn model_without_services() {
     model.set_style(&style(BarStyle::Continuous, false));
     model.refresh(now);
     model.layout(&mut canvas, 1000.0);
-    for item in [
-        Item::Tray,
-        Item::Resource,
-        Item::Network,
-        Item::Bluetooth,
-        Item::Volume,
-        Item::Brightness,
-        Item::Battery,
-    ] {
-        assert!(
-            !model.item(item).visible,
-            "{item:?} has no source and is hidden"
-        );
+    for item in
+        [Item::Tray, Item::Resource, Item::Network, Item::Bluetooth, Item::Volume, Item::Brightness, Item::Battery]
+    {
+        assert!(!model.item(item).visible, "{item:?} has no source and is hidden");
     }
     for x in (0..1000).step_by(5) {
         let action = model.press(x as f64, 20.0);
         if let Some(item) = action.item {
-            assert!(
-                model.item(item).visible,
-                "{item:?} is pressable only when shown"
-            );
+            assert!(model.item(item).visible, "{item:?} is pressable only when shown");
         }
     }
-    assert!(
-        model.layout_ref().status.w == 0.0,
-        "an empty status pill takes no room"
-    );
+    assert!(model.layout_ref().status.w == 0.0, "an empty status pill takes no room");
 }
 
 #[test]
@@ -597,16 +416,9 @@ fn model_without_compositor() {
     model.set_style(&style(BarStyle::Continuous, false));
     model.refresh(now);
     model.layout(&mut canvas, 1000.0);
-    assert!(
-        model.workspaces().is_empty() && model.dock().is_empty(),
-        "no workspaces and no dock"
-    );
+    assert!(model.workspaces().is_empty() && model.dock().is_empty(), "no workspaces and no dock");
     assert!(model.layout_ref().workspaces.w == 0.0 && model.layout_ref().dock.w == 0.0);
     for x in (0..1000).step_by(2) {
-        assert_ne!(
-            model.press(x as f64, 20.0).kind,
-            ActionKind::Workspace,
-            "no workspace click at {x}"
-        );
+        assert_ne!(model.press(x as f64, 20.0).kind, ActionKind::Workspace, "no workspace click at {x}");
     }
 }

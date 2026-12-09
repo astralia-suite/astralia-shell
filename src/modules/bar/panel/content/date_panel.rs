@@ -16,14 +16,11 @@ const PREVIOUS: i32 = 1;
 const TODAY: i32 = 2;
 const NEXT: i32 = 3;
 
-const MONTH_NAMES: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
+const MONTH_NAMES: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAY_NAMES: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
 const LEFT_WIDTH: f32 = (cfg::DATE_WIDTH - 2.0 * cfg::PADDING - cfg::DATE_COLUMN_GAP) / 2.0;
-const CELL_SIZE: f32 =
-    (cfg::DATE_WIDTH - 2.0 * cfg::PADDING - LEFT_WIDTH - cfg::DATE_COLUMN_GAP) / 7.0;
+const CELL_SIZE: f32 = (cfg::DATE_WIDTH - 2.0 * cfg::PADDING - LEFT_WIDTH - cfg::DATE_COLUMN_GAP) / 7.0;
 const LEFT_HEIGHT: f32 = cfg::DATE_WEEKDAY_LINE
     + cfg::DATE_LINE_GAP
     + cfg::DATE_LINE
@@ -38,26 +35,11 @@ const GRID_HEIGHT: f32 = cfg::DATE_GRID_HEADER
     + cfg::DATE_WEEKDAY_ROW
     + cfg::DATE_GRID_TOP_GAP
     + 6.0 * CELL_SIZE;
-const TOTAL_HEIGHT: f32 = if LEFT_HEIGHT > GRID_HEIGHT {
-    LEFT_HEIGHT
-} else {
-    GRID_HEIGHT
-};
+const TOTAL_HEIGHT: f32 = if LEFT_HEIGHT > GRID_HEIGHT { LEFT_HEIGHT } else { GRID_HEIGHT };
 
-const TODAY_TEXT: Color = Color {
-    r: 1.0,
-    g: 1.0,
-    b: 1.0,
-    a: 1.0,
-};
+const TODAY_TEXT: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
 const fn style(family: FontFamily, px: i32) -> TextStyle {
-    TextStyle {
-        family,
-        px,
-        bold: false,
-        max_width: 0,
-        wrap: false,
-    }
+    TextStyle { family, px, bold: false, max_width: 0, wrap: false }
 }
 const TEXT_STYLE: TextStyle = style(FontFamily::Text, cfg::TEXT_PX);
 const WEEKDAY_STYLE: TextStyle = style(FontFamily::Text, cfg::DATE_WEEKDAY_PX);
@@ -121,21 +103,13 @@ pub fn calendar_cells(year: i32, month: i32) -> [CalendarDay; 42] {
     let start = first - iso_weekday(first);
     std::array::from_fn(|i| {
         let (y, m, d) = civil_from_days(start + i as i64);
-        CalendarDay {
-            year: y,
-            month: m - 1,
-            day: d,
-            in_month: m - 1 == month,
-        }
+        CalendarDay { year: y, month: m - 1, day: d, in_month: m - 1 == month }
     })
 }
 
 pub fn month_shifted(year: i32, month: i32, delta: i32) -> CalendarMonth {
     let total = year * 12 + month + delta;
-    CalendarMonth {
-        year: total.div_euclid(12),
-        month: total.rem_euclid(12),
-    }
+    CalendarMonth { year: total.div_euclid(12), month: total.rem_euclid(12) }
 }
 
 /// The ISO 8601 week number of a date, `month` from 0.
@@ -146,22 +120,10 @@ pub fn iso_week(year: i32, month: i32, day: i32) -> i32 {
     ((thursday - jan1) / 7) as i32 + 1
 }
 
-fn nav_button(
-    canvas: &mut dyn Canvas,
-    paint: &mut PanelPaint,
-    x: f32,
-    y: f32,
-    glyph: Option<&str>,
-    action: i32,
-) {
+fn nav_button(canvas: &mut dyn Canvas, paint: &mut PanelPaint, x: f32, y: f32, glyph: Option<&str>, action: i32) {
     let p = palette();
     let size = cfg::DATE_NAV_BUTTON;
-    let r = Rect {
-        x,
-        y,
-        w: size,
-        h: size,
-    };
+    let r = Rect { x, y, w: size, h: size };
     sticker(
         canvas,
         r,
@@ -178,12 +140,7 @@ fn nav_button(
         None => {
             let dot = cfg::DATE_TODAY_DOT;
             canvas.rounded(
-                Rect {
-                    x: x + (size - dot) / 2.0,
-                    y: y + (size - dot) / 2.0,
-                    w: dot,
-                    h: dot,
-                },
+                Rect { x: x + (size - dot) / 2.0, y: y + (size - dot) / 2.0, w: dot, h: dot },
                 dot / 2.0,
                 p.accent,
                 0.0,
@@ -236,69 +193,18 @@ impl PanelContent for DatePanel {
         let shown = month_shifted(year, month, self.offset);
 
         let mut y = view.y + (TOTAL_HEIGHT - LEFT_HEIGHT) / 2.0;
-        let line = |canvas: &mut dyn Canvas,
-                    y: f32,
-                    text: &str,
-                    style: &TextStyle,
-                    height: f32,
-                    color: Color| {
-            widgets::centered_text(
-                canvas,
-                text,
-                style,
-                Rect {
-                    x: view.x,
-                    y,
-                    w: LEFT_WIDTH,
-                    h: height,
-                },
-                color,
-            );
+        let line = |canvas: &mut dyn Canvas, y: f32, text: &str, style: &TextStyle, height: f32, color: Color| {
+            widgets::centered_text(canvas, text, style, Rect { x: view.x, y, w: LEFT_WIDTH, h: height }, color);
         };
-        line(
-            canvas,
-            y,
-            &format_tm(&local, "%A"),
-            &WEEKDAY_STYLE,
-            cfg::DATE_WEEKDAY_LINE,
-            p.text,
-        );
+        line(canvas, y, &format_tm(&local, "%A"), &WEEKDAY_STYLE, cfg::DATE_WEEKDAY_LINE, p.text);
         y += cfg::DATE_WEEKDAY_LINE + cfg::DATE_LINE_GAP;
-        line(
-            canvas,
-            y,
-            &format_tm(&local, "%B"),
-            &TEXT_STYLE,
-            cfg::DATE_LINE,
-            p.text_muted,
-        );
+        line(canvas, y, &format_tm(&local, "%B"), &TEXT_STYLE, cfg::DATE_LINE, p.text_muted);
         y += cfg::DATE_LINE + cfg::DATE_LINE_GAP;
-        line(
-            canvas,
-            y,
-            &year.to_string(),
-            &TEXT_STYLE,
-            cfg::DATE_LINE,
-            p.text_muted,
-        );
+        line(canvas, y, &year.to_string(), &TEXT_STYLE, cfg::DATE_LINE, p.text_muted);
         y += cfg::DATE_LINE + cfg::DATE_BIG_DAY_GAP;
-        line(
-            canvas,
-            y,
-            &day.to_string(),
-            &BIG_STYLE,
-            cfg::DATE_BIG_DAY_ROW,
-            p.text,
-        );
+        line(canvas, y, &day.to_string(), &BIG_STYLE, cfg::DATE_BIG_DAY_ROW, p.text);
         y += cfg::DATE_BIG_DAY_ROW + cfg::DATE_BIG_DAY_GAP;
-        line(
-            canvas,
-            y,
-            &format!("Week {}", iso_week(year, month, day)),
-            &TEXT_STYLE,
-            cfg::DATE_WEEK_LINE,
-            p.text_dim,
-        );
+        line(canvas, y, &format!("Week {}", iso_week(year, month, day)), &TEXT_STYLE, cfg::DATE_WEEK_LINE, p.text_dim);
 
         let grid_x = view.x + LEFT_WIDTH + cfg::DATE_COLUMN_GAP;
         let sample = canvas.measure(WEEKDAY_NAMES[0], &TEXT_STYLE);
@@ -309,37 +215,18 @@ impl PanelContent for DatePanel {
             &heading,
             &TEXT_STYLE,
             grid_x + inset,
-            Rect {
-                x: grid_x,
-                y: view.y,
-                w: 7.0 * CELL_SIZE,
-                h: cfg::DATE_GRID_HEADER,
-            },
+            Rect { x: grid_x, y: view.y, w: 7.0 * CELL_SIZE, h: cfg::DATE_GRID_HEADER },
             p.text,
         );
 
         let nav = cfg::DATE_NAV_BUTTON;
         let nav_y = view.y + (cfg::DATE_GRID_HEADER - nav) / 2.0;
         let mut nav_x = grid_x + 7.0 * CELL_SIZE - nav;
-        nav_button(
-            canvas,
-            paint,
-            nav_x,
-            nav_y,
-            Some(icons::CHEVRON_RIGHT),
-            NEXT,
-        );
+        nav_button(canvas, paint, nav_x, nav_y, Some(icons::CHEVRON_RIGHT), NEXT);
         nav_x -= nav + cfg::DATE_NAV_GAP;
         nav_button(canvas, paint, nav_x, nav_y, None, TODAY);
         nav_x -= nav + cfg::DATE_NAV_GAP;
-        nav_button(
-            canvas,
-            paint,
-            nav_x,
-            nav_y,
-            Some(icons::CHEVRON_LEFT),
-            PREVIOUS,
-        );
+        nav_button(canvas, paint, nav_x, nav_y, Some(icons::CHEVRON_LEFT), PREVIOUS);
 
         let row_y = view.y + cfg::DATE_GRID_HEADER + cfg::DATE_GRID_HEADER_GAP;
         for (col, name) in WEEKDAY_NAMES.iter().enumerate() {
@@ -347,12 +234,7 @@ impl PanelContent for DatePanel {
                 canvas,
                 name,
                 &TEXT_STYLE,
-                Rect {
-                    x: grid_x + col as f32 * CELL_SIZE,
-                    y: row_y,
-                    w: CELL_SIZE,
-                    h: cfg::DATE_WEEKDAY_ROW,
-                },
+                Rect { x: grid_x + col as f32 * CELL_SIZE, y: row_y, w: CELL_SIZE, h: cfg::DATE_WEEKDAY_ROW },
                 p.text,
             );
         }
@@ -382,12 +264,7 @@ impl PanelContent for DatePanel {
                 canvas,
                 &entry.day.to_string(),
                 &TEXT_STYLE,
-                Rect {
-                    x: cx,
-                    y: cy,
-                    w: CELL_SIZE,
-                    h: CELL_SIZE,
-                },
+                Rect { x: cx, y: cy, w: CELL_SIZE, h: CELL_SIZE },
                 color,
             );
         }
@@ -416,48 +293,25 @@ mod tests {
             oct[0].year == 2026 && oct[0].month == 8 && oct[0].day == 28 && !oct[0].in_month,
             "October 2026 grid starts on Monday 28 September"
         );
-        assert!(
-            oct[3].month == 9 && oct[3].day == 1 && oct[3].in_month,
-            "1 October 2026 is a Thursday"
-        );
-        assert!(
-            oct[41].month == 10 && oct[41].day == 8,
-            "grid ends on 8 November"
-        );
+        assert!(oct[3].month == 9 && oct[3].day == 1 && oct[3].in_month, "1 October 2026 is a Thursday");
+        assert!(oct[41].month == 10 && oct[41].day == 8, "grid ends on 8 November");
         let jun = calendar_cells(2026, 5);
-        assert!(
-            jun[0].day == 1 && jun[0].in_month,
-            "a month starting on Monday has no leading days"
-        );
+        assert!(jun[0].day == 1 && jun[0].in_month, "a month starting on Monday has no leading days");
         assert!(oct[3].same_day(2026, 9, 1), "same day matches");
         assert!(!oct[0].same_day(2026, 9, 28), "same day needs the month");
         assert_eq!(
             month_shifted(2026, 0, -1),
-            CalendarMonth {
-                year: 2025,
-                month: 11
-            },
+            CalendarMonth { year: 2025, month: 11 },
             "January minus one is last December"
         );
         assert_eq!(
             month_shifted(2026, 11, 13),
-            CalendarMonth {
-                year: 2028,
-                month: 0
-            },
+            CalendarMonth { year: 2028, month: 0 },
             "December plus 13 is January two years on"
         );
         assert_eq!(iso_week(2026, 0, 1), 1, "1 January 2026 is week 1");
-        assert_eq!(
-            iso_week(2027, 0, 1),
-            53,
-            "1 January 2027 is week 53 of 2026"
-        );
-        assert_eq!(
-            iso_week(2024, 11, 30),
-            1,
-            "30 December 2024 is week 1 of 2025"
-        );
+        assert_eq!(iso_week(2027, 0, 1), 53, "1 January 2027 is week 53 of 2026");
+        assert_eq!(iso_week(2024, 11, 30), 1, "30 December 2024 is week 1 of 2025");
         assert_eq!(iso_week(2026, 9, 4), 40, "4 October 2026 is week 40");
     }
 }

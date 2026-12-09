@@ -21,15 +21,9 @@ impl Model {
             let active = monitor.map_or(-1, |m| m.active_id);
             let list = (1..=self.sources.workspace_slots)
                 .map(|id| {
-                    let occupied = state
-                        .by_monitor
-                        .values()
-                        .any(|m| m.workspaces.iter().any(|ws| ws.id == id && ws.occupied));
-                    Workspace {
-                        id,
-                        name: id.to_string(),
-                        occupied,
-                    }
+                    let occupied =
+                        state.by_monitor.values().any(|m| m.workspaces.iter().any(|ws| ws.id == id && ws.occupied));
+                    Workspace { id, name: id.to_string(), occupied }
                 })
                 .collect();
             (list, active)
@@ -44,11 +38,8 @@ impl Model {
         for ws in list {
             let active = ws.id == active_id;
             live.insert(ws.id);
-            let grow = self
-                .grow
-                .entry(ws.id)
-                .or_insert_with(|| animation::value(if active { 1.0 } else { 0.0 }))
-                .clone();
+            let grow =
+                self.grow.entry(ws.id).or_insert_with(|| animation::value(if active { 1.0 } else { 0.0 })).clone();
             match self.was_active.get(&ws.id).copied() {
                 None => {
                     self.was_active.insert(ws.id, active);
@@ -81,8 +72,7 @@ impl Model {
     }
 
     pub(super) fn refresh_dock(&mut self) {
-        let entries =
-            dock_entries_for_monitor(&self.sources.compositor.state(), &self.sources.output);
+        let entries = dock_entries_for_monitor(&self.sources.compositor.state(), &self.sources.output);
         let mut live = HashSet::new();
         self.dock.clear();
         let slot_w = bar_layout::DOCK_ICON + bar_layout::DOCK_SPACING;
@@ -104,15 +94,8 @@ impl Model {
                         owner + 1,
                     );
                 }
-                self.dock_motion.insert(
-                    entry.address.clone(),
-                    DockMotion {
-                        x: animation::value(target),
-                        target,
-                        appear,
-                        owner,
-                    },
-                );
+                self.dock_motion
+                    .insert(entry.address.clone(), DockMotion { x: animation::value(target), target, appear, owner });
             }
             let Some(motion) = self.dock_motion.get_mut(&entry.address) else {
                 continue;
@@ -130,18 +113,9 @@ impl Model {
                     motion.owner,
                 );
             }
-            self.dock.push(DockSlot {
-                entry: entry.clone(),
-                x: motion.x.get(),
-                appear: motion.appear.get(),
-            });
+            self.dock.push(DockSlot { entry: entry.clone(), x: motion.x.get(), appear: motion.appear.get() });
         }
-        let gone: Vec<String> = self
-            .dock_motion
-            .keys()
-            .filter(|a| !live.contains(*a))
-            .cloned()
-            .collect();
+        let gone: Vec<String> = self.dock_motion.keys().filter(|a| !live.contains(*a)).cloned().collect();
         for address in gone {
             if let Some(m) = self.dock_motion.remove(&address) {
                 self.animations.cancel_owner(m.owner);
@@ -149,11 +123,8 @@ impl Model {
             }
         }
         let n = entries.len() as f32;
-        let width_target = if entries.is_empty() {
-            0.0
-        } else {
-            n * bar_layout::DOCK_ICON + (n - 1.0) * bar_layout::DOCK_SPACING
-        };
+        let width_target =
+            if entries.is_empty() { 0.0 } else { n * bar_layout::DOCK_ICON + (n - 1.0) * bar_layout::DOCK_SPACING };
         if entries.is_empty() || !self.dock_seen || self.dock_w.get() <= 0.0 {
             self.animations.cancel_owner(bar_layout::OWNER_DOCK_WIDTH);
             self.dock_w.set(width_target);

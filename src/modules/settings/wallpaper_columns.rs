@@ -13,8 +13,8 @@ use crate::render::geometry::Rect;
 use crate::render::theme::palette;
 use crate::render::tokens::{WHITE, metrics};
 use crate::service::wallpaper::{
-    WallpaperSlot, wallpaper_column_count, wallpaper_column_override, wallpaper_column_path,
-    wallpaper_fill_mode, wallpaper_rotation, wallpaper_slot_dir,
+    WallpaperSlot, wallpaper_column_count, wallpaper_column_override, wallpaper_column_path, wallpaper_fill_mode,
+    wallpaper_rotation, wallpaper_slot_dir,
 };
 
 /// One monitor column a wallpaper can be set on.
@@ -39,16 +39,8 @@ pub fn wallpaper_chips(model: &Model, slot: WallpaperSlot) -> Vec<WallpaperChip>
     for (m, name) in model.monitors().iter().enumerate() {
         let count = wallpaper_column_count(&config, name, slot);
         for column in 0..count {
-            let label = if count > 1 {
-                format!("{name}-{}", column + 1)
-            } else {
-                name.clone()
-            };
-            chips.push(WallpaperChip {
-                monitor: m,
-                column,
-                label,
-            });
+            let label = if count > 1 { format!("{name}-{}", column + 1) } else { name.clone() };
+            chips.push(WallpaperChip { monitor: m, column, label });
         }
     }
     chips
@@ -89,49 +81,20 @@ pub fn wallpaper_columns_panel(
         });
     }
     let current = active.map(|i| entries[i].label.clone()).unwrap_or_default();
-    let row = display.unwrap_or(Rect {
-        x,
-        y,
-        w,
-        h: cfg::TILE_HEIGHT,
-    });
-    pane.dropdown(
-        row,
-        4,
-        "Display",
-        &current,
-        entries,
-        active,
-        Act::WallpaperRegion,
-    );
+    let row = display.unwrap_or(Rect { x, y, w, h: cfg::TILE_HEIGHT });
+    pane.dropdown(row, 4, "Display", &current, entries, active, Act::WallpaperRegion);
     if display.is_none() {
         y += cfg::TILE_HEIGHT + cfg::ROW_GAP;
     }
 
     let dir_field = dir_field_for(slot);
     let focused = pane.model.focused() == dir_field;
-    let bar = Rect {
-        x,
-        y,
-        w,
-        h: cfg::DIR_BAR_HEIGHT,
-    };
-    pane.control(
-        bar,
-        metrics::RADIUS_WIDGET,
-        if focused { p.pop_b } else { p.field_bg },
-    );
+    let bar = Rect { x, y, w, h: cfg::DIR_BAR_HEIGHT };
+    pane.control(bar, metrics::RADIUS_WIDGET, if focused { p.pop_b } else { p.field_bg });
     let mut input_x = x + cfg::DIR_BAR_LABEL_MARGIN;
     let dir_h = pane.canvas.measure("Dir", &TEXT_STYLE).h;
-    input_x +=
-        pane.text(
-            "Dir",
-            &TEXT_STYLE,
-            input_x,
-            y + (cfg::DIR_BAR_HEIGHT - dir_h) / 2.0,
-            p.lavender,
-        )
-        .w + cfg::DIR_BAR_FIELD_MARGIN;
+    input_x += pane.text("Dir", &TEXT_STYLE, input_x, y + (cfg::DIR_BAR_HEIGHT - dir_h) / 2.0, p.lavender).w
+        + cfg::DIR_BAR_FIELD_MARGIN;
     let button_x = x + w - cfg::DIR_BAR_EDGE_MARGIN - cfg::DIR_BAR_BUTTON_WIDTH;
     let input_w = button_x - cfg::DIR_BAR_EDGE_MARGIN - input_x;
     let center_y = y + cfg::DIR_BAR_HEIGHT / 2.0;
@@ -147,44 +110,14 @@ pub fn wallpaper_columns_panel(
         };
         let chars = (input_w / pane.canvas.advance(&TEXT_STYLE)).max(1.0) as usize;
         let frame = pane.model.input_mut().draw(pane.canvas, draw, chars);
-        pane.input = Some((
-            Rect {
-                x: input_x,
-                y,
-                w: input_w,
-                h: cfg::DIR_BAR_HEIGHT,
-            },
-            frame,
-        ));
+        pane.input = Some((Rect { x: input_x, y, w: input_w, h: cfg::DIR_BAR_HEIGHT }, frame));
     } else {
-        let clipped = crate::render::canvas::TextStyle {
-            max_width: input_w as i32,
-            ..TEXT_STYLE
-        };
-        let shown = collapse_home(
-            wallpaper_slot_dir(config, slot),
-            &crate::base::paths::home(),
-        );
+        let clipped = crate::render::canvas::TextStyle { max_width: input_w as i32, ..TEXT_STYLE };
+        let shown = collapse_home(wallpaper_slot_dir(config, slot), &crate::base::paths::home());
         let size = pane.canvas.measure(&shown, &clipped);
-        pane.text(
-            &shown,
-            &clipped,
-            input_x,
-            y + (cfg::DIR_BAR_HEIGHT - size.h) / 2.0,
-            p.text,
-        );
+        pane.text(&shown, &clipped, input_x, y + (cfg::DIR_BAR_HEIGHT - size.h) / 2.0, p.text);
     }
-    pane.region(
-        Rect {
-            x: input_x,
-            y,
-            w: input_w,
-            h: cfg::DIR_BAR_HEIGHT,
-        },
-        Act::FieldFocus,
-        dir_field as i32,
-        0,
-    );
+    pane.region(Rect { x: input_x, y, w: input_w, h: cfg::DIR_BAR_HEIGHT }, Act::FieldFocus, dir_field as i32, 0);
     let button = Rect {
         x: button_x,
         y: y + (cfg::DIR_BAR_HEIGHT - cfg::DIR_BAR_BUTTON_HEIGHT) / 2.0,
@@ -193,28 +126,14 @@ pub fn wallpaper_columns_panel(
     };
     pane.selectable(button, false, p.pop_b);
     let scanning = pane.model.picker(slot).scanning;
-    pane.centered(
-        if scanning { "\u{2026}" } else { "Rescan" },
-        &TEXT_STYLE,
-        button,
-        p.text,
-    );
+    pane.centered(if scanning { "\u{2026}" } else { "Rescan" }, &TEXT_STYLE, button, p.text);
     pane.region(button, Act::WallpaperRescan, 0, slot_flag);
     y += cfg::DIR_BAR_HEIGHT + cfg::ROW_GAP;
 
     let own = wallpaper_column_override(config, &region, column, slot);
     let control_y = y;
-    let count = if region.is_empty() {
-        1
-    } else {
-        wallpaper_column_count(config, &region, slot)
-    };
-    let minus = Rect {
-        x,
-        y: control_y,
-        w: cfg::STEPPER_BUTTON,
-        h: cfg::FIELD_HEIGHT,
-    };
+    let count = if region.is_empty() { 1 } else { wallpaper_column_count(config, &region, slot) };
+    let minus = Rect { x, y: control_y, w: cfg::STEPPER_BUTTON, h: cfg::FIELD_HEIGHT };
     pane.selectable(minus, false, p.surface);
     pane.centered("-", &TEXT_STYLE, minus, p.text);
     pane.region(minus, Act::WallpaperCount, -1, slot_flag);
@@ -223,20 +142,11 @@ pub fn wallpaper_columns_panel(
     pane.centered(
         &count_text,
         &TEXT_STYLE,
-        Rect {
-            x: x + cfg::STEPPER_BUTTON,
-            y: control_y,
-            w: count_w,
-            h: cfg::FIELD_HEIGHT,
-        },
+        Rect { x: x + cfg::STEPPER_BUTTON, y: control_y, w: count_w, h: cfg::FIELD_HEIGHT },
         p.text,
     );
-    let plus = Rect {
-        x: x + cfg::STEPPER_BUTTON + count_w,
-        y: control_y,
-        w: cfg::STEPPER_BUTTON,
-        h: cfg::FIELD_HEIGHT,
-    };
+    let plus =
+        Rect { x: x + cfg::STEPPER_BUTTON + count_w, y: control_y, w: cfg::STEPPER_BUTTON, h: cfg::FIELD_HEIGHT };
     pane.selectable(plus, false, p.surface);
     pane.centered("+", &TEXT_STYLE, plus, p.text);
     pane.region(plus, Act::WallpaperCount, 1, slot_flag);
@@ -248,12 +158,7 @@ pub fn wallpaper_columns_panel(
     let mut fx = x + w - pair;
     for (i, label) in labels.iter().enumerate() {
         let active = mode == if i == 0 { "crop" } else { "fit" };
-        let r = Rect {
-            x: fx,
-            y: control_y,
-            w: widths[i],
-            h: cfg::FIELD_HEIGHT,
-        };
+        let r = Rect { x: fx, y: control_y, w: widths[i], h: cfg::FIELD_HEIGHT };
         pane.selectable(r, active, p.surface);
         pane.centered(label, &TEXT_STYLE, r, p.text);
         pane.region(r, Act::WallpaperFill, i as i32, slot_flag);
@@ -261,10 +166,7 @@ pub fn wallpaper_columns_panel(
     }
 
     // Rotation stepper, left of the fill pair: ↺ <degrees>° ↻.
-    let degrees = format!(
-        "{}\u{b0}",
-        wallpaper_rotation(config, &region, column, slot)
-    );
+    let degrees = format!("{}\u{b0}", wallpaper_rotation(config, &region, column, slot));
     let degrees_w = pane.canvas.measure("270\u{b0}", &TEXT_STYLE).w + 12.0;
     let mut rx = x + w - pair - 12.0 - (cfg::STEPPER_BUTTON * 2.0 + degrees_w);
     for (label, delta) in [("\u{21ba}", -90), ("", 0), ("\u{21bb}", 90)] {
@@ -272,23 +174,13 @@ pub fn wallpaper_columns_panel(
             pane.centered(
                 &degrees,
                 &TEXT_STYLE,
-                Rect {
-                    x: rx,
-                    y: control_y,
-                    w: degrees_w,
-                    h: cfg::FIELD_HEIGHT,
-                },
+                Rect { x: rx, y: control_y, w: degrees_w, h: cfg::FIELD_HEIGHT },
                 p.text,
             );
             rx += degrees_w;
             continue;
         }
-        let r = Rect {
-            x: rx,
-            y: control_y,
-            w: cfg::STEPPER_BUTTON,
-            h: cfg::FIELD_HEIGHT,
-        };
+        let r = Rect { x: rx, y: control_y, w: cfg::STEPPER_BUTTON, h: cfg::FIELD_HEIGHT };
         pane.selectable(r, false, p.surface);
         pane.centered(label, &TEXT_STYLE, r, p.text);
         pane.region(r, Act::WallpaperRotate, delta, slot_flag);
@@ -298,12 +190,7 @@ pub fn wallpaper_columns_panel(
         let label = "Remove";
         let rw = pane.canvas.measure(label, &TEXT_STYLE).w + 20.0;
         let rx = x + (w - rw) / 2.0;
-        let r = Rect {
-            x: rx,
-            y: control_y,
-            w: rw,
-            h: cfg::FIELD_HEIGHT,
-        };
+        let r = Rect { x: rx, y: control_y, w: rw, h: cfg::FIELD_HEIGHT };
         pane.chip(r, p.critical_container);
         pane.centered(label, &TEXT_STYLE, r, p.text);
         pane.region(r, Act::WallpaperRemove, 0, slot_flag);
@@ -316,29 +203,16 @@ pub fn wallpaper_columns_panel(
     let cell = cfg::THUMB_SIZE + cfg::THUMB_GAP;
     let files = pane.model.picker(slot).files.clone();
     let rows = files.len().div_ceil(columns);
-    let content_h = if rows == 0 {
-        0.0
-    } else {
-        rows as f32 * cell - cfg::THUMB_GAP
-    };
+    let content_h = if rows == 0 { 0.0 } else { rows as f32 * cell - cfg::THUMB_GAP };
     let grid_height = available.min(content_h + cfg::GRID_INSET * 2.0);
     pane.model.picker_mut(slot).grid_height = grid_height;
     if files.is_empty() {
-        let text = if scanning {
-            "Scanning\u{2026}"
-        } else {
-            "No images found"
-        };
+        let text = if scanning { "Scanning\u{2026}" } else { "No images found" };
         let size = pane.text(text, &TEXT_STYLE, x, y, p.text_dim);
         return y + size.h;
     }
     pane.rounded(
-        Rect {
-            x,
-            y,
-            w,
-            h: grid_height,
-        },
+        Rect { x, y, w, h: grid_height },
         metrics::RADIUS_WIDGET,
         TRANSPARENT,
         metrics::BORDER_THIN,
@@ -355,19 +229,8 @@ pub fn wallpaper_columns_panel(
     };
     let selected = wallpaper_column_path(config, &region, column, slot);
 
-    let clip = GroupOptions {
-        clip: true,
-        ..GroupOptions::default()
-    };
-    pane.canvas.begin_group(
-        Rect {
-            x: grid_x,
-            y: grid_y,
-            w: row_w,
-            h: visible_h,
-        },
-        clip,
-    );
+    let clip = GroupOptions { clip: true, ..GroupOptions::default() };
+    pane.canvas.begin_group(Rect { x: grid_x, y: grid_y, w: row_w, h: visible_h }, clip);
     let last_index = rows.saturating_sub(1) as i32;
     let first_row = ((scroll / cell) as i32).clamp(0, last_index);
     let last_row = (((scroll + visible_h) / cell) as i32).clamp(0, last_index);
@@ -375,12 +238,8 @@ pub fn wallpaper_columns_panel(
         for col in 0..columns {
             let index = row as usize * columns + col;
             let Some(path) = files.get(index) else { break };
-            let tile = Rect {
-                x: col as f32 * cell,
-                y: row as f32 * cell - scroll,
-                w: cfg::THUMB_SIZE,
-                h: cfg::THUMB_SIZE,
-            };
+            let tile =
+                Rect { x: col as f32 * cell, y: row as f32 * cell - scroll, w: cfg::THUMB_SIZE, h: cfg::THUMB_SIZE };
             let active = *path == selected;
             pane.rounded(tile, metrics::RADIUS_WIDGET, p.field_bg, 0.0, TRANSPARENT);
             let image = pane.canvas.thumbnail(path, cfg::THUMB_SIZE as i32);
@@ -404,19 +263,11 @@ pub fn wallpaper_columns_panel(
                 max_width: (cfg::THUMB_SIZE - cfg::THUMB_LABEL_PAD) as i32,
                 ..SMALL_STYLE
             };
-            let name = Path::new(path)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let name = Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let name_size = pane.canvas.measure(&name, &clipped);
             let label_h = name_size.h + cfg::THUMB_LABEL_PAD;
             pane.rect(
-                Rect {
-                    x: tile.x,
-                    y: tile.y + cfg::THUMB_SIZE - label_h,
-                    w: cfg::THUMB_SIZE,
-                    h: label_h,
-                },
+                Rect { x: tile.x, y: tile.y + cfg::THUMB_SIZE - label_h, w: cfg::THUMB_SIZE, h: label_h },
                 p.overlay,
             );
             pane.text(
@@ -426,34 +277,15 @@ pub fn wallpaper_columns_panel(
                 tile.y + cfg::THUMB_SIZE - (label_h + name_size.h) / 2.0,
                 p.text,
             );
-            let (border, border_color) = if active {
-                (metrics::BORDER_THICK, p.border_outer)
-            } else {
-                (0.0, TRANSPARENT)
-            };
-            pane.rounded(
-                tile,
-                metrics::RADIUS_WIDGET,
-                TRANSPARENT,
-                border,
-                border_color,
-            );
-            let hit = Rect {
-                x: grid_x + tile.x,
-                y: grid_y + tile.y,
-                w: tile.w,
-                h: tile.h,
-            };
+            let (border, border_color) =
+                if active { (metrics::BORDER_THICK, p.border_outer) } else { (0.0, TRANSPARENT) };
+            pane.rounded(tile, metrics::RADIUS_WIDGET, TRANSPARENT, border, border_color);
+            let hit = Rect { x: grid_x + tile.x, y: grid_y + tile.y, w: tile.w, h: tile.h };
             let top = hit.y.max(grid_y);
             let bottom_edge = (hit.y + hit.h).min(grid_y + visible_h);
             if bottom_edge > top {
                 pane.region(
-                    Rect {
-                        x: hit.x,
-                        y: top,
-                        w: hit.w,
-                        h: bottom_edge - top,
-                    },
+                    Rect { x: hit.x, y: top, w: hit.w, h: bottom_edge - top },
                     Act::WallpaperPick,
                     index as i32,
                     slot_flag,

@@ -15,12 +15,7 @@ fn hex_of(c: Color) -> u32 {
 }
 
 /// astralia-term always paints black (at 0.7 opacity), whatever the theme.
-const TERM_BG: Color = Color {
-    r: 0.0,
-    g: 0.0,
-    b: 0.0,
-    a: 1.0,
-};
+const TERM_BG: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
 
 /// Lightens the colour until it reads on the terminal's black background.
 fn readable(c: Color) -> Color {
@@ -128,10 +123,7 @@ fn write_atomic(path: &Path, text: &str) -> bool {
     let mut temp = path.as_os_str().to_owned();
     temp.push(".tmp");
     if let Err(e) = std::fs::write(&temp, text) {
-        ::log::error!(
-            "palette export: cannot write {}: {e}",
-            Path::new(&temp).display()
-        );
+        ::log::error!("palette export: cannot write {}: {e}", Path::new(&temp).display());
         return false;
     }
     if let Err(e) = std::fs::rename(&temp, path) {
@@ -165,15 +157,7 @@ mod tests {
     use crate::render::theme::theme_from_seed;
 
     fn base_extraction() -> Extraction {
-        Extraction {
-            seeds: vec![Seed {
-                hue: 195.0,
-                chroma: 0.09,
-                lightness: 0.75,
-            }],
-            found: true,
-            tone: 0.9,
-        }
+        Extraction { seeds: vec![Seed { hue: 195.0, chroma: 0.09, lightness: 0.75 }], found: true, tone: 0.9 }
     }
 
     fn hex(c: Color) -> String {
@@ -189,26 +173,16 @@ mod tests {
     fn palette_export() {
         let theme = theme_from_seed(&base_extraction());
         let text = palette_export_text(&theme);
-        assert_eq!(
-            text.matches('\n').count(),
-            19,
-            "the export lists fg, bg, cursor and sixteen ANSI colors"
-        );
+        assert_eq!(text.matches('\n').count(), 19, "the export lists fg, bg, cursor and sixteen ANSI colors");
         assert!(text.starts_with("fg="));
         assert!(text.contains("bg=000000\n"));
         assert!(text.contains(&format!("color0={}\n", hex(theme.ink))));
         assert!(text.contains(&format!("color15={}\n", hex(readable(theme.text)))));
         assert!(text.contains(&format!("fg={}\n", hex(readable(theme.text)))));
         for tone in [0.9, 0.5, 0.2] {
-            let themed = theme_from_seed(&Extraction {
-                tone,
-                ..base_extraction()
-            });
+            let themed = theme_from_seed(&Extraction { tone, ..base_extraction() });
             let themed_text = palette_export_text(&themed);
-            for key in (1..=15)
-                .map(|i| format!("\ncolor{i}="))
-                .chain(["fg=".to_string()])
-            {
+            for key in (1..=15).map(|i| format!("\ncolor{i}=")).chain(["fg=".to_string()]) {
                 let at = themed_text.find(&key).unwrap() + key.len();
                 let value = u32::from_str_radix(&themed_text[at..at + 6], 16).unwrap();
                 let c = Color {
@@ -226,57 +200,24 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("nested/palette");
-        assert!(
-            export_palette(&theme, &file),
-            "export creates the missing directories"
-        );
+        assert!(export_palette(&theme, &file), "export creates the missing directories");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
-        assert!(
-            !dir.path().join("nested/palette.tmp").exists(),
-            "no temporary file is left behind"
-        );
+        assert!(!dir.path().join("nested/palette.tmp").exists(), "no temporary file is left behind");
         let css = palette_export_css(&theme);
         assert!(css.starts_with(":root {") && css.ends_with('\n'));
         assert!(css.contains(&format!("--astralia-accent: #{};", hex(theme.accent))));
-        assert!(css.contains(&format!(
-            "--zen-primary-color: #{} !important;",
-            hex(theme.accent)
-        )));
-        assert!(css.contains(&format!(
-            "--zen-colors-tertiary: #{} !important;",
-            hex(theme.paper)
-        )));
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join("nested/palette.css")).unwrap(),
-            css
-        );
-        let other = Theme {
-            ink: theme.paper,
-            ..theme
-        };
-        assert!(
-            export_palette(&other, &file),
-            "export overwrites an existing file"
-        );
-        assert_eq!(
-            std::fs::read_to_string(&file).unwrap(),
-            palette_export_text(&other)
-        );
-        assert!(
-            !export_palette(&theme, std::path::Path::new("")),
-            "an empty path is refused"
-        );
-        assert_eq!(
-            palette_export_path_in("/state", "/home/u"),
-            std::path::PathBuf::from("/state/astralia/palette")
-        );
+        assert!(css.contains(&format!("--zen-primary-color: #{} !important;", hex(theme.accent))));
+        assert!(css.contains(&format!("--zen-colors-tertiary: #{} !important;", hex(theme.paper))));
+        assert_eq!(std::fs::read_to_string(dir.path().join("nested/palette.css")).unwrap(), css);
+        let other = Theme { ink: theme.paper, ..theme };
+        assert!(export_palette(&other, &file), "export overwrites an existing file");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), palette_export_text(&other));
+        assert!(!export_palette(&theme, std::path::Path::new("")), "an empty path is refused");
+        assert_eq!(palette_export_path_in("/state", "/home/u"), std::path::PathBuf::from("/state/astralia/palette"));
         assert_eq!(
             palette_export_path_in("", "/home/u"),
             std::path::PathBuf::from("/home/u/.local/state/astralia/palette")
         );
-        assert_eq!(
-            palette_export_path_in("relative", ""),
-            std::path::PathBuf::new()
-        );
+        assert_eq!(palette_export_path_in("relative", ""), std::path::PathBuf::new());
     }
 }
