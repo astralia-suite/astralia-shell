@@ -103,7 +103,7 @@ pub fn clock(canvas: &mut dyn Canvas, tm: &libc::tm) -> (f32, f32) {
     let seconds =
         Rect { x: cfg::CLOCK_EDGE + w + cfg::SECONDS_GAP, y: cfg::SECONDS_TOP, w: cfg::SECONDS_W, h: cfg::SECONDS_H };
     tag(canvas, seconds, p.pop_a, &at("%S"), cfg::SECONDS_PX);
-    let date = at("%A / %d %b").to_lowercase();
+    let date = at("%Y-%m-%d");
     let date_w = canvas.measure(&date, &style(cfg::DATE_PX, true)).w + 2.0 * cfg::DATE_PAD;
     tag(canvas, Rect { x: cfg::DATE_LEFT, y: cfg::DATE_TOP, w: date_w, h: cfg::DATE_H }, p.pop_b, &date, cfg::DATE_PX);
     tape(canvas, 10.0, 28.0, -35.0, p.accent);
@@ -118,9 +118,8 @@ pub fn calendar(canvas: &mut dyn Canvas, year: i32, month: i32, today: i32) -> (
     card(canvas, Rect { x: 0.0, y: top, w: cfg::CALENDAR_W, h: cfg::CALENDAR_H }, cfg::CARD_RADIUS);
     let name = crate::base::wall_clock::format_tm(
         &libc::tm { tm_year: year - 1900, tm_mon: month, tm_mday: 1, ..unsafe { std::mem::zeroed() } },
-        "%B %Y",
-    )
-    .to_lowercase();
+        "%Y-%m",
+    );
     tag(
         canvas,
         Rect { x: cfg::CALENDAR_SIDE, y: 0.0, w: cfg::MONTH_W, h: cfg::MONTH_H },
@@ -131,9 +130,9 @@ pub fn calendar(canvas: &mut dyn Canvas, year: i32, month: i32, today: i32) -> (
     let cell = (cfg::CALENDAR_W - 2.0 * cfg::CALENDAR_SIDE) / 7.0;
     let column = |i: usize| Rect { x: cfg::CALENDAR_SIDE + cell * i as f32, y: 0.0, w: cell, h: 0.0 };
     let weekday = style(cfg::WEEKDAY_PX, true);
-    for (i, d) in ["m", "t", "w", "t", "f", "s", "s"].into_iter().enumerate() {
+    for (i, d) in ["M", "T", "W", "T", "F", "S", "S"].into_iter().enumerate() {
         let color = if i >= 5 { p.pop_a } else { with_alpha(p.ink, 0.8) };
-        centered(canvas, d, &weekday, Rect { y: top + cfg::WEEKDAY_Y - 15.0, h: 30.0, ..column(i) }, color);
+        centered(canvas, d, &weekday, Rect { y: top + cfg::WEEKDAY_Y - 20.0, h: 40.0, ..column(i) }, color);
     }
     for (i, day) in calendar_cells(year, month).iter().enumerate().filter(|(_, d)| d.in_month) {
         let row = Rect {
@@ -229,13 +228,23 @@ pub struct Gauge {
     pub color: Color,
 }
 
-/// Round translucent badges, each a ring gauge with its percent and a label tag.
+/// Round translucent badges in a grid `BADGE_COLUMNS` wide
+/// Each a ring gauge with its percent and a label tag
 pub fn sysmon(canvas: &mut dyn Canvas, gauges: &[Gauge]) -> (f32, f32) {
     let p = palette();
     let half = cfg::BADGE / 2.0;
     for (i, g) in gauges.iter().enumerate() {
-        let (cx, cy) = (half + i as f32 * (cfg::BADGE + cfg::BADGE_GAP), half);
-        circle(canvas, cx + 2.0, cy + 4.0, half, Color::default(), cfg::OUTLINE, with_alpha(p.ink, cfg::SHADOW_ALPHA));
+        let (col, row) = ((i % cfg::BADGE_COLUMNS) as f32, (i / cfg::BADGE_COLUMNS) as f32);
+        let (cx, cy) = (half + col * (cfg::BADGE + cfg::BADGE_GAP), half + row * (cfg::BADGE + cfg::BADGE_ROW_GAP));
+        circle(
+            canvas,
+            cx + cfg::SHADOW_DX,
+            cy + cfg::SHADOW_DY,
+            half,
+            Color::default(),
+            cfg::OUTLINE,
+            with_alpha(p.ink, cfg::SHADOW_ALPHA),
+        );
         circle(canvas, cx, cy, half, with_alpha(p.paper, cfg::FACE_ALPHA), cfg::OUTLINE, p.ink);
         let d = cfg::BADGE - 2.0 * cfg::GAUGE_INSET + cfg::GAUGE_STROKE;
         canvas.ring(
@@ -255,16 +264,19 @@ pub fn sysmon(canvas: &mut dyn Canvas, gauges: &[Gauge]) -> (f32, f32) {
         );
         tag(
             canvas,
-            Rect { x: cx - cfg::LABEL_W / 2.0, y: cy + half - 12.0, w: cfg::LABEL_W, h: cfg::LABEL_H },
+            Rect { x: cx - cfg::LABEL_W / 2.0, y: cy + half - cfg::LABEL_RISE, w: cfg::LABEL_W, h: cfg::LABEL_H },
             g.color,
             g.label,
             cfg::LABEL_PX,
         );
     }
-    let n = gauges.len() as f32;
+    let cols = gauges.len().min(cfg::BADGE_COLUMNS) as f32;
+    let rows = gauges.len().div_ceil(cfg::BADGE_COLUMNS) as f32;
     (
-        n * cfg::BADGE + (n - 1.0).max(0.0) * cfg::BADGE_GAP + cfg::SHADOW_DX,
-        cfg::BADGE - 12.0 + cfg::LABEL_H + cfg::TAG_SHADOW,
+        cols * cfg::BADGE + (cols - 1.0).max(0.0) * cfg::BADGE_GAP + cfg::SHADOW_DX,
+        rows * cfg::BADGE + (rows - 1.0).max(0.0) * cfg::BADGE_ROW_GAP - cfg::LABEL_RISE
+            + cfg::LABEL_H
+            + cfg::TAG_SHADOW,
     )
 }
 
@@ -376,7 +388,7 @@ mod tests {
             1,
             "one today sticker"
         );
-        assert!(canvas.ops.iter().any(|o| o.kind == OpKind::Text && o.text == "december 2026"), "the month tag");
+        assert!(canvas.ops.iter().any(|o| o.kind == OpKind::Text && o.text == "2026-12"), "the month tag");
     }
 
     #[test]
@@ -390,6 +402,10 @@ mod tests {
         let texts: Vec<&str> = canvas.ops.iter().filter(|o| o.kind == OpKind::Text).map(|o| o.text.as_str()).collect();
         assert!(texts.contains(&"23") && texts.contains(&"--") && texts.contains(&"cpu"), "{texts:?}");
         assert_eq!(canvas.ops.iter().filter(|o| o.kind == OpKind::Ring).count(), 2);
+        let four = ["cpu", "gpu", "ram", "disk"].map(|label| Gauge { label, value: 0.5, color: p.pop_a });
+        let (w4, h4) = sysmon(&mut RecordingCanvas::default(), &four);
+        let (_, h2) = sysmon(&mut RecordingCanvas::default(), &gauges);
+        assert_eq!((w4, h4 - h2), (w, cfg::BADGE + cfg::BADGE_ROW_GAP), "four gauges wrap to a second row");
     }
 
     #[test]
@@ -409,7 +425,7 @@ mod tests {
         assert!(w > 0.0 && h == cfg::DATE_TOP + cfg::DATE_H + cfg::TAG_SHADOW);
         let texts: Vec<&str> = canvas.ops.iter().filter(|o| o.kind == OpKind::Text).map(|o| o.text.as_str()).collect();
         assert_eq!(texts.iter().filter(|t| **t == "21:05").count(), 17, "16 ink copies for the edge, then the face");
-        assert!(texts.contains(&"09") && texts.contains(&"wednesday / 09 dec"), "{texts:?}");
+        assert!(texts.contains(&"09") && texts.contains(&"2026-12-09"), "{texts:?}");
 
         let mut canvas = RecordingCanvas::default();
         let (w, h) = sticker_photo(&mut canvas, "", 200.0, 100.0);

@@ -17,7 +17,8 @@ pub const TAG_SHADOW: f32 = 4.0;
 pub const CLOCK_PX: i32 = 120;
 pub const CLOCK_EDGE: f32 = 4.0;
 pub const SECONDS_GAP: f32 = 14.0;
-pub const SECONDS_TOP: f32 = 34.0;
+/// Centres the seconds tag on the digits as the shell renders them (the pygame mockup's 34 sat ~11 px high).
+pub const SECONDS_TOP: f32 = 44.0;
 pub const SECONDS_W: f32 = 74.0;
 pub const SECONDS_H: f32 = 46.0;
 pub const SECONDS_PX: i32 = 24;
@@ -27,21 +28,22 @@ pub const DATE_H: f32 = 42.0;
 pub const DATE_PAD: f32 = 18.0;
 pub const DATE_PX: i32 = 20;
 
-pub const CALENDAR_W: f32 = 420.0;
-pub const CALENDAR_H: f32 = 340.0;
+// The calendar is the D1 design at 1.3x; the height also fits six week rows.
+pub const CALENDAR_W: f32 = 546.0;
+pub const CALENDAR_H: f32 = 460.0;
 /// How far the month tag sits above the card.
-pub const MONTH_RISE: f32 = 18.0;
-pub const MONTH_W: f32 = 200.0;
-pub const MONTH_H: f32 = 44.0;
-pub const MONTH_PX: i32 = 20;
-pub const CALENDAR_SIDE: f32 = 18.0;
-pub const WEEKDAY_Y: f32 = 50.0;
-pub const WEEKDAY_PX: i32 = 17;
-pub const FIRST_ROW_Y: f32 = 90.0;
-pub const ROW_H: f32 = 46.0;
-pub const DAY_PX: i32 = 19;
-pub const TODAY_W: f32 = 42.0;
-pub const TODAY_H: f32 = 38.0;
+pub const MONTH_RISE: f32 = 23.0;
+pub const MONTH_W: f32 = 260.0;
+pub const MONTH_H: f32 = 57.0;
+pub const MONTH_PX: i32 = 26;
+pub const CALENDAR_SIDE: f32 = 23.0;
+pub const WEEKDAY_Y: f32 = 65.0;
+pub const WEEKDAY_PX: i32 = 22;
+pub const FIRST_ROW_Y: f32 = 117.0;
+pub const ROW_H: f32 = 60.0;
+pub const DAY_PX: i32 = 25;
+pub const TODAY_W: f32 = 55.0;
+pub const TODAY_H: f32 = 49.0;
 
 pub const MEDIA_W: f32 = 520.0;
 pub const MEDIA_H: f32 = 150.0;
@@ -63,14 +65,20 @@ pub const BUTTON_FIRST_X: f32 = 170.0;
 pub const BUTTON_STEP: f32 = 76.0;
 pub const BUTTON_ICON_PX: i32 = 22;
 
-pub const BADGE: f32 = 112.0;
-pub const BADGE_GAP: f32 = 20.0;
-pub const GAUGE_INSET: f32 = 16.0;
-pub const GAUGE_STROKE: f32 = 11.0;
-pub const BADGE_VALUE_PX: i32 = 26;
-pub const LABEL_W: f32 = 60.0;
-pub const LABEL_H: f32 = 28.0;
-pub const LABEL_PX: i32 = 15;
+// The resource badges: a 2 x 2 grid at about 1.35x the first draft.
+pub const BADGE: f32 = 150.0;
+pub const BADGE_COLUMNS: usize = 2;
+pub const BADGE_GAP: f32 = 30.0;
+/// Between rows: room for the label tag hanging under each badge.
+pub const BADGE_ROW_GAP: f32 = 46.0;
+pub const GAUGE_INSET: f32 = 21.0;
+pub const GAUGE_STROKE: f32 = 15.0;
+pub const BADGE_VALUE_PX: i32 = 35;
+pub const LABEL_W: f32 = 80.0;
+pub const LABEL_H: f32 = 36.0;
+/// How far a label tag rises over its badge's bottom edge.
+pub const LABEL_RISE: f32 = 16.0;
+pub const LABEL_PX: i32 = 20;
 
 /// The paper frame around a sticker's image, and its tilt in degrees (clockwise).
 pub const FRAME: f32 = 14.0;
