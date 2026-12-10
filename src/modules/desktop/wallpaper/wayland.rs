@@ -11,8 +11,8 @@ use wayland_client::{Proxy, QueueHandle};
 
 use crate::base::input::Button;
 use crate::config::settings::Config;
-use crate::modules::wallpaper::model::{DesktopMenuAction, DesktopMenuModel};
-use crate::modules::wallpaper::view;
+use crate::modules::desktop::wallpaper::model::{DesktopMenuAction, DesktopMenuModel};
+use crate::modules::desktop::wallpaper::view;
 use crate::render::theme::palette;
 use crate::service::wallpaper::{
     WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_fill_mode, wallpaper_rotation,

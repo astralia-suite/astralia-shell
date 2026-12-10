@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use super::{DockMotion, DockSlot, Model, WorkspaceSlot};
 use crate::base::animation::{self, Easing};
-use crate::config::bar_layout;
+use crate::config::bar_config::layout as bar_layout;
 use crate::service::compositor::Workspace;
 use crate::service::dock::dock_entries_for_monitor;
 

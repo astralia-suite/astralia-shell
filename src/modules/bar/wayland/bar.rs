@@ -13,7 +13,7 @@ use wayland_client::{Proxy, QueueHandle};
 
 use super::panel_surface::PanelSurface;
 use crate::base::animation::{self, AnimationManager, Easing, Value};
-use crate::config::bar_layout;
+use crate::config::bar_config::layout as bar_layout;
 use crate::config::settings::{BarStyle, Config, autohide_enabled_for, expand_widgets_for};
 use crate::modules::bar::model::items::panel_for;
 use crate::modules::bar::model::{ActionKind, Item, Model, Sources};

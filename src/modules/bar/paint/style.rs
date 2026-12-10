@@ -1,6 +1,6 @@
 //! The three bar styles and the island frame geometry they share.
 
-use crate::config::bar_layout;
+use crate::config::bar_config::layout as bar_layout;
 pub use crate::config::settings::BarStyle;
 use crate::render::theme::palette;
 use crate::render::tokens::{Color, metrics};

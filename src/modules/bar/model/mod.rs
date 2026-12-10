@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use crate::base::animation::{self, AnimationManager, Easing, Value};
 use crate::base::wall_clock;
-use crate::config::bar_layout;
+use crate::config::bar_config::layout as bar_layout;
 pub use crate::config::settings::BarStyle;
 use crate::config::settings::{BarZones, default_bar_zones};
 use crate::modules::bar::paint::style::{Frame, IslandSpan, StyleSpec, frame, style_spec};

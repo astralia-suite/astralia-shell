@@ -11,5 +11,3 @@ pub mod polkit;
 pub mod rain;
 pub mod settings;
 pub mod visualizer;
-pub mod wallpaper;
-pub mod wallpaper_select;

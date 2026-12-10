@@ -1,7 +1,7 @@
 //! Paints the desktop menu.
 
 use super::model::DesktopMenuModel;
-use crate::config::wallpaper_config as cfg;
+use crate::config::desktop_config::wallpaper as cfg;
 use crate::render::canvas::{Canvas, FontFamily, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::sticker::{StickerStyle, selectable, sticker};

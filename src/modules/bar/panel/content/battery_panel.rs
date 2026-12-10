@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use crate::config::panel_config as cfg;
+use crate::config::bar_config::panel as cfg;
 use crate::modules::bar::panel::core::panel::{ContentBase, PanelContent, PanelPaint};
 use crate::modules::bar::panel::core::widgets;
 use crate::render::canvas::{Canvas, FontFamily, TextStyle};

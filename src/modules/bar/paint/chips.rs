@@ -1,7 +1,7 @@
 //! Item chips: icon cells, pills and labels.
 
 use super::style::StyleSpec;
-use crate::config::bar_layout;
+use crate::config::bar_config::layout as bar_layout;
 use crate::render::canvas::{Canvas, FontFamily, GroupOptions, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::sticker::{StickerStyle, sticker};

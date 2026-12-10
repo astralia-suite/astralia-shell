@@ -10,7 +10,7 @@ use super::view::paint;
 use crate::base::animation::set_instant;
 use crate::base::input::{KeyEvent, KeyKind};
 use crate::config::settings::Config;
-use crate::config::wallpaper_select_config as cfg;
+use crate::config::desktop_config::wallpaper_select as cfg;
 use crate::render::geometry::Rect;
 use crate::render::recording_canvas::{OpKind, RecordingCanvas};
 use crate::service::settings::ConfigStore;

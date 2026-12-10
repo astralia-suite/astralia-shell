@@ -6,9 +6,9 @@ use smithay_client_toolkit::compositor::CompositorState;
 use wayland_client::QueueHandle;
 
 use crate::base::input::KeyEvent;
-use crate::config::wallpaper_select_config as cfg;
-use crate::modules::wallpaper_select::model::{Hooks, Model};
-use crate::modules::wallpaper_select::view;
+use crate::config::desktop_config::wallpaper_select as cfg;
+use crate::modules::desktop::wallpaper_select::model::{Hooks, Model};
+use crate::modules::desktop::wallpaper_select::view;
 use crate::wayland::State;
 use crate::wayland::render::egl::Egl;
 use crate::wayland::render::gl_canvas::GlCanvas;

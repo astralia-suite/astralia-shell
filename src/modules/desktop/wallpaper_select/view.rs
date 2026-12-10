@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use super::model::Model;
-use crate::config::wallpaper_select_config as cfg;
+use crate::config::desktop_config::wallpaper_select as cfg;
 use crate::render::canvas::{Canvas, FontFamily, GroupOptions, ImageId, NO_IMAGE, TextSize, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::sticker::{StickerStyle, sticker};

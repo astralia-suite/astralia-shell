@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use crate::base::animation::{AnimationManager, Easing, Value, instant, value, writer};
 use crate::base::input::{KeyEvent, KeyKind};
-use crate::config::wallpaper_select_config as cfg;
+use crate::config::desktop_config::wallpaper_select as cfg;
 use crate::render::geometry::Rect;
 use crate::service::runtime;
 use crate::service::settings::ConfigStore;

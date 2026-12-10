@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use super::panel_set::PanelAnchor;
 use crate::base::animation::{AnimationManager, Easing, Value, value, writer};
 use crate::base::input::{Button, KeyEvent, KeyKind};
-use crate::config::panel_config as cfg;
+use crate::config::bar_config::panel as cfg;
 use crate::render::canvas::{Canvas, FontFamily, GroupOptions, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::icons;

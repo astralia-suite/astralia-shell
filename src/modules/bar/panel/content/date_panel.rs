@@ -1,7 +1,7 @@
 //! The calendar card: today on the left, a pageable month grid on the right.
 
 use crate::base::wall_clock::{format_tm, now_tm};
-use crate::config::panel_config as cfg;
+use crate::config::bar_config::panel as cfg;
 use crate::modules::bar::panel::core::panel::{ContentBase, PanelContent, PanelPaint, PanelRegion};
 use crate::modules::bar::panel::core::panel_set::PanelAnchor;
 use crate::modules::bar::panel::core::widgets;

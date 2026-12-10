@@ -1,5 +1,5 @@
 pub mod bamboo_config;
-pub mod bar_layout;
+pub mod bar_config;
 pub mod desktop_config;
 pub mod file;
 pub mod launcher_config;
@@ -8,14 +8,11 @@ pub mod logout_config;
 pub mod notification_config;
 pub mod osd_config;
 pub mod overview_config;
-pub mod panel_config;
 pub mod polkit_config;
 pub mod rain_config;
 pub mod settings;
 pub mod settings_config;
 pub mod visualizer_config;
-pub mod wallpaper_config;
-pub mod wallpaper_select_config;
 
 #[cfg(test)]
 mod tests {

@@ -2,7 +2,7 @@
 
 use super::chips::{IconCell, chip_fill, paint_badge, paint_icon_label, paint_icon_row, paint_pill, paint_two_lines};
 use super::style::StyleSpec;
-use crate::config::bar_layout;
+use crate::config::bar_config::layout as bar_layout;
 use crate::modules::bar::model::zones::STATUS_MEMBERS;
 use crate::modules::bar::model::{Item, ItemView, Model, WorkspaceSlot};
 use crate::render::canvas::{Canvas, NO_IMAGE};

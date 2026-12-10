@@ -1,6 +1,6 @@
 //! The desktop menu a right click on the wallpaper opens.
 
-use crate::config::wallpaper_config as cfg;
+use crate::config::desktop_config::wallpaper as cfg;
 use crate::render::geometry::Rect;
 use crate::render::icons;
 use crate::render::tokens::metrics;

@@ -2,7 +2,7 @@
 
 use super::panel::PanelPaint;
 use crate::base::animation::AnimationManager;
-use crate::config::panel_config as cfg;
+use crate::config::bar_config::panel as cfg;
 use crate::render::canvas::{Canvas, FontFamily, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::icons;

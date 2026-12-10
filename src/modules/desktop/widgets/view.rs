@@ -1,7 +1,7 @@
 //! How each desktop widget looks: the shell's sticker style with see-through faces. Every painter
 //! draws from the origin, records its tappable regions and returns its size.
 
-use crate::config::desktop_config as cfg;
+use crate::config::desktop_config::widgets as cfg;
 use crate::render::canvas::{Canvas, FontFamily, GroupOptions, NO_IMAGE, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::icons;

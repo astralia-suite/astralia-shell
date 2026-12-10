@@ -3,7 +3,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::base::wall_clock::{format_tm, now_tm, until_next_second};
-use crate::config::panel_config as cfg;
+use crate::config::bar_config::panel as cfg;
 use crate::modules::bar::panel::core::panel::{ContentBase, PanelContent, PanelPaint};
 use crate::modules::bar::panel::core::panel_set::PanelAnchor;
 use crate::modules::bar::panel::core::widgets;

@@ -2,7 +2,7 @@
 
 use super::zones::{STATUS_MEMBERS, Slot, SlotKind};
 use super::{Item, ItemView, Layout, Model};
-use crate::config::bar_layout;
+use crate::config::bar_config::layout as bar_layout;
 use crate::modules::bar::paint::chips::{DOT, icon_cell_extent};
 use crate::modules::bar::paint::style::IslandSpan;
 use crate::modules::bar::panel::core::panel_set::PanelAnchor;

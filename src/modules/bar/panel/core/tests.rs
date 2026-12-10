@@ -6,7 +6,7 @@ use super::panel::{ContentBase, Panel, PanelContent, PanelPaint, PanelRegion};
 use super::panel_set::{PanelAnchor, PanelId, PanelSet};
 use crate::base::animation::set_instant;
 use crate::base::input::{Button, KeyEvent, KeyKind};
-use crate::config::panel_config;
+use crate::config::bar_config::panel as panel_config;
 use crate::render::canvas::Canvas;
 use crate::render::geometry::Rect;
 use crate::render::recording_canvas::{OpKind, RecordingCanvas};
