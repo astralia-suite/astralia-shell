@@ -216,10 +216,11 @@ impl Model {
                 placed.iter().map(|p| p.1).sum::<f32>() + bar_layout::CAPSULE_GAP * (placed.len() - 1) as f32
             }
         };
-        let zones = style.zones;
+        let zones = std::mem::take(&mut self.zones);
         let left = measure(self, &zones.left);
         let center = measure(self, &zones.center);
         let right = measure(self, &zones.right);
+        self.zones = zones;
         let (center_w, right_w) = (total(&center), total(&right));
         let l = self.run(&left, island_pad, height, pad, dividers, PanelAnchor::Left);
         let c = self.run(&center, (width - center_w) / 2.0, height, pad, dividers, PanelAnchor::Center);

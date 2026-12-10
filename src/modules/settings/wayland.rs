@@ -168,6 +168,9 @@ impl Settings {
         {
             self.model.pointer_drag(input.column(x as f32));
         }
+        if let Some((x, y)) = at {
+            self.model.bar_drag_to(x as f32, y as f32);
+        }
         self.hover_clickable = at.is_some_and(|(x, y)| self.overlay.is_open() && self.model.clickable(x, y));
     }
 

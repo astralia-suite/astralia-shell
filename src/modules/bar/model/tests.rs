@@ -232,6 +232,23 @@ fn bar_layout() {
             && model.zone(Item::Resource) == PanelAnchor::Right,
         "the other styles share pop's zones"
     );
+
+    let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    model.set_zones(&[names(&["time"]), names(&["media"]), names(&[])]);
+    model.layout(&mut canvas, 1000.0);
+    let (time, media) = (model.item(Item::Time).rect, model.item(Item::Media).rect);
+    assert!(
+        model.zone(Item::Time) == PanelAnchor::Left && model.zone(Item::Media) == PanelAnchor::Center && time.w > 0.0,
+        "a moved slot opens its panel from its new zone"
+    );
+    assert!(((media.x + media.w / 2.0) - 500.0).abs() <= 1.0, "a lone centre slot is centred");
+    assert!(
+        model.item(Item::Logout).rect.w == 0.0
+            && model.layout_ref().dock.w == 0.0
+            && model.layout_ref().workspaces.w == 0.0
+            && model.press(model.workspaces()[0].rect.x as f64 + 1.0, 20.0).kind == ActionKind::None,
+        "a slot off the bar takes no room and no clicks"
+    );
 }
 
 #[test]

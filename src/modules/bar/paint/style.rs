@@ -2,7 +2,6 @@
 
 use crate::config::bar_layout;
 pub use crate::config::settings::BarStyle;
-use crate::modules::bar::model::zones::{Zones, zones};
 use crate::render::theme::palette;
 use crate::render::tokens::{Color, metrics};
 
@@ -25,7 +24,6 @@ pub struct StyleSpec {
     pub continuous: bool,
     pub shadow_color: Color,
     pub shadow_dx: f32,
-    pub zones: &'static Zones,
     pub text_lift: f32,
     pub uniform_fill: bool,
     pub workspace_badges: bool,
@@ -62,7 +60,6 @@ fn raw(style: BarStyle) -> StyleSpec {
         continuous: false,
         shadow_color: Color::default(),
         shadow_dx: 0.0,
-        zones: zones(),
         text_lift: metrics::SHADOW_OFFSET / 2.0,
         uniform_fill: true,
         workspace_badges: false,

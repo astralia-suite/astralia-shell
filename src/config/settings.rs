@@ -6,6 +6,30 @@ use crate::base::paths::home;
 use crate::config::file::{collapse_home, expand_home, user_config_path};
 use crate::config::visualizer_config;
 
+/// Every bar slot's config name, in the default left, centre and right order.
+pub const BAR_SLOTS: [&str; 12] = [
+    "logout",
+    "workspaceInfo",
+    "media",
+    "tray",
+    "status",
+    "workspaces",
+    "time",
+    "date",
+    "dock",
+    "resource",
+    "brightness",
+    "battery",
+];
+
+/// The bar's left, centre and right slot names; a slot in none is off the bar.
+pub type BarZones = [Vec<String>; 3];
+
+pub fn default_bar_zones() -> BarZones {
+    let names = |r: std::ops::Range<usize>| BAR_SLOTS[r].iter().map(|s| s.to_string()).collect();
+    [names(0..4), names(4..8), names(8..12)]
+}
+
 const INSTALLED_WALLPAPER: &str = "/usr/share/astralia-shell/wallpaper/default.jpg";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -244,6 +268,7 @@ pub struct Config {
     pub bar_disabled: bool,
     pub expand_widgets: bool,
     pub bar_style: BarStyle,
+    pub bar_zones: BarZones,
     pub default_osd: bool,
     pub default_notifications: bool,
     pub default_wallpaper: bool,
@@ -288,6 +313,7 @@ impl Config {
             bar_disabled: false,
             expand_widgets: false,
             bar_style: BarStyle::Continuous,
+            bar_zones: default_bar_zones(),
             default_osd: true,
             default_notifications: true,
             default_wallpaper: true,
@@ -557,6 +583,23 @@ fn read_layout(object: Option<&Object>, home: &str) -> WidgetLayout {
     layout
 }
 
+/// Known names only, each in the first zone that lists it.
+fn read_bar_zones(layout: &Object) -> BarZones {
+    let mut seen: Vec<String> = Vec::new();
+    BAR_ZONE_KEYS.map(|key| {
+        let mut zone = Vec::new();
+        for name in layout.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+            if BAR_SLOTS.contains(&name) && !seen.iter().any(|s| s == name) {
+                seen.push(name.to_string());
+                zone.push(name.to_string());
+            }
+        }
+        zone
+    })
+}
+
+const BAR_ZONE_KEYS: [&str; 3] = ["left", "center", "right"];
+
 pub fn parse_config(text: &str) -> Config {
     parse_config_in(text, &home())
 }
@@ -579,6 +622,9 @@ fn parse_root(root: &Object, home: &str) -> Config {
     let style = text(bar, "style", BarStyle::Continuous.name());
     if let Some(style) = BarStyle::ALL.into_iter().find(|s| s.name() == style) {
         cfg.bar_style = style;
+    }
+    if let Some(layout) = object_in(bar, "layout") {
+        cfg.bar_zones = read_bar_zones(layout);
     }
 
     let wallpaper = section(root, "wallpaper", "expanse");
@@ -888,12 +934,19 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
     ]);
     let mode = if cfg.rain.mode == RainMode::Stiletto { "stiletto" } else { "matrix" };
     let rain = object(vec![("mode", Str(mode.into())), ("asyncSpeed", Bool(cfg.rain.async_speed))]);
-    let bar = object(vec![
+    let mut bar = vec![
         ("autohideEnabled", Bool(cfg.autohide)),
         ("disabled", Bool(cfg.bar_disabled)),
         ("expandWidgets", Bool(cfg.expand_widgets)),
         ("style", Str(cfg.bar_style.name().into())),
-    ]);
+    ];
+    // Written only when moved from the default, so an untouched file keeps its shape.
+    if cfg.bar_zones != default_bar_zones() {
+        let zones = BAR_ZONE_KEYS.iter().zip(&cfg.bar_zones);
+        let zones = zones.map(|(&key, names)| (key, Json::Array(names.iter().map(|n| Str(n.clone())).collect())));
+        bar.push(("layout", object(zones.collect())));
+    }
+    let bar = object(bar);
     let general = object(vec![
         ("animationsDisabled", Bool(cfg.animations_disabled)),
         ("logoutLogoPath", path(&cfg.logout_logo_path)),
@@ -1077,6 +1130,19 @@ mod tests {
 
     fn serialize(cfg: &Config) -> String {
         serialize_config_in(cfg, HOME)
+    }
+
+    #[test]
+    fn bar_layout_keys() {
+        assert_eq!(parse("{}").bar_zones, default_bar_zones(), "no layout key keeps the default");
+        assert!(!serialize(&parse("{}")).contains("\"layout\""), "the default layout is not written");
+        let cfg = parse(r#"{"bar": {"layout": {"left": ["time", "nope", "dock"], "right": ["dock", "battery"]}}}"#);
+        assert_eq!(
+            cfg.bar_zones,
+            [strings(&["time", "dock"]), vec![], strings(&["battery"])],
+            "unknown names dropped, a repeat stays in its first zone, a missing zone is empty"
+        );
+        assert_eq!(parse(&serialize(&cfg)).bar_zones, cfg.bar_zones, "a moved layout round-trips");
     }
 
     #[test]

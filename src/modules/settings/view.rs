@@ -1,10 +1,11 @@
 //! Draws the settings card: the scroll, the header, and the tile menu or the page of a tab.
 
-use super::model::{Act, Field, Model, ProfileSet, Tab, field_text};
+use super::model::{Act, BAR_LANES, BarLane, Field, Model, ProfileSet, Tab, bar_lane_names, drop_index, field_text};
 use super::pane::{DropEntry, ICON_STYLE, Pane, SMALL_STYLE, TEXT_STYLE, TRANSPARENT};
 use super::wallpaper_columns::{wallpaper_chips, wallpaper_columns_panel};
 use crate::config::settings::{BarStyle, Config, MonitorOverride, PaletteSource, RainMode, VisualizerShape};
 use crate::config::settings_config as cfg;
+use crate::modules::bar::model::zones::slot_label;
 use crate::render::canvas::{Canvas, FontFamily, GroupOptions, NO_IMAGE, TextStyle};
 use crate::render::field_view::FieldDraw;
 use crate::render::geometry::Rect;
@@ -170,6 +171,69 @@ fn bar_tab(pane: &mut Pane, x: f32, y: f32, w: f32) {
     let labels: Vec<&str> = BarStyle::ALL.iter().map(|s| s.label()).collect();
     let active = BarStyle::ALL.iter().position(|&s| s == config.bar_style).unwrap_or(0);
     tiles(pane, x, y, w, &labels, active, Act::BarStyle, 0);
+    y += cfg::SELECTOR_HEIGHT + cfg::GROUP_SPACING;
+    y += section_label(pane, "Layout", x, y);
+    reset_icon(pane, x + w - cfg::RESET_ICON_SIZE, y - cfg::SECTION_HEIGHT / 2.0, Act::BarLayoutReset, 0, 0);
+    bar_lanes(pane, x, y, w);
+}
+
+/// The left, centre, right and off lanes of bar slot chips; a chip is dragged between them.
+fn bar_lanes(pane: &mut Pane, x: f32, mut y: f32, w: f32) {
+    const TITLES: [&str; BAR_LANES] = ["Left", "Center", "Right", "Off"];
+    let p = palette();
+    let drag = pane.model.bar_drag().cloned();
+    let chip_x = x + cfg::LANE_LABEL_WIDTH;
+    let chip_right = x + w - cfg::LANE_PAD;
+    for (lane, title) in TITLES.into_iter().enumerate() {
+        // Wrapped onto as many rows as the chips need.
+        let (mut cx, mut cy) = (chip_x, y + cfg::LANE_PAD);
+        let mut chips = Vec::new();
+        for name in bar_lane_names(pane.config, lane) {
+            let cw = pane.canvas.measure(slot_label(&name), &SMALL_STYLE).w + 2.0 * cfg::BAR_CHIP_PAD;
+            if cx > chip_x && cx + cw > chip_right {
+                (cx, cy) = (chip_x, cy + cfg::BAR_CHIP_HEIGHT + cfg::BAR_CHIP_GAP);
+            }
+            chips.push((name, Rect { x: cx, y: cy, w: cw, h: cfg::BAR_CHIP_HEIGHT }));
+            cx += cw + cfg::BAR_CHIP_GAP;
+        }
+        let h = cy + cfg::BAR_CHIP_HEIGHT + cfg::LANE_PAD - y;
+        let lane_box = BarLane { rect: Rect { x, y, w, h }, chips };
+        let rect = lane_box.rect;
+        // The lanes of this frame are not stored yet, so the drop target is found here.
+        let over = drag.as_ref().filter(|d| lane_box.contains(d.at.0, d.at.1));
+        pane.selectable(rect, over.is_some(), p.surface);
+        pane.left(title, &TEXT_STYLE, x + cfg::TILE_MARGIN, rect, with_alpha(p.text, cfg::LABEL_OPACITY));
+        if lane_box.chips.is_empty() {
+            let hint = if lane == BAR_LANES - 1 { "Drag here to hide" } else { "Empty" };
+            pane.left(hint, &SMALL_STYLE, chip_x, rect, p.text_dim);
+        }
+        for (i, (name, r)) in lane_box.chips.iter().enumerate() {
+            let lifted = drag.as_ref().is_some_and(|d| d.name == *name);
+            let alpha = if lifted { cfg::DRAG_SOURCE_OPACITY } else { 1.0 };
+            pane.chip(*r, with_alpha(p.field_bg, p.field_bg.a * alpha));
+            pane.centered(slot_label(name), &SMALL_STYLE, *r, with_alpha(p.text, alpha));
+            pane.region(*r, Act::BarChip, lane as i32, i as i32);
+        }
+        if let Some(d) = over {
+            let others = lane_box.others(&d.name);
+            let at = drop_index(&others, d.at.0, d.at.1);
+            let mark = match (others.get(at), at.checked_sub(1).and_then(|i| others.get(i))) {
+                (Some(next), _) => Rect { x: next.x - cfg::BAR_CHIP_GAP / 2.0, ..*next },
+                (None, Some(last)) => Rect { x: last.x + last.w + cfg::BAR_CHIP_GAP / 2.0, ..*last },
+                (None, None) => Rect { x: chip_x, y: y + cfg::LANE_PAD, w: 0.0, h: cfg::BAR_CHIP_HEIGHT },
+            };
+            pane.rect(Rect { x: mark.x - cfg::DROP_MARK_WIDTH / 2.0, w: cfg::DROP_MARK_WIDTH, ..mark }, p.accent);
+        }
+        pane.model.add_bar_lane(lane_box);
+        y += h + cfg::ROW_GAP;
+    }
+    if let Some(d) = drag {
+        let label = slot_label(&d.name);
+        let cw = pane.canvas.measure(label, &SMALL_STYLE).w + 2.0 * cfg::BAR_CHIP_PAD;
+        let r = Rect { x: d.at.0 - d.grab.0, y: d.at.1 - d.grab.1, w: cw, h: cfg::BAR_CHIP_HEIGHT };
+        pane.chip(r, p.pop_b);
+        pane.centered(label, &SMALL_STYLE, r, p.text);
+    }
 }
 
 fn section_label(pane: &mut Pane, label: &str, x: f32, y: f32) -> f32 {

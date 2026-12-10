@@ -14,6 +14,7 @@ use crate::base::animation::{self, AnimationManager, Easing, Value};
 use crate::base::wall_clock;
 use crate::config::bar_layout;
 pub use crate::config::settings::BarStyle;
+use crate::config::settings::{BarZones, default_bar_zones};
 use crate::modules::bar::paint::style::{Frame, IslandSpan, StyleSpec, frame, style_spec};
 use crate::modules::bar::panel::core::panel_set::PanelAnchor;
 use crate::render::geometry::Rect;
@@ -205,6 +206,8 @@ struct DockMotion {
 pub struct Model {
     sources: Sources,
     style: StyleSpec,
+    zone_names: BarZones,
+    zones: zones::Zones,
     items: [ItemView; ITEM_COUNT],
     expand: [Value; ITEM_COUNT],
     measured_glyph: [Option<&'static str>; ITEM_COUNT],
@@ -246,6 +249,8 @@ impl Model {
         Model {
             sources,
             style: style_spec(BarStyle::Continuous, false),
+            zones: zones::Zones::from_config(&default_bar_zones()),
+            zone_names: default_bar_zones(),
             items: std::array::from_fn(|_| ItemView::default()),
             expand: std::array::from_fn(|_| animation::value(0.0)),
             measured_glyph: [None; ITEM_COUNT],
@@ -277,6 +282,14 @@ impl Model {
 
     pub fn set_style(&mut self, style: &StyleSpec) {
         self.style = *style;
+    }
+
+    /// Rebuilt only when the names changed, since it is called every frame.
+    pub fn set_zones(&mut self, names: &BarZones) {
+        if self.zone_names != *names {
+            self.zone_names.clone_from(names);
+            self.zones = zones::Zones::from_config(names);
+        }
     }
 
     pub fn set_expand_all(&mut self, on: bool) {
@@ -557,7 +570,9 @@ impl Model {
             return Action { kind: ActionKind::Toggle, item: Some(id), workspace: 0 };
         }
         let gap = self.style.workspace_gap;
-        for ws in &self.workspaces {
+        // Off the bar, the workspace rects keep their last place.
+        let workspaces = if self.layout.workspaces.w > 0.0 { &self.workspaces[..] } else { &[] };
+        for ws in workspaces {
             let hit = Rect { x: ws.rect.x - gap / 2.0, y: 0.0, w: ws.rect.w + gap, h: self.layout.height };
             if hit.contains(x, y) {
                 return Action { kind: ActionKind::Workspace, item: None, workspace: ws.id };

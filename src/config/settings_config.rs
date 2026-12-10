@@ -40,6 +40,14 @@ pub const FIELD_HEIGHT: f32 = 28.0;
 pub const NUMBER_FIELD_WIDTH: f32 = 72.0;
 pub const FIELD_INSET: f32 = 8.0;
 pub const RESET_ICON_SIZE: f32 = 20.0;
+// Bar layout lanes
+pub const LANE_LABEL_WIDTH: f32 = 84.0;
+pub const LANE_PAD: f32 = 6.0;
+pub const BAR_CHIP_HEIGHT: f32 = 28.0;
+pub const BAR_CHIP_PAD: f32 = 12.0;
+pub const BAR_CHIP_GAP: f32 = 6.0;
+pub const DROP_MARK_WIDTH: f32 = 2.0;
+pub const DRAG_SOURCE_OPACITY: f32 = 0.35;
 // Toggle
 pub const TOGGLE_WIDTH: f32 = 36.0;
 pub const TOGGLE_HEIGHT: f32 = 20.0;

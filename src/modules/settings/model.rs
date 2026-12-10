@@ -10,8 +10,8 @@ use crate::base::input::{Clipboard, KeyEvent, KeyKind};
 use crate::base::paths::home;
 use crate::config::file::{collapse_home, expand_home};
 use crate::config::settings::{
-    BarStyle, Config, MonitorOverride, PaletteSource, RainMode, VisualizerParams, VisualizerShape,
-    widget_profile_delete, widget_profile_load, widget_profile_save,
+    BAR_SLOTS, BarStyle, Config, MonitorOverride, PaletteSource, RainMode, VisualizerParams, VisualizerShape,
+    default_bar_zones, widget_profile_delete, widget_profile_load, widget_profile_save,
 };
 use crate::config::settings_config as cfg;
 use crate::config::visualizer_config as vis;
@@ -144,6 +144,9 @@ pub enum Act {
     CapturePick,
     PaletteSource,
     FieldFocus,
+    /// A bar slot chip, `a` its lane and `b` its place there: a press picks it up.
+    BarChip,
+    BarLayoutReset,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -158,6 +161,64 @@ impl Region {
     fn contains(&self, x: f64, y: f64) -> bool {
         let r = self.rect;
         r.w > 0.0 && x >= f64::from(r.x) && x < f64::from(r.x + r.w) && y >= f64::from(r.y) && y < f64::from(r.y + r.h)
+    }
+}
+
+/// The Bar tab's lanes: left, centre, right, then the slots off the bar.
+pub const BAR_LANES: usize = 4;
+
+/// The slot names in `lane`; the last lane holds every slot on no zone.
+pub fn bar_lane_names(config: &Config, lane: usize) -> Vec<String> {
+    match config.bar_zones.get(lane) {
+        Some(zone) => zone.clone(),
+        None => BAR_SLOTS
+            .iter()
+            .filter(|n| !config.bar_zones.iter().flatten().any(|z| z == *n))
+            .map(|n| n.to_string())
+            .collect(),
+    }
+}
+
+/// Takes `name` out of every zone and, unless `lane` is the off lane, puts it at `index` there.
+pub fn move_bar_slot(config: &mut Config, name: &str, lane: usize, index: usize) {
+    for zone in &mut config.bar_zones {
+        zone.retain(|n| n != name);
+    }
+    if let Some(zone) = config.bar_zones.get_mut(lane) {
+        zone.insert(index.min(zone.len()), name.to_string());
+    }
+}
+
+/// Where a drop at `x`, `y` lands among a lane's wrapped `chips`: before the first one not passed.
+pub fn drop_index(chips: &[Rect], x: f32, y: f32) -> usize {
+    chips.iter().take_while(|c| c.y + c.h < y || (c.y <= y && x > c.x + c.w / 2.0)).count()
+}
+
+/// A bar slot chip being dragged across the lanes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BarDrag {
+    pub name: String,
+    /// The pointer's offset into the chip when it was picked up.
+    pub grab: (f32, f32),
+    pub at: (f32, f32),
+}
+
+/// A lane as last drawn: its box and its chips' names and boxes, for the drop.
+#[derive(Clone, Debug, Default)]
+pub struct BarLane {
+    pub rect: Rect,
+    pub chips: Vec<(String, Rect)>,
+}
+
+impl BarLane {
+    pub fn contains(&self, x: f32, y: f32) -> bool {
+        let r = self.rect;
+        x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+    }
+
+    /// The other chips' boxes, so a chip moved within its lane counts from where it will land.
+    pub fn others(&self, name: &str) -> Vec<Rect> {
+        self.chips.iter().filter(|(n, _)| n != name).map(|(_, r)| *r).collect()
     }
 }
 
@@ -374,6 +435,8 @@ pub struct Model {
     sequence: ScrollSequence,
     tabs: Vec<TabInfo>,
     regions: Vec<Region>,
+    bar_lanes: Vec<BarLane>,
+    bar_drag: Option<BarDrag>,
     dropdown_open: Option<i32>,
     panel: Rect,
     open: bool,
@@ -410,6 +473,8 @@ impl Model {
             sequence: ScrollSequence::new(OWNER_SEQUENCE, ScrollTimings::default()),
             tabs,
             regions: Vec::new(),
+            bar_lanes: Vec::new(),
+            bar_drag: None,
             dropdown_open: None,
             panel: Rect::default(),
             open: false,
@@ -521,6 +586,7 @@ impl Model {
     /// Clears the regions of the last frame; the view adds this frame's.
     pub fn begin_frame(&mut self) {
         self.regions.clear();
+        self.bar_lanes.clear();
     }
 
     pub fn add_region(&mut self, rect: Rect, act: Act, a: i32, b: i32) {
@@ -530,6 +596,27 @@ impl Model {
     /// A region that wins over every one added before it.
     pub fn add_region_front(&mut self, rect: Rect, act: Act, a: i32, b: i32) {
         self.regions.insert(0, Region { rect, act, a, b });
+    }
+
+    pub fn add_bar_lane(&mut self, lane: BarLane) {
+        self.bar_lanes.push(lane);
+    }
+
+    pub fn bar_drag(&self) -> Option<&BarDrag> {
+        self.bar_drag.as_ref()
+    }
+
+    /// The lane under the dragged chip and where in it the chip would land.
+    pub fn bar_drop(&self) -> Option<(usize, usize)> {
+        let drag = self.bar_drag.as_ref()?;
+        let (x, y) = drag.at;
+        let lane = self.bar_lanes.iter().position(|l| l.contains(x, y))?;
+        Some((lane, drop_index(&self.bar_lanes[lane].others(&drag.name), x, y)))
+    }
+
+    /// True when a chip is being dragged, so the page repaints.
+    pub fn bar_drag_to(&mut self, x: f32, y: f32) -> bool {
+        self.bar_drag.as_mut().map(|d| d.at = (x, y)).is_some()
     }
 
     pub fn dropdown_open(&self) -> Option<i32> {
@@ -761,8 +848,15 @@ impl Model {
         self.focused != Field::None && self.input.pointer_drag(column)
     }
 
+    /// Ends a text selection, or drops a dragged bar chip; a drop outside every lane changes nothing.
     pub fn pointer_up(&mut self) {
         self.input.pointer_up();
+        if let Some((lane, index)) = self.bar_drop()
+            && let Some(drag) = self.bar_drag.take()
+        {
+            self.edit(|config| move_bar_slot(config, &drag.name, lane, index));
+        }
+        self.bar_drag = None;
     }
 
     pub fn dragging(&self) -> bool {
@@ -781,6 +875,15 @@ impl Model {
         if let Some(region) = self.regions.iter().find(|r| r.contains(x, y)).copied() {
             if region.act != Act::DropdownToggle {
                 self.dropdown_open = None;
+            }
+            if region.act == Act::BarChip {
+                let names = bar_lane_names(&self.config(), region.a as usize);
+                if let Some(name) = names.get(region.b as usize) {
+                    let (x, y) = (x as f32, y as f32);
+                    let grab = (x - region.rect.x, y - region.rect.y);
+                    self.bar_drag = Some(BarDrag { name: name.clone(), grab, at: (x, y) });
+                }
+                return;
             }
             self.dispatch(region);
             return;
@@ -1004,6 +1107,8 @@ impl Model {
                 wallpaper_set_column_count(config, &picker_region, count, slot);
             }),
             Act::WallpaperRescan => self.rescan(slot),
+            Act::BarChip => {}
+            Act::BarLayoutReset => self.edit(|config| config.bar_zones = default_bar_zones()),
             Act::DropdownToggle => {
                 self.dropdown_open = if self.dropdown_open == Some(region.a) { None } else { Some(region.a) }
             }

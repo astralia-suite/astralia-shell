@@ -311,6 +311,7 @@ impl Bar {
         }
         let style = style_spec(cfg.bar_style, true);
         self.model.set_style(&style);
+        self.model.set_zones(&cfg.bar_zones);
         self.model.set_expand_all(expand_widgets_for(cfg, &self.output));
         self.model.set_open(open, now);
         if self.autohide.enabled {

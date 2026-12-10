@@ -782,3 +782,44 @@ fn settings_view() {
     }
     assert!(found_tab, "menu tiles are clickable");
 }
+
+#[test]
+fn settings_bar_layout_drag() {
+    let _snap = Snap::on();
+    let mut env = Env::new();
+    env.model.open();
+    env.click(Act::Tab, Tab::Bar as i32, 0);
+    // Paints the page and gives the middle of the chip whose label is `label`.
+    let chip = |env: &mut Env, label: &str| {
+        let mut canvas = RecordingCanvas::default();
+        env.model.begin_frame();
+        paint(&mut canvas, &mut env.model, &art(), 1200.0, 900.0);
+        let op = canvas.ops.iter().find(|op| op.kind == OpKind::Text && op.text == label).expect(label).rect;
+        (f64::from(op.x + 1.0), f64::from(op.y + 1.0))
+    };
+    let drag = |env: &mut Env, from: &str, to: &str| {
+        let (fx, fy) = chip(env, from);
+        env.click_at(fx, fy);
+        let (tx, ty) = chip(env, to);
+        assert!(env.model.bar_drag_to(tx as f32, ty as f32), "a press on a chip picks it up");
+        chip(env, to);
+        env.model.pointer_up();
+    };
+    let zones = |env: &Env| env.cfg().bar_zones.clone();
+
+    drag(&mut env, "Time", "Logout");
+    assert!(zones(&env)[0][0] == "time" && !zones(&env)[1].contains(&"time".into()), "dropped before logout");
+    drag(&mut env, "Battery", "Drag here to hide");
+    assert!(zones(&env).iter().flatten().all(|n| n != "battery"), "the off lane takes it off the bar");
+    drag(&mut env, "Battery", "Media");
+    assert_eq!(zones(&env)[0].iter().position(|n| n == "battery"), Some(3), "back from off, before media");
+    let before = zones(&env);
+    let (x, y) = chip(&mut env, "Date");
+    env.click_at(x, y);
+    env.model.bar_drag_to(5.0, 5.0);
+    env.model.pointer_up();
+    assert_eq!(zones(&env), before, "a drop outside the lanes changes nothing");
+    assert!(env.model.bar_drag().is_none(), "and ends the drag");
+    env.click(Act::BarLayoutReset, 0, 0);
+    assert_eq!(zones(&env), crate::config::settings::default_bar_zones(), "reset restores the default");
+}
