@@ -104,55 +104,122 @@ impl Pointer {
     }
 }
 
+/// How long a first finger's left press is held back, waiting for a second finger that makes it a right click.
+pub const TWO_FINGER_WINDOW: std::time::Duration = std::time::Duration::from_millis(100);
+/// How far the first finger may move before the wait ends early and the touch becomes a left press (a drag).
+const TOUCH_SLOP: f64 = 8.0;
+
 pub enum TouchPhase {
-    Down { surface: WlSurface, serial: u32 },
+    Down {
+        surface: WlSurface,
+        serial: u32,
+    },
     Motion,
-    Up { serial: u32 },
+    Up {
+        serial: u32,
+    },
     Cancel,
+    /// The two-finger window of the down with this serial ran out.
+    Timeout {
+        serial: u32,
+    },
 }
 
-/// The one finger that drives the UI; others are ignored until it lifts.
+/// What the first finger's press has become so far.
+#[derive(Clone, Copy, Default)]
+enum Held {
+    /// Still waiting for a second finger; the left press is not sent yet.
+    Waiting { serial: u32, time: u32 },
+    #[default]
+    Left,
+    /// A second finger made it a right click, already sent; the rest of the touch only ends it.
+    Right,
+}
+
+/// The one finger that drives the UI; a second finger inside the window turns it into a right click,
+/// any other finger is ignored until the first lifts.
 #[derive(Default)]
 pub struct Touch {
     id: Option<i32>,
     surface: Option<WlSurface>,
     pos: (f64, f64),
+    held: Held,
 }
 
 impl Touch {
-    /// The pointer events a touch stands for: down is a left press, up a release then a leave
-    /// (clearing hover), cancel the same with no serial. `pos` is ignored for up and cancel.
-    // Single finger, no swipe-to-scroll or long-press; map a vertical drag to `Axis` when lists need it.
+    /// The pointer events a touch stands for. Down is an enter and a hover; its left press waits for
+    /// [`TWO_FINGER_WINDOW`] and is sent on timeout, on lift or on a move past the slop, whichever comes
+    /// first. A second finger before then is a right press and release instead. Up is a release then a
+    /// leave (clearing hover), cancel the same with no serial. `pos` is ignored for up, cancel and timeout.
+    // No swipe-to-scroll or long-press; map a vertical drag to `Axis` when lists need it.
     pub fn events(&mut self, phase: TouchPhase, id: i32, pos: (f64, f64), time: u32) -> Vec<PointerEvent> {
         use PointerEventKind::*;
-        if let TouchPhase::Down { surface, .. } = &phase {
-            if self.id.is_some() {
-                return Vec::new();
+        let second = match &phase {
+            TouchPhase::Down { surface, .. } if self.id.is_none() => {
+                (self.id, self.surface) = (Some(id), Some(surface.clone()));
+                false
             }
-            (self.id, self.surface) = (Some(id), Some(surface.clone()));
-        } else if !matches!(phase, TouchPhase::Cancel) && self.id != Some(id) {
-            return Vec::new();
-        }
+            TouchPhase::Down { .. } if matches!(self.held, Held::Waiting { .. }) => true,
+            TouchPhase::Down { .. } => return Vec::new(),
+            TouchPhase::Cancel | TouchPhase::Timeout { .. } => false,
+            _ if self.id != Some(id) => return Vec::new(),
+            _ => false,
+        };
         let Some(surface) = self.surface.clone() else {
             return Vec::new();
         };
-        let kinds = match phase {
-            TouchPhase::Down { serial, .. } => {
-                self.pos = pos;
-                vec![Enter { serial }, Motion { time }, Press { time, button: BTN_LEFT, serial }]
+        let (at, left) = (self.pos, |serial, time| Press { time, button: BTN_LEFT, serial });
+        let events: Vec<(PointerEventKind, (f64, f64))> = match (phase, self.held) {
+            (TouchPhase::Down { serial, .. }, _) if second => {
+                self.held = Held::Right;
+                vec![(Press { time, button: BTN_RIGHT, serial }, at), (Release { time, button: BTN_RIGHT, serial }, at)]
             }
-            TouchPhase::Motion => {
-                self.pos = pos;
-                vec![Motion { time }]
+            (TouchPhase::Down { serial, .. }, _) => {
+                (self.pos, self.held) = (pos, Held::Waiting { serial, time });
+                vec![(Enter { serial }, pos), (Motion { time }, pos)]
             }
-            TouchPhase::Up { serial } => vec![Release { time, button: BTN_LEFT, serial }, Leave { serial }],
-            TouchPhase::Cancel => vec![Release { time, button: BTN_LEFT, serial: 0 }, Leave { serial: 0 }],
+            (TouchPhase::Timeout { serial }, Held::Waiting { serial: s, time }) if serial == s => {
+                self.held = Held::Left;
+                vec![(left(s, time), at)]
+            }
+            (TouchPhase::Timeout { .. }, _) | (TouchPhase::Motion, Held::Right) => Vec::new(),
+            (TouchPhase::Motion, Held::Waiting { .. }) if (pos.0 - at.0).hypot(pos.1 - at.1) < TOUCH_SLOP => Vec::new(),
+            (TouchPhase::Motion, held) => {
+                self.pos = pos;
+                let mut events = Vec::new();
+                if let Held::Waiting { serial, time } = held {
+                    // The press lands where the finger went down, then the drag moves on from there.
+                    self.held = Held::Left;
+                    events.push((left(serial, time), at));
+                }
+                events.push((Motion { time }, pos));
+                events
+            }
+            (TouchPhase::Up { serial }, held) => {
+                let mut events = Vec::new();
+                if let Held::Waiting { serial, time } = held {
+                    events.push((left(serial, time), at));
+                }
+                if !matches!(held, Held::Right) {
+                    events.push((Release { time, button: BTN_LEFT, serial }, at));
+                }
+                events.push((Leave { serial }, at));
+                events
+            }
+            (TouchPhase::Cancel, Held::Left) => {
+                vec![(Release { time, button: BTN_LEFT, serial: 0 }, at), (Leave { serial: 0 }, at)]
+            }
+            (TouchPhase::Cancel, _) => vec![(Leave { serial: 0 }, at)],
         };
-        let position = self.pos;
-        if matches!(kinds.last(), Some(Leave { .. })) {
+        if matches!(events.last(), Some((Leave { .. }, _))) {
             *self = Touch::default();
         }
-        kinds.into_iter().map(|kind| PointerEvent { surface: surface.clone(), position, kind }).collect()
+        events.into_iter().map(|(kind, position)| PointerEvent { surface: surface.clone(), position, kind }).collect()
+    }
+
+    /// Whether the left press of the down with `serial` is still held back.
+    pub fn waiting(&self, serial: u32) -> bool {
+        matches!(self.held, Held::Waiting { serial: s, .. } if s == serial)
     }
 
     /// Ends the touch when its surface is one of `gone`.
@@ -268,17 +335,27 @@ mod tests {
         let (release, leave) =
             (d(PointerEventKind::Release { time: 0, button: 0, serial: 0 }), d(PointerEventKind::Leave { serial: 0 }));
 
+        let down_at = |touch: &mut Touch, serial, id, pos| {
+            touch.events(TouchPhase::Down { surface: surface.clone(), serial }, id, pos, 0)
+        };
         let mut touch = Touch::default();
-        let down = touch.events(TouchPhase::Down { surface: surface.clone(), serial: 5 }, 1, (10.0, 20.0), 0);
-        assert_eq!(kinds(&down), [enter, motion, press]);
+
+        // Hold, then drag: the press waits for the window, then a drag moves on.
+        assert_eq!(kinds(&down_at(&mut touch, 5, 1, (10.0, 20.0))), [enter, motion], "the press is held back");
+        assert!(touch.waiting(5));
+        assert!(touch.events(TouchPhase::Motion, 1, (13.0, 20.0), 0).is_empty(), "a jitter inside the slop is nothing");
         assert!(
-            matches!(down[2].kind, PointerEventKind::Press { button: BTN_LEFT, serial: 5, .. })
-                && down[2].position == (10.0, 20.0)
+            touch.events(TouchPhase::Timeout { serial: 4 }, 0, (0.0, 0.0), 0).is_empty(),
+            "a stale timer is nothing"
         );
+        let pressed = touch.events(TouchPhase::Timeout { serial: 5 }, 0, (0.0, 0.0), 0);
+        assert_eq!(kinds(&pressed), [press]);
         assert!(
-            touch.events(TouchPhase::Down { surface: surface.clone(), serial: 6 }, 2, (0.0, 0.0), 0).is_empty(),
-            "a second finger is ignored"
+            matches!(pressed[0].kind, PointerEventKind::Press { button: BTN_LEFT, serial: 5, .. })
+                && pressed[0].position == (10.0, 20.0),
+            "the timeout presses where the finger went down"
         );
+        assert!(down_at(&mut touch, 6, 2, (0.0, 0.0)).is_empty(), "a second finger after the window is ignored");
         assert!(touch.events(TouchPhase::Motion, 2, (0.0, 0.0), 0).is_empty(), "and so is its motion");
         let moved = touch.events(TouchPhase::Motion, 1, (30.0, 40.0), 0);
         assert!(kinds(&moved) == [motion] && moved[0].position == (30.0, 40.0));
@@ -287,7 +364,48 @@ mod tests {
         assert!(up.iter().all(|e| e.position == (30.0, 40.0)), "up lands where the finger last was");
         assert!(touch.events(TouchPhase::Up { serial: 8 }, 1, (0.0, 0.0), 0).is_empty(), "the slot is free after up");
 
-        touch.events(TouchPhase::Down { surface: surface.clone(), serial: 9 }, 3, (1.0, 1.0), 0);
+        // A quick tap: lifting inside the window sends the press with no wait.
+        down_at(&mut touch, 9, 1, (5.0, 5.0));
+        let tap = touch.events(TouchPhase::Up { serial: 10 }, 1, (0.0, 0.0), 0);
+        assert_eq!(kinds(&tap), [press, release, leave]);
+        assert!(
+            touch.events(TouchPhase::Timeout { serial: 9 }, 0, (0.0, 0.0), 0).is_empty(),
+            "its timer finds nothing"
+        );
+
+        // A drag past the slop inside the window: press where it went down, then move.
+        down_at(&mut touch, 11, 1, (0.0, 0.0));
+        let drag = touch.events(TouchPhase::Motion, 1, (20.0, 0.0), 0);
+        assert_eq!(kinds(&drag), [press, motion]);
+        assert!(drag[0].position == (0.0, 0.0) && drag[1].position == (20.0, 0.0));
+        assert!(!touch.waiting(11));
+        touch.events(TouchPhase::Up { serial: 12 }, 1, (0.0, 0.0), 0);
+
+        // Two fingers inside the window: a right click where the first one is, then nothing until it lifts.
+        down_at(&mut touch, 13, 1, (7.0, 8.0));
+        let right = down_at(&mut touch, 14, 2, (50.0, 50.0));
+        assert_eq!(kinds(&right), [press, release]);
+        assert!(right.iter().all(|e| {
+            e.position == (7.0, 8.0)
+                && matches!(
+                    e.kind,
+                    PointerEventKind::Press { button: BTN_RIGHT, serial: 14, .. }
+                        | PointerEventKind::Release { button: BTN_RIGHT, serial: 14, .. }
+                )
+        }));
+        assert!(touch.events(TouchPhase::Timeout { serial: 13 }, 0, (0.0, 0.0), 0).is_empty(), "no left press follows");
+        assert!(touch.events(TouchPhase::Motion, 1, (90.0, 90.0), 0).is_empty(), "nor a drag");
+        assert!(down_at(&mut touch, 15, 3, (0.0, 0.0)).is_empty(), "a third finger is ignored");
+        assert_eq!(kinds(&touch.events(TouchPhase::Up { serial: 16 }, 1, (0.0, 0.0), 0)), [leave]);
+
+        down_at(&mut touch, 17, 3, (1.0, 1.0));
+        assert_eq!(
+            kinds(&touch.events(TouchPhase::Cancel, 0, (0.0, 0.0), 0)),
+            [leave],
+            "cancel while waiting presses nothing"
+        );
+        down_at(&mut touch, 18, 3, (1.0, 1.0));
+        touch.events(TouchPhase::Timeout { serial: 18 }, 0, (0.0, 0.0), 0);
         assert_eq!(kinds(&touch.events(TouchPhase::Cancel, 0, (0.0, 0.0), 0)), [release, leave]);
         assert!(touch.events(TouchPhase::Cancel, 0, (0.0, 0.0), 0).is_empty(), "cancel with no touch is nothing");
 

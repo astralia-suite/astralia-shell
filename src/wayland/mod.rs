@@ -70,7 +70,7 @@ use crate::service::Services;
 use crate::service::audio::AudioKind;
 use crate::service::network::network_visible_count;
 use clipboard::Clipboard;
-use input::{Pointer, Touch, TouchPhase, button_from_code, translate_key};
+use input::{Pointer, TWO_FINGER_WINDOW, Touch, TouchPhase, button_from_code, translate_key};
 use monitor::{FrameTarget, Monitor, Reasons, Redraw};
 use overlays::{KeyRoute, OverlayId, Overlays, route_key};
 use render::egl::Egl;
@@ -1669,6 +1669,10 @@ impl State {
     }
 
     fn touch(&mut self, phase: TouchPhase, id: i32, pos: (f64, f64), time: u32) {
+        let down = match &phase {
+            TouchPhase::Down { serial, .. } => Some(*serial),
+            _ => None,
+        };
         let events = self.touch.events(phase, id, pos, time);
         self.pointer.touching = true;
         for event in &events {
@@ -1676,6 +1680,18 @@ impl State {
             self.route_pointer(event, monitor);
         }
         self.pointer.touching = false;
+        // A timer left over from an earlier touch carries its own serial and finds nothing waiting.
+        if let Some(serial) = down.filter(|&s| self.touch.waiting(s)) {
+            let armed =
+                self.handle.insert_source(Timer::from_duration(TWO_FINGER_WINDOW), move |_, _, state: &mut State| {
+                    state.touch(TouchPhase::Timeout { serial }, 0, (0.0, 0.0), 0);
+                    TimeoutAction::Drop
+                });
+            if let Err(e) = armed {
+                // The press still comes on lift or on a move past the slop.
+                ::log::error!("touch: cannot arm the two-finger timer: {e}");
+            }
+        }
     }
 }
 
