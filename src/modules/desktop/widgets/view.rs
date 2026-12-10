@@ -306,16 +306,8 @@ pub fn sticker_photo(canvas: &mut dyn Canvas, path: &str, w: f32, h: f32) -> (f3
     let image = if path.is_empty() { NO_IMAGE } else { canvas.thumbnail(path, w.max(h).ceil() as i32) };
     let natural = if image == NO_IMAGE { Default::default() } else { canvas.image_size(image) };
     if natural.w > 0.0 && natural.h > 0.0 {
-        // Cropped to fill: the thumbnail is a square cover crop, scaled to the longer side.
-        let k = (w / natural.w).max(h / natural.h);
-        let (iw, ih) = (natural.w * k, natural.h * k);
-        canvas.begin_group(photo, GroupOptions { clip: true, ..GroupOptions::default() });
-        canvas.draw_image_rounded(
-            image,
-            Rect { x: (w - iw) / 2.0, y: (h - ih) / 2.0, w: iw, h: ih },
-            cfg::PHOTO_RADIUS,
-        );
-        canvas.end_group();
+        // Cropped to fill by the renderer: a clip group can't follow the tilt.
+        canvas.draw_image_rounded(image, photo, cfg::PHOTO_RADIUS);
     } else {
         canvas.rounded(photo, cfg::PHOTO_RADIUS, p.surface_alt, 0.0, p.ink);
         centered(canvas, icons::WALLPAPER, &icon_style(40), photo, p.text_dim);

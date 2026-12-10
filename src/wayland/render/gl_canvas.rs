@@ -324,10 +324,32 @@ fn shape(renderer: &Renderer, erase: bool, draw: impl Fn(&Renderer, bool)) {
 }
 
 fn draw_texture(renderer: &Renderer, erase: bool, tex: &Texture, r: Rect, tint: [f32; 4], radius: f32) {
+    draw_texture_cropped(renderer, erase, tex, r, tint, radius, [1.0, 1.0]);
+}
+
+/// The centred fraction of a `tw` × `th` texture that fills a `w` × `h` box without stretching.
+fn cover_crop(tw: f32, th: f32, w: f32, h: f32) -> [f32; 2] {
+    if tw <= 0.0 || th <= 0.0 || w <= 0.0 || h <= 0.0 {
+        return [1.0, 1.0];
+    }
+    let (sx, sy) = ((w / h) / (tw / th), (h / w) / (th / tw));
+    [sx.min(1.0), sy.min(1.0)]
+}
+
+/// `draw_texture` showing only the centred `crop` fraction of the texture (rounded path only).
+fn draw_texture_cropped(
+    renderer: &Renderer,
+    erase: bool,
+    tex: &Texture,
+    r: Rect,
+    tint: [f32; 4],
+    radius: f32,
+    crop: [f32; 2],
+) {
     shape(renderer, erase, |rd, erasing| {
         let tint = if erasing { WHITE } else { tint };
         if radius > 0.0 {
-            rd.draw_texture_rect_rounded(r.x, r.y, r.w, r.h, radius, tex, tint);
+            rd.draw_texture_rect_rounded(r.x, r.y, r.w, r.h, radius, tex, tint, crop);
         } else {
             rd.draw_texture_rect(r.x, r.y, r.w, r.h, tex, tint);
         }
@@ -547,13 +569,14 @@ impl Canvas for GlFrame<'_> {
     fn draw_image_rounded(&mut self, id: ImageId, r: Rect, radius: f32) {
         let (ox, oy) = self.origin();
         if let Some(tex) = usize::try_from(id).ok().and_then(|i| self.canvas.images.get(i)).and_then(Option::as_ref) {
-            draw_texture(
+            draw_texture_cropped(
                 self.renderer,
                 self.erase,
                 tex,
                 Rect { x: ox + r.x, y: oy + r.y, ..r },
                 tokens::WHITE.rgba(),
                 radius,
+                cover_crop(tex.width as f32, tex.height as f32, r.w, r.h),
             );
         }
     }
@@ -583,6 +606,14 @@ mod tests {
     use calloop::EventLoop;
     use std::cell::Cell;
     use std::time::Duration;
+
+    #[test]
+    fn cover_crop_fills_without_stretching() {
+        assert_eq!(cover_crop(200.0, 100.0, 100.0, 100.0), [0.5, 1.0], "wide image, square box: sides cut");
+        assert_eq!(cover_crop(100.0, 200.0, 200.0, 100.0), [1.0, 0.25], "tall image, wide box: top and bottom cut");
+        assert_eq!(cover_crop(100.0, 50.0, 200.0, 100.0), [1.0, 1.0], "same aspect: whole image");
+        assert_eq!(cover_crop(0.0, 50.0, 200.0, 100.0), [1.0, 1.0], "degenerate: untouched");
+    }
 
     const W: i32 = 64;
     const H: i32 = 32;

@@ -458,6 +458,7 @@ impl Renderer {
         radius: f32,
         tex: &Texture,
         tint: [f32; 4],
+        crop: [f32; 2],
     ) {
         let (x, y) = (x.round(), y.round());
         let p = self.rounded_tex;
@@ -467,6 +468,8 @@ impl Renderer {
         self.set_vec4(p, "u_color", self.faded(tint));
         self.set_size(p, w, h);
         self.set_f32(p, "u_radius", radius);
+        // SAFETY: the context is current.
+        unsafe { self.gl.uniform_2_f32(self.gl.get_uniform_location(p, "u_crop").as_ref(), crop[0], crop[1]) };
         self.draw_quad();
     }
 
