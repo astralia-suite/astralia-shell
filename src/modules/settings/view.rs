@@ -291,6 +291,10 @@ fn displays_tab(pane: &mut Pane, x: f32, y: f32, w: f32) {
     };
     row(pane, "OSD", value(config.default_osd, |o| o.osd), Act::ToggleOsd);
     row(pane, "Notifications", value(config.default_notifications, |o| o.notifications), Act::ToggleNotifications);
+    y += cfg::ROW_GAP;
+    y += section_label(pane, "Lock", x, y);
+    let on = value(config.default_lock, |o| o.lock);
+    toggle_row(pane, x, y, w, "Lock screen", on, Act::ToggleLock, 0, 0, true);
 }
 
 fn rain_tab(pane: &mut Pane, x: f32, mut y: f32, w: f32) -> f32 {

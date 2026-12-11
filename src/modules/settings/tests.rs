@@ -379,6 +379,11 @@ fn settings_actions() {
         !env.cfg().monitor_overrides["DP-1"].notifications && env.cfg().default_notifications,
         "override toggles flip the override"
     );
+    env.click(Act::ToggleLock, 0, 0);
+    assert!(
+        !env.cfg().monitor_overrides["DP-1"].lock && env.cfg().default_lock,
+        "the lock toggle flips the override only"
+    );
     env.click(Act::ToggleOverride, 0, 0);
     assert!(!env.cfg().monitor_overrides["DP-1"].enabled, "the override switches off");
     env.click(Act::DisplaysMonitor, -1, 0);

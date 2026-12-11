@@ -116,6 +116,7 @@ pub enum Act {
     ToggleOverride,
     ToggleOsd,
     ToggleNotifications,
+    ToggleLock,
     ToggleAutohide,
     ToggleExpandWidgets,
     BarMonitor,
@@ -353,6 +354,7 @@ fn parse_float(text: &str) -> Option<f32> {
 fn enable_defaults(o: &mut MonitorOverride, config: &Config) {
     o.osd = config.default_osd;
     o.notifications = config.default_notifications;
+    o.lock = config.default_lock;
 }
 
 fn enable_bar_defaults(o: &mut MonitorOverride, config: &Config) {
@@ -960,6 +962,8 @@ impl Model {
                 (Act::ToggleOsd, None) => &mut config.default_osd,
                 (Act::ToggleNotifications, Some(o)) => &mut o.notifications,
                 (Act::ToggleNotifications, None) => &mut config.default_notifications,
+                (Act::ToggleLock, Some(o)) => &mut o.lock,
+                (Act::ToggleLock, None) => &mut config.default_lock,
                 (Act::ToggleAutohide, Some(o)) => &mut o.autohide,
                 (Act::ToggleAutohide, None) => &mut config.autohide,
                 (Act::ToggleExpandWidgets, Some(o)) => &mut o.expand_widgets,
@@ -974,6 +978,7 @@ impl Model {
             Act::ToggleBarOverride => self.toggle_override(&target, |o| &mut o.bar_override, enable_bar_defaults),
             Act::ToggleOsd
             | Act::ToggleNotifications
+            | Act::ToggleLock
             | Act::ToggleAutohide
             | Act::ToggleExpandWidgets
             | Act::ToggleBarDisabled => self.edit(|config| {
