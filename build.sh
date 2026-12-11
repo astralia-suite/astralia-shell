@@ -9,6 +9,8 @@
 # restart: stop the running shell, wait 1s, start it; extra arguments are passed to it
 # run: install and restart
 # uninstall: stop the running shell and remove everything install placed (honours DESTDIR)
+# release: build, pack and upload to the rolling "latest" GitHub release (needs gh)
+# fetch: download the "latest" GitHub release and unpack it over /, no compile
 # ASTRALIA_SHELL_BUILD_JOBS=N: parallel compile jobs (default: all cores)
 
 set -euo pipefail
@@ -64,10 +66,29 @@ cmd_uninstall() {
     as_root rm -rf "$DESTDIR/usr/bin/$BIN" "$DESTDIR$DATA" "$DESTDIR/usr/share/applications/astralia-shell-bamboo.desktop"
 }
 
+TARBALL="astralia-shell-$(uname -m).tar.gz"
+
+cmd_release() {
+    rm -rf target/pkg
+    local DESTDIR="$PWD/target/pkg"
+    cmd_install
+    tar -C target/pkg -czf "target/$TARBALL" usr
+    gh release upload latest "target/$TARBALL" --clobber ||
+        gh release create latest "target/$TARBALL" --title latest --notes "rolling build"
+}
+
+cmd_fetch() {
+    local tmp
+    tmp="$(mktemp -d)"
+    curl -fL -o "$tmp/$TARBALL" "https://github.com/astralia-suite/astralia-shell/releases/download/latest/$TARBALL"
+    sudo tar -C / --no-same-owner -xzf "$tmp/$TARBALL"
+    rm -rf "$tmp"
+}
+
 main() {
     local cmd="${1:-default}"
     case "$cmd" in
-    default | setup | test | install | restart | run | uninstall) shift || true; "cmd_$cmd" "$@" ;;
+    default | setup | test | install | restart | run | uninstall | release | fetch) shift || true; "cmd_$cmd" "$@" ;;
     *) echo "unknown command: $cmd" >&2; exit 2 ;;
     esac
 }
