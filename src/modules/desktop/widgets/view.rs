@@ -1,10 +1,12 @@
 //! How each desktop widget looks: the shell's sticker style with see-through faces. Every painter
 //! draws from the origin, records its tappable regions and returns its size.
 
+use crate::base::animation::AnimationManager;
 use crate::config::desktop_config::widgets as cfg;
 use crate::render::canvas::{Canvas, FontFamily, GroupOptions, NO_IMAGE, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::icons;
+use crate::render::marquee::{MarqueeTextState, draw_marquee_text};
 use crate::render::sticker::{StickerStyle, sticker};
 use crate::render::theme::palette;
 use crate::render::tokens::{Color, with_alpha};
@@ -173,7 +175,14 @@ pub struct MediaView<'a> {
 }
 
 /// A translucent pill: the round cover ringed by the progress, title, artist and three buttons.
-pub fn media(canvas: &mut dyn Canvas, m: &MediaView, regions: &mut Regions) -> (f32, f32) {
+/// A title or artist too wide for the pill scrolls with `marquee`.
+pub fn media(
+    canvas: &mut dyn Canvas,
+    m: &MediaView,
+    regions: &mut Regions,
+    am: &mut AnimationManager,
+    marquee: &mut [MarqueeTextState; 2],
+) -> (f32, f32) {
     let p = palette();
     card(canvas, Rect { x: 0.0, y: 0.0, w: cfg::MEDIA_W, h: cfg::MEDIA_H }, cfg::MEDIA_H / 2.0);
     let (cx, cy) = (cfg::MEDIA_H / 2.0, cfg::MEDIA_H / 2.0);
@@ -197,10 +206,11 @@ pub fn media(canvas: &mut dyn Canvas, m: &MediaView, regions: &mut Regions) -> (
         circle(canvas, cx, cy, cfg::COVER_HOLE, p.paper, cfg::OUTLINE, p.ink);
     }
     let text_w = cfg::MEDIA_W - cfg::MEDIA_TEXT_X - 30.0;
-    let title = TextStyle { max_width: text_w as i32, ..style(cfg::TITLE_PX, true) };
-    let artist = TextStyle { max_width: text_w as i32, ..style(cfg::ARTIST_PX, false) };
-    canvas.text(m.title, &title, cfg::MEDIA_TEXT_X, cfg::TITLE_Y, p.ink);
-    canvas.text(m.artist, &artist, cfg::MEDIA_TEXT_X, cfg::ARTIST_Y, with_alpha(p.ink, 0.8));
+    let [title, artist] = marquee;
+    let (x, ink) = (cfg::MEDIA_TEXT_X, p.ink);
+    draw_marquee_text(canvas, am, title, m.title, style(cfg::TITLE_PX, true), x, cfg::TITLE_Y, text_w, ink);
+    let artist_style = style(cfg::ARTIST_PX, false);
+    draw_marquee_text(canvas, am, artist, m.artist, artist_style, x, cfg::ARTIST_Y, text_w, with_alpha(ink, 0.8));
     let middle = if m.playing { icons::PLAYER_PAUSE } else { icons::PLAYER_PLAY };
     for (k, (glyph, fill, action)) in [
         (icons::PLAYER_PREV, p.paper, Action::Previous),
@@ -335,8 +345,9 @@ mod tests {
         let mut canvas = RecordingCanvas::default();
         let mut regions = Regions::new();
         let view = MediaView { title: "Song", artist: "Band", cover: None, playing: true, progress: 0.4 };
+        let (mut am, mut marquee) = (AnimationManager::default(), Default::default());
         assert_eq!(
-            media(&mut canvas, &view, &mut regions),
+            media(&mut canvas, &view, &mut regions, &mut am, &mut marquee),
             (cfg::MEDIA_W + cfg::SHADOW_DX, cfg::MEDIA_H + cfg::SHADOW_DY)
         );
         let actions: Vec<Action> = regions.iter().map(|r| r.1).collect();

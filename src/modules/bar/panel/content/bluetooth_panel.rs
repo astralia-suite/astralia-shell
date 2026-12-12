@@ -1,5 +1,6 @@
 //! Bluetooth devices by state, the power toggle, and the pairing and confirm dialogs.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::base::input::{KeyEvent, KeyKind};
@@ -9,6 +10,7 @@ use crate::modules::bar::panel::core::widgets::{self, DeviceRow};
 use crate::render::canvas::{Canvas, FontFamily, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::icons;
+use crate::render::marquee::MarqueeTextState;
 use crate::render::text_field::{
     TextFieldResult, TextFieldState, text_field_backspace, text_field_handle_key, text_field_utf8_len,
 };
@@ -100,6 +102,8 @@ pub struct BluetoothPanel {
     code: TextFieldState,
     dialog_path: String,
     dialog_action: i32,
+    /// Scrolls each device's name, by device path.
+    marquees: HashMap<String, MarqueeTextState>,
 }
 
 impl BluetoothPanel {
@@ -113,6 +117,7 @@ impl BluetoothPanel {
             code: TextFieldState::default(),
             dialog_path: String::new(),
             dialog_action: 0,
+            marquees: HashMap::new(),
         }
     }
 
@@ -214,6 +219,14 @@ impl PanelContent for BluetoothPanel {
         let p = palette();
         let status = self.bluetooth.status().clone();
         let devices = self.bluetooth.devices();
+        let animations = &mut self.base.animations;
+        self.marquees.retain(|path, marquee| {
+            let keep = devices.iter().any(|d| &d.path == path);
+            if !keep {
+                animations.cancel_owner(marquee.owner);
+            }
+            keep
+        });
         let mut y = view.y - scroll;
         for (i, row) in bluetooth_rows(&status, &devices).into_iter().enumerate() {
             if i > 0 {
@@ -263,8 +276,8 @@ impl PanelContent for BluetoothPanel {
                 connected: d.connected,
                 busy: d.connecting,
                 can_forget: (d.paired || d.trusted) && !d.connected && !d.connecting,
-                marquee: None,
-                animations: None,
+                marquee: Some(self.marquees.entry(d.path.clone()).or_default()),
+                animations: Some(&mut self.base.animations),
             };
             let index = devices.iter().position(|x| x.path == d.path).map_or(-1, |i| i as i32);
             widgets::device_row(canvas, r, &mut device_row, paint, DEVICE, FORGET, index);

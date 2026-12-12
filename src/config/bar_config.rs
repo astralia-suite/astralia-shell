@@ -13,6 +13,8 @@ pub mod layout {
     pub const ICON_PX: f32 = 18.0;
     pub const TEXT_PX: i32 = 17;
     pub const LABEL_GAP: f32 = 10.0;
+    /// The widest an item's label grows; a longer one scrolls.
+    pub const LABEL_CAP: f32 = 200.0;
     pub const CAPSULE_GAP: f32 = 10.0;
     pub const ISLAND_PAD: f32 = 6.0;
     pub const DIVIDER_HEIGHT_RATIO: f32 = 0.4;

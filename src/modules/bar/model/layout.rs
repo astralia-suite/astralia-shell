@@ -3,7 +3,7 @@
 use super::zones::{STATUS_MEMBERS, Slot, SlotKind};
 use super::{Item, ItemView, Layout, Model};
 use crate::config::bar_config::layout as bar_layout;
-use crate::modules::bar::paint::chips::{DOT, icon_cell_extent};
+use crate::modules::bar::paint::chips::{DOT, icon_cell_extent, info_box, label_box};
 use crate::modules::bar::paint::style::IslandSpan;
 use crate::modules::bar::panel::core::panel_set::PanelAnchor;
 use crate::render::canvas::{Canvas, FontFamily, TextStyle};
@@ -35,19 +35,16 @@ struct Run {
 }
 
 fn cell_extent(view: &ItemView) -> f32 {
-    icon_cell_extent(view.icon_w, if view.label.is_empty() { 0.0 } else { view.label_w }, view.expand)
+    icon_cell_extent(view.icon_w, if view.label.is_empty() { 0.0 } else { label_box(view.label_w) }, view.expand)
 }
 
 impl Model {
-    /// Collapsed to the icon plus `expand` of the label; a two-line title is capped.
+    /// Collapsed to the icon plus `expand` of the label; labels and two-line titles are capped.
     pub(super) fn item_width(view: &ItemView, pad: f32) -> f32 {
         let collapsed = view.icon_w + 2.0 * pad;
-        let mut text = if view.detail_w > 0.0 { view.detail_w } else { view.label_w };
+        let mut text = if view.detail_w > 0.0 { info_box(view.detail_w, collapsed) } else { label_box(view.label_w) };
         if view.label.is_empty() || text <= 0.0 {
             return collapsed;
-        }
-        if view.detail_w > 0.0 {
-            text = text.min(bar_layout::WORKSPACE_INFO_CAP - collapsed - bar_layout::LABEL_GAP);
         }
         if view.lead_w > 0.0 {
             text += view.lead_w + bar_layout::LABEL_GAP;

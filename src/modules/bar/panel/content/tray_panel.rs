@@ -1,5 +1,6 @@
 //! The tray icon grid and, on a right click, the item's menu in a popup.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::base::input::{Button, KeyEvent, KeyKind};
@@ -9,6 +10,7 @@ use crate::modules::bar::panel::core::widgets;
 use crate::render::canvas::{Canvas, FontFamily, NO_IMAGE, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::icons;
+use crate::render::marquee::{MarqueeTextState, draw_marquee_text};
 use crate::render::sticker::{StickerStyle, sticker};
 use crate::render::theme::palette;
 use crate::render::tokens::{Color, WHITE, metrics};
@@ -74,6 +76,8 @@ pub struct TrayPanel {
     menu_anchor: Rect,
     hover_id: i32,
     hover_a: i32,
+    /// Scrolls each open menu entry's label, by entry id.
+    marquees: HashMap<i32, MarqueeTextState>,
 }
 
 impl TrayPanel {
@@ -89,6 +93,7 @@ impl TrayPanel {
             menu_anchor: Rect::default(),
             hover_id: -1,
             hover_a: -1,
+            marquees: HashMap::new(),
         }
     }
 
@@ -97,6 +102,9 @@ impl TrayPanel {
         self.path.clear();
         self.menu_anchor = Rect::default();
         (self.hover_id, self.hover_a) = (-1, -1);
+        for (_, marquee) in self.marquees.drain() {
+            self.base.animations.cancel_owner(marquee.owner);
+        }
     }
 
     /// The open item's whole menu, `None` while it is still loading.
@@ -215,6 +223,14 @@ impl PanelContent for TrayPanel {
         let x = r.x + cfg::TRAY_MENU_PAD;
         let width = r.w - 2.0 * cfg::TRAY_MENU_PAD;
         let mut y = r.y + cfg::TRAY_MENU_PAD;
+        let animations = &mut self.base.animations;
+        self.marquees.retain(|id, marquee| {
+            let keep = rows.iter().any(|row| row.entry.is_some_and(|e| e.id == *id));
+            if !keep {
+                animations.cancel_owner(marquee.owner);
+            }
+            keep
+        });
         for row in rows {
             let rr = Rect { x, y, w: width, h: row.height };
             y += row.height + cfg::TRAY_MENU_GAP;
@@ -260,11 +276,12 @@ impl PanelContent for TrayPanel {
                         }
                         text_x += glyph.w + cfg::TRAY_MENU_ROW_PAD;
                     }
-                    let label = TextStyle {
-                        max_width: ((rr.x + rr.w - text_x - cfg::TRAY_MENU_LABEL_OFFSET) as i32).max(0),
-                        ..TEXT_STYLE
-                    };
-                    widgets::text_in_row(canvas, &tray_strip_mnemonic(&e.label), &label, text_x, rr, color);
+                    let label = tray_strip_mnemonic(&e.label);
+                    let w = (rr.x + rr.w - text_x - cfg::TRAY_MENU_LABEL_OFFSET).max(0.0);
+                    let ty = rr.y + (rr.h - canvas.measure(&label, &TEXT_STYLE).h) / 2.0;
+                    let marquee = self.marquees.entry(e.id).or_default();
+                    let am = &mut self.base.animations;
+                    draw_marquee_text(canvas, am, marquee, &label, TEXT_STYLE, text_x, ty, w, color);
                     if !e.children.is_empty() {
                         let glyph = canvas.measure(icons::CHEVRON_RIGHT, &ICON_STYLE);
                         canvas.text(

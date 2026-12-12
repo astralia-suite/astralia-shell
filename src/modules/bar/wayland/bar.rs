@@ -354,7 +354,7 @@ impl Bar {
             frame.begin_group(Rect { x: 0.0, y: offset, w: width, h: height }, GroupOptions::default());
             let f = self.model.frame();
             frame_base(&mut frame, &style, &f, width, height);
-            paint(&mut frame, &self.model);
+            paint(&mut frame, &mut self.model);
             let layout = self.model.layout_ref();
             let hug = if cfg.bar_style == BarStyle::Okinami && !self.autohide.enabled {
                 self.controls.compositor.state().hug_radius_px as f32

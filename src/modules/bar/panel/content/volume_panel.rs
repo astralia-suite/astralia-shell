@@ -1,5 +1,6 @@
 //! Output and input sliders, per-application streams, and the default device pickers.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::base::input::{KeyEvent, KeyKind};
@@ -9,6 +10,7 @@ use crate::modules::bar::panel::core::widgets;
 use crate::render::canvas::{Canvas, FontFamily, TextStyle};
 use crate::render::geometry::Rect;
 use crate::render::glyphs;
+use crate::render::marquee::{MarqueeTextState, draw_marquee_text};
 use crate::render::theme::palette;
 use crate::render::tokens::Color;
 use crate::service::audio::{AudioNode, AudioNodeKind, AudioService};
@@ -95,8 +97,9 @@ fn level(node: &AudioNode) -> f32 {
     if node.muted { 0.0 } else { node.percent as f32 / 100.0 }
 }
 
-fn clipped(width: f32) -> TextStyle {
-    TextStyle { max_width: width.max(0.0) as i32, ..TEXT_STYLE }
+/// What a row's scrolling text is kept under: a label by its title, an app or device by its node.
+fn marquee_key(row: &VolumeRow) -> String {
+    if matches!(row.kind, VolumeRowKind::Label) { row.text.clone() } else { row.node.id.to_string() }
 }
 
 pub struct VolumePanel {
@@ -105,6 +108,8 @@ pub struct VolumePanel {
     selected: u32,
     dragging: u32,
     hovered: u32,
+    /// Scrolls each row's name, by `marquee_key`.
+    marquees: HashMap<String, MarqueeTextState>,
 }
 
 impl VolumePanel {
@@ -112,7 +117,7 @@ impl VolumePanel {
         let base = ContentBase::default();
         let notify = base.notifier();
         audio.changed.connect(move |_| notify());
-        VolumePanel { base, audio, selected: 0, dragging: 0, hovered: 0 }
+        VolumePanel { base, audio, selected: 0, dragging: 0, hovered: 0, marquees: HashMap::new() }
     }
 
     fn rows(&self) -> Vec<VolumeRow> {
@@ -142,7 +147,7 @@ impl VolumePanel {
         }
     }
 
-    fn paint_row(&self, canvas: &mut dyn Canvas, r: Rect, row: &VolumeRow, paint: &mut PanelPaint) {
+    fn paint_row(&mut self, canvas: &mut dyn Canvas, r: Rect, row: &VolumeRow, paint: &mut PanelPaint) {
         let p = palette();
         let node = &row.node;
         let node_region = |rect: Rect, id: i32, drag: bool| PanelRegion {
@@ -157,13 +162,20 @@ impl VolumePanel {
                 let title = canvas.measure(&row.text, &TEXT_STYLE);
                 widgets::text_in_row(canvas, &row.text, &TEXT_STYLE, r.x, r, p.text);
                 if !row.detail.is_empty() {
-                    let style = clipped(cfg::VOLUME_LABEL_CAP);
-                    widgets::text_in_row(
+                    let detail = format!("\u{2014} {}", row.detail);
+                    let y = r.y + (r.h - canvas.measure(&detail, &TEXT_STYLE).h) / 2.0;
+                    let marquee = self.marquees.entry(marquee_key(row)).or_default();
+                    let x = r.x + title.w + cfg::TIGHT_GAP;
+                    let am = &mut self.base.animations;
+                    draw_marquee_text(
                         canvas,
-                        &format!("\u{2014} {}", row.detail),
-                        &style,
-                        r.x + title.w + cfg::TIGHT_GAP,
-                        r,
+                        am,
+                        marquee,
+                        &detail,
+                        TEXT_STYLE,
+                        x,
+                        y,
+                        cfg::VOLUME_LABEL_CAP,
                         p.text_dim,
                     );
                 }
@@ -200,7 +212,9 @@ impl VolumePanel {
                 let size = canvas.measure(&percent, &TEXT_STYLE);
                 canvas.text(&percent, &TEXT_STYLE, percent_right - size.w, r.y, p.text_dim);
                 let name_right = percent_right - cfg::VOLUME_PERCENT_WIDTH - cfg::ROW_GAP;
-                canvas.text(&row.text, &clipped(name_right - r.x), r.x, r.y, p.text);
+                let marquee = self.marquees.entry(marquee_key(row)).or_default();
+                let am = &mut self.base.animations;
+                draw_marquee_text(canvas, am, marquee, &row.text, TEXT_STYLE, r.x, r.y, name_right - r.x, p.text);
                 let track = Rect {
                     x: r.x,
                     y: r.y + cfg::VOLUME_TEXT_ROW + cfg::VOLUME_APP_GAP,
@@ -231,14 +245,11 @@ impl VolumePanel {
                     );
                 }
                 let text_x = r.x + dot + cfg::ROW_ICON_GAP;
-                widgets::text_in_row(
-                    canvas,
-                    &row.text,
-                    &clipped(r.x + r.w - text_x),
-                    text_x,
-                    r,
-                    if row.selected { p.accent } else { p.text },
-                );
+                let y = r.y + (r.h - canvas.measure(&row.text, &TEXT_STYLE).h) / 2.0;
+                let color = if row.selected { p.accent } else { p.text };
+                let marquee = self.marquees.entry(marquee_key(row)).or_default();
+                let am = &mut self.base.animations;
+                draw_marquee_text(canvas, am, marquee, &row.text, TEXT_STYLE, text_x, y, r.x + r.w - text_x, color);
                 paint.push(node_region(r, DEVICE, false));
             }
         }
@@ -269,8 +280,17 @@ impl PanelContent for VolumePanel {
         (height - cfg::LIST_SPACING).max(0.0)
     }
     fn paint(&mut self, canvas: &mut dyn Canvas, view: Rect, scroll: f32, paint: &mut PanelPaint) {
+        let rows = self.rows();
+        let animations = &mut self.base.animations;
+        self.marquees.retain(|key, marquee| {
+            let keep = rows.iter().any(|row| &marquee_key(row) == key);
+            if !keep {
+                animations.cancel_owner(marquee.owner);
+            }
+            keep
+        });
         let mut y = view.y - scroll;
-        for row in self.rows() {
+        for row in rows {
             let r = Rect { x: view.x, y, w: view.w, h: row.height };
             y += row.height + cfg::LIST_SPACING;
             if r.y + r.h < view.y || r.y > view.y + view.h {

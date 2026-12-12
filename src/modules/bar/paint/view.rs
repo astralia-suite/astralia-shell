@@ -2,11 +2,13 @@
 
 use super::chips::{IconCell, chip_fill, paint_badge, paint_icon_label, paint_icon_row, paint_pill, paint_two_lines};
 use super::style::StyleSpec;
+use crate::base::animation::AnimationManager;
 use crate::config::bar_config::layout as bar_layout;
 use crate::modules::bar::model::zones::STATUS_MEMBERS;
 use crate::modules::bar::model::{Item, ItemView, Model, WorkspaceSlot};
 use crate::render::canvas::{Canvas, NO_IMAGE};
 use crate::render::geometry::Rect;
+use crate::render::marquee::MarqueeTextState;
 use crate::render::sticker::{StickerStyle, sticker};
 use crate::render::theme::palette;
 use crate::render::tokens::{self, Color, metrics, with_alpha};
@@ -37,36 +39,63 @@ fn workspace_fill(ws: &WorkspaceSlot, active: Color, occupied: Color, empty: Col
     }
 }
 
-fn paint_item(canvas: &mut dyn Canvas, style: &StyleSpec, view: &ItemView, id: Item) {
-    let Some(glyph) = view.glyph else { return };
-    if !view.visible || view.grouped || view.rect.w <= 0.0 {
+fn paint_item(
+    canvas: &mut dyn Canvas,
+    style: &StyleSpec,
+    view: &ItemView,
+    id: Item,
+    am: &mut AnimationManager,
+    marquee: &mut [MarqueeTextState; 2],
+) {
+    let Some(glyph) = view.glyph.filter(|_| view.visible && !view.grouped && view.rect.w > 0.0) else {
+        // Not drawn, so nothing of it scrolls.
+        for s in marquee.iter_mut().filter(|_| !view.grouped) {
+            crate::render::marquee::marquee_scroll_update(am, s, "", 0.0, 0.0);
+        }
         return;
-    }
+    };
     paint_pill(canvas, style, view.rect, view.tint.unwrap_or_else(|| function_fill(id, style)));
     if !view.detail.is_empty() || !view.lead.is_empty() {
-        paint_two_lines(canvas, style, view.rect, glyph, &view.lead, &view.label, &view.detail, view.expand);
+        paint_two_lines(
+            canvas,
+            style,
+            view.rect,
+            glyph,
+            &view.lead,
+            &view.label,
+            &view.detail,
+            view.expand,
+            am,
+            marquee,
+        );
     } else {
-        paint_icon_label(canvas, style, view.rect, glyph, &view.label, view.expand);
+        paint_icon_label(canvas, style, view.rect, glyph, &view.label, view.expand, am, &mut marquee[0]);
     }
     if view.alert {
         canvas.rounded(view.rect, metrics::RADIUS_WIDGET, palette().critical_alpha15, 0.0, Color::default());
     }
 }
 
-fn paint_status(canvas: &mut dyn Canvas, model: &Model) {
-    let layout = model.layout_ref();
-    if layout.status.w <= 0.0 {
-        return;
-    }
-    let cells: Vec<IconCell> = STATUS_MEMBERS
+fn paint_status(canvas: &mut dyn Canvas, model: &mut Model) {
+    let status = model.layout_ref().status;
+    let (style, items, am, marquee) = model.labels_mut();
+    let Ok(states) = marquee.get_disjoint_mut(STATUS_MEMBERS.map(|id| id as usize)) else { return };
+    let mut cells: Vec<IconCell> = STATUS_MEMBERS
         .iter()
-        .map(|&id| model.item(id))
-        .filter(|v| v.visible)
-        .filter_map(|v| {
-            Some(IconCell { glyph: v.glyph?, icon_w: v.icon_w, label: &v.label, label_w: v.label_w, amount: v.expand })
+        .zip(states)
+        .map(|(&id, [s, _])| (&items[id as usize], s))
+        .filter_map(|(v, marquee)| {
+            let glyph = v.glyph.filter(|_| v.visible && status.w > 0.0);
+            let Some(glyph) = glyph else {
+                crate::render::marquee::marquee_scroll_update(am, marquee, "", 0.0, 0.0);
+                return None;
+            };
+            Some(IconCell { glyph, icon_w: v.icon_w, label: &v.label, label_w: v.label_w, amount: v.expand, marquee })
         })
         .collect();
-    paint_icon_row(canvas, model.style(), layout.status, &cells, model.style().icon_gap);
+    if status.w > 0.0 {
+        paint_icon_row(canvas, style, status, &mut cells, style.icon_gap, am);
+    }
 }
 
 fn paint_workspaces(canvas: &mut dyn Canvas, model: &Model) {
@@ -124,10 +153,10 @@ fn paint_dock(canvas: &mut dyn Canvas, model: &Model) {
 }
 
 /// Everything over the frame base, in the order the frame overlay expects to cover.
-pub fn paint(canvas: &mut dyn Canvas, model: &Model) {
-    let style = model.style();
+pub fn paint(canvas: &mut dyn Canvas, model: &mut Model) {
+    let (style, items, am, marquee) = model.labels_mut();
     for id in Item::ALL {
-        paint_item(canvas, style, model.item(id), id);
+        paint_item(canvas, style, &items[id as usize], id, am, &mut marquee[id as usize]);
     }
     paint_status(canvas, model);
     paint_workspaces(canvas, model);
@@ -209,25 +238,26 @@ mod tests {
     #[test]
     fn bar_paint_ops() {
         // Items in `Item` order (logout, tray, media, time, date, workspace info), the status pill (empty),
-        // workspaces, the dock, then the dividers; the time draws its label and the workspace info its count, dot and name.
-        let flat = "GTE".repeat(3) + "GTTE" + "GTE" + "GTTTTE" + "RRRR" + "rrrrr";
+        // workspaces, the dock, then the dividers; the time draws its label and the collapsed workspace info its count and dot
+        // (its name is hidden, so not drawn).
+        let flat = "GTE".repeat(3) + "GTTE" + "GTE" + "GTTTE" + "RRRR" + "rrrrr";
         for style in [BarStyle::Continuous, BarStyle::Okinami] {
-            let (m, mut canvas) = model(style);
-            paint(&mut canvas, &m);
+            let (mut m, mut canvas) = model(style);
+            paint(&mut canvas, &mut m);
             assert_eq!(signature(&canvas), flat, "{style:?}");
             assert!(canvas.count(OpKind::Image) <= m.dock().len());
         }
         // Pop: a three-layer sticker pill under every item, badge and the dock, and no dividers.
-        let pop = "RRRGTE".repeat(3) + "RRRGTTE" + "RRRGTE" + "RRRGTTTTE" + "RRRTRRRT" + "RRR";
-        let (m, mut canvas) = model(BarStyle::Pop);
-        paint(&mut canvas, &m);
+        let pop = "RRRGTE".repeat(3) + "RRRGTTE" + "RRRGTE" + "RRRGTTTE" + "RRRTRRRT" + "RRR";
+        let (mut m, mut canvas) = model(BarStyle::Pop);
+        paint(&mut canvas, &mut m);
         assert_eq!(signature(&canvas), pop);
     }
 
     #[test]
     fn bar_interaction_paints() {
-        let (m, mut canvas) = model(BarStyle::Continuous);
-        paint(&mut canvas, &m);
+        let (mut m, mut canvas) = model(BarStyle::Continuous);
+        paint(&mut canvas, &mut m);
         assert!(
             canvas.count(OpKind::Text) >= 4 && canvas.count(OpKind::Rect) >= 1,
             "painting draws glyphs and dividers"

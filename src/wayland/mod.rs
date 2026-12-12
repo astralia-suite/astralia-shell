@@ -53,6 +53,8 @@ use crate::config::settings::{Config, bar_disabled_for, notifications_enabled_fo
 use crate::modules::bar::model::Sources;
 use crate::modules::bar::panel::content::PanelSources;
 use crate::modules::bar::wayland::bar::{Bar, BarPress, Controls};
+use crate::modules::desktop::wallpaper::wayland::{MenuPick, Wallpaper};
+use crate::modules::desktop::wallpaper_select::wayland::WallpaperSelect;
 use crate::modules::desktop::widgets::wayland::Desktop;
 use crate::modules::launcher::wayland::Launcher;
 use crate::modules::logout::wayland::Logout;
@@ -64,8 +66,6 @@ use crate::modules::overview::wayland::{CAPTURE_INTERVAL, Overview};
 use crate::modules::polkit::wayland::Polkit;
 use crate::modules::rain::wayland::Rain;
 use crate::modules::settings::wayland::{self as settings_host, Settings};
-use crate::modules::desktop::wallpaper::wayland::{MenuPick, Wallpaper};
-use crate::modules::desktop::wallpaper_select::wayland::WallpaperSelect;
 use crate::service::Services;
 use crate::service::audio::AudioKind;
 use crate::service::network::network_visible_count;

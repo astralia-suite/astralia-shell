@@ -20,6 +20,7 @@ use crate::modules::bar::panel::core::panel_set::PanelAnchor;
 use crate::render::geometry::Rect;
 use crate::render::glyphs;
 use crate::render::icons;
+use crate::render::marquee::MarqueeTextState;
 use crate::render::theme::palette;
 use crate::render::tokens::Color;
 use crate::service::audio::AudioService;
@@ -212,6 +213,8 @@ pub struct Model {
     expand: [Value; ITEM_COUNT],
     measured_glyph: [Option<&'static str>; ITEM_COUNT],
     measured_label: [String; ITEM_COUNT],
+    /// Scrolls each item's label and, for two-line items, its second line.
+    marquee: [[MarqueeTextState; 2]; ITEM_COUNT],
     workspaces: Vec<WorkspaceSlot>,
     grow: HashMap<i32, Value>,
     was_active: HashMap<i32, bool>,
@@ -255,6 +258,7 @@ impl Model {
             expand: std::array::from_fn(|_| animation::value(0.0)),
             measured_glyph: [None; ITEM_COUNT],
             measured_label: std::array::from_fn(|_| String::new()),
+            marquee: std::array::from_fn(|_| Default::default()),
             workspaces: Vec::new(),
             grow: HashMap::new(),
             was_active: HashMap::new(),
@@ -599,6 +603,14 @@ impl Model {
 
     pub fn dock(&self) -> &[DockSlot] {
         &self.dock
+    }
+
+    /// The style and item views with the animations and marquee states their labels scroll by,
+    /// borrowed together for painting.
+    pub fn labels_mut(
+        &mut self,
+    ) -> (&StyleSpec, &[ItemView; ITEM_COUNT], &mut AnimationManager, &mut [[MarqueeTextState; 2]; ITEM_COUNT]) {
+        (&self.style, &self.items, &mut self.animations, &mut self.marquee)
     }
 
     pub fn layout_ref(&self) -> &Layout {

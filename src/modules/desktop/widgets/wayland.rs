@@ -315,12 +315,16 @@ impl Desktop {
     }
 
     /// Paints every widget and updates the input region; true when a size changed and another frame
-    /// is due to paint it in place.
+    /// is due to paint it in place, or text is scrolling.
     pub fn draw(&mut self, egl: &Egl, renderer: &mut Renderer, compositor: &CompositorState) -> bool {
         if self.ticker.due.replace(false) {
             for w in &self.widgets {
                 w.face.refresh();
             }
+        }
+        let now = self.window.frame_time();
+        for w in &mut self.widgets {
+            w.face.tick(now);
         }
         if !self.window.begin(egl, renderer) {
             return false;
@@ -342,7 +346,8 @@ impl Desktop {
             let size = w.face.paint(&mut frame, &mut w.regions);
             frame.end_group();
             // A new size moves a scaled or turned widget's centre, so it is painted again in place.
-            resized |= size != w.size;
+            // Scrolling text keeps the frames coming until it stops.
+            resized |= size != w.size || w.face.animating();
             w.size = size;
         }
         if let Some(edit) = &self.edit {

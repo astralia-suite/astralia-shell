@@ -8,12 +8,15 @@ pub mod wayland;
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Instant;
 
+use crate::base::animation::AnimationManager;
 use crate::base::wall_clock::now_tm;
 use crate::config::settings::{WidgetKind, WidgetSpec};
 use crate::modules::bar::panel::content::PanelSources;
 use crate::render::canvas::Canvas;
 use crate::render::geometry::Rect;
+use crate::render::marquee::MarqueeTextState;
 use crate::render::theme::palette;
 use crate::service::media::{MediaPlayback, MediaService, media_is_local_art};
 use crate::service::telemetry::Telemetry;
@@ -28,9 +31,18 @@ pub fn widget_at(cards: &[Rect], x: f64, y: f64) -> Option<usize> {
 pub enum Face {
     Clock,
     Calendar,
-    Media(Rc<MediaService>),
+    /// Owns what scrolls its title and artist, so dropping the widget stops the scroll.
+    Media {
+        media: Rc<MediaService>,
+        animations: AnimationManager,
+        marquee: [MarqueeTextState; 2],
+    },
     Sysmon(Rc<RefCell<Telemetry>>),
-    Sticker { path: String, w: f32, h: f32 },
+    Sticker {
+        path: String,
+        w: f32,
+        h: f32,
+    },
 }
 
 impl Face {
@@ -39,7 +51,11 @@ impl Face {
         Some(match spec.kind {
             WidgetKind::Clock => Face::Clock,
             WidgetKind::Calendar => Face::Calendar,
-            WidgetKind::Media => Face::Media(sources.media.clone()?),
+            WidgetKind::Media => Face::Media {
+                media: sources.media.clone()?,
+                animations: AnimationManager::default(),
+                marquee: Default::default(),
+            },
             WidgetKind::Sysmon => Face::Sysmon(sources.telemetry.clone()?),
             WidgetKind::Sticker => Face::Sticker { path: spec.path.clone(), w: spec.w, h: spec.h },
         })
@@ -50,24 +66,36 @@ impl Face {
         !matches!(self, Face::Calendar | Face::Sticker { .. })
     }
 
+    /// Advances its animations to `now`.
+    pub fn tick(&mut self, now: Instant) {
+        if let Face::Media { animations, .. } = self {
+            animations.tick(now);
+        }
+    }
+
+    /// Whether it has animations still running, which need another frame.
+    pub fn animating(&self) -> bool {
+        matches!(self, Face::Media { animations, .. } if animations.has_active())
+    }
+
     /// Fetches what changed since the last tick: the track position, the system stats.
     pub fn refresh(&self) {
         match self {
-            Face::Media(media) => media.poll_position(),
+            Face::Media { media, .. } => media.poll_position(),
             Face::Sysmon(telemetry) => telemetry.borrow_mut().poll(),
             _ => {}
         }
     }
 
     /// Draws at the origin, records tappable regions and returns the size.
-    pub fn paint(&self, canvas: &mut dyn Canvas, regions: &mut Regions) -> (f32, f32) {
+    pub fn paint(&mut self, canvas: &mut dyn Canvas, regions: &mut Regions) -> (f32, f32) {
         match self {
             Face::Clock => view::clock(canvas, &now_tm()),
             Face::Calendar => {
                 let tm = now_tm();
                 view::calendar(canvas, tm.tm_year + 1900, tm.tm_mon, tm.tm_mday)
             }
-            Face::Media(media) => {
+            Face::Media { media, animations, marquee } => {
                 let status = media.status().clone();
                 let t = &status.track;
                 let cover =
@@ -82,7 +110,7 @@ impl Face {
                 let artist = if status.has_player { t.artist.as_str() } else { "" };
                 let m =
                     MediaView { title, artist, cover, playing: status.playback == MediaPlayback::Playing, progress };
-                view::media(canvas, &m, regions)
+                view::media(canvas, &m, regions, animations, marquee)
             }
             Face::Sysmon(telemetry) => {
                 let p = palette();
@@ -103,7 +131,7 @@ impl Face {
     }
 
     pub fn activate(&self, action: Action) {
-        let Face::Media(media) = self else { return };
+        let Face::Media { media, .. } = self else { return };
         match action {
             Action::Previous => media.previous(),
             Action::PlayPause => media.play_pause(),
