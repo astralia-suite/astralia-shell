@@ -226,6 +226,32 @@ impl Overlay {
         if self.state.open || (self.window.is_some() && self.state.output.as_ref() == Some(output)) {
             return;
         }
+        self.rebind(egl, compositor, layer_shell, qh, output, output_name);
+    }
+
+    /// Moves an open overlay to `output`: a new surface there, reopened without a fade once it configures.
+    pub fn retarget(
+        &mut self,
+        egl: &Egl,
+        compositor: &CompositorState,
+        layer_shell: &LayerShell,
+        qh: &QueueHandle<State>,
+        output: &WlOutput,
+        output_name: &str,
+    ) {
+        self.rebind(egl, compositor, layer_shell, qh, output, output_name);
+        self.pending_fade = Some(false);
+    }
+
+    fn rebind(
+        &mut self,
+        egl: &Egl,
+        compositor: &CompositorState,
+        layer_shell: &LayerShell,
+        qh: &QueueHandle<State>,
+        output: &WlOutput,
+        output_name: &str,
+    ) {
         if self.window.is_some() {
             ::log::info!("panel: {} retargeting to '{output_name}'", self.namespace);
         }

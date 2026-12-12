@@ -950,6 +950,7 @@ impl State {
                 if let Some(overview) = &mut self.overlays.overview {
                     overview.key(&self.compositor, &event);
                 }
+                self.follow_overview();
                 self.request_overlay_frame(OverlayId::Overview);
             }
             KeyRoute::Overlay(OverlayId::WallpaperSelect) => {
@@ -1085,7 +1086,7 @@ impl State {
         overview.toggle(&self.compositor, &m.name, by_widget);
         if opening && overview.is_open() {
             let armed = self.handle.insert_source(Timer::from_duration(CAPTURE_INTERVAL), |_, _, state: &mut State| {
-                if !state.overlays.overview.as_ref().is_some_and(Overview::is_open) {
+                if !state.overlays.overview.as_ref().is_some_and(Overview::is_open_or_pending) {
                     return TimeoutAction::Drop;
                 }
                 state.request_overlay_frame(OverlayId::Overview);
@@ -1096,6 +1097,24 @@ impl State {
             }
         }
         self.request_overlay_frame(OverlayId::Overview);
+    }
+
+    /// Moves the open overview to the monitor whose workspace it just focused in the global view.
+    fn follow_overview(&mut self) {
+        let Some(overview) = &mut self.overlays.overview else {
+            return;
+        };
+        let Some(name) = overview.take_follow() else {
+            return;
+        };
+        let Some(m) = self.monitors.iter().find(|m| m.name == name) else {
+            return;
+        };
+        overview.overlay.retarget(&self.egl, &self.compositor, &self.layer_shell, &self.qh, &m.output, &m.name);
+        overview.overlay.set_scale(m.scale);
+        overview.follow_to(&m.name);
+        self.request_overlay_frame(OverlayId::Overview);
+        self.redraw.all();
     }
 
     /// Opens the picker on the target monitor, on the column under the pointer, or fades it out.
@@ -1436,6 +1455,7 @@ impl State {
                     _ => return,
                 }
                 self.pointer.set_cursor(overview.wants_hand());
+                self.follow_overview();
             }
             OverlayId::WallpaperSelect => {
                 let Some(picker) = &mut self.overlays.wallpaper_select else {

@@ -37,6 +37,8 @@ pub struct Overview {
     /// A closed overlay still shows its last frame until it draws once more.
     stale: bool,
     hover_clickable: bool,
+    /// Moving to another output: the next configure retargets the model instead of opening it.
+    migrating: bool,
 }
 
 impl Overview {
@@ -52,11 +54,29 @@ impl Overview {
             opened_by_widget: false,
             stale: false,
             hover_clickable: false,
+            migrating: false,
         }
     }
 
     pub fn is_open(&self) -> bool {
         self.overlay.is_open()
+    }
+
+    /// Open, or reopening on another output after `follow_to`.
+    pub fn is_open_or_pending(&self) -> bool {
+        self.overlay.is_open_or_pending()
+    }
+
+    /// The output to move to, once after a global-view focus on another output's block.
+    pub fn take_follow(&mut self) -> Option<String> {
+        if self.overlay.is_open() { self.model.take_follow() } else { None }
+    }
+
+    /// Records the move to `output`; the caller has retargeted the overlay there.
+    pub fn follow_to(&mut self, output: &str) {
+        self.output = output.to_string();
+        self.hover_clickable = false;
+        self.migrating = true;
     }
 
     /// Open on `output` from the bar's workspace info item.
@@ -112,7 +132,11 @@ impl Overview {
 
     pub fn configure(&mut self, egl: &Egl, wl: &CompositorState, width: i32, height: i32) {
         if self.overlay.configure(egl, wl, width, height) {
-            self.model.open(&self.output, width as f32, height as f32);
+            if std::mem::take(&mut self.migrating) {
+                self.model.retarget(&self.output, width as f32, height as f32);
+            } else {
+                self.model.open(&self.output, width as f32, height as f32);
+            }
         }
     }
 

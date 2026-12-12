@@ -36,6 +36,8 @@ pub struct Cell {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Layout {
     pub panels: Vec<Rect>,
+    /// The monitor of each panel in the global view; empty otherwise.
+    pub monitors: Vec<String>,
     pub scale: f32,
     pub cells: Vec<Cell>,
 }
@@ -111,6 +113,8 @@ pub struct Model {
     sequence_done: Rc<std::cell::Cell<bool>>,
     closed: bool,
     close_requested: bool,
+    /// The monitor to move to after a global-view focus landed on another monitor's block.
+    follow: Option<String>,
     open: bool,
     global_mode: bool,
     output_name: String,
@@ -148,6 +152,7 @@ impl Model {
             sequence_done: Rc::default(),
             closed: false,
             close_requested: false,
+            follow: None,
             open: false,
             global_mode: false,
             output_name: String::new(),
@@ -207,6 +212,7 @@ impl Model {
         self.selected = self.active_workspace(output_name);
         self.group = page_of(self.grid(), self.selected);
         self.global_mode = false;
+        self.follow = None;
         self.dragging = false;
         self.open = true;
         self.closed = false;
@@ -214,6 +220,20 @@ impl Model {
         self.indicator_visible = false;
         self.sequence_done.set(false);
         self.sequence.open(&mut self.animations);
+    }
+
+    /// Moves an open overview to `output_name`, keeping the view, selection and scroll as they are.
+    pub fn retarget(&mut self, output_name: &str, width: f32, height: f32) {
+        self.output_name = output_name.to_string();
+        self.width = width;
+        self.height = height;
+        self.dragging = false;
+        self.indicator_tracking = false;
+    }
+
+    /// The monitor the overview should move to, once after a focus on another monitor's block.
+    pub fn take_follow(&mut self) -> Option<String> {
+        self.follow.take()
     }
 
     /// Plays the grid out and the scroll away; the overview stays open until that ends.
@@ -377,6 +397,7 @@ impl Model {
                 let x = ((m.x - min_x) * f64::from(grid.columns) * f64::from(scale)) as f32 + steps_x[i] * gap_x;
                 let y = ((m.y - min_y) * f64::from(grid.rows) * f64::from(scale)) as f32 + steps_y[i] * gap_y;
                 let group = page_of(grid, active_workspace(&state, &m.name));
+                layout.monitors.push(m.name.clone());
                 blocks.push(make_block(area.width, area.height, group, scale, x, y));
             }
         } else {
@@ -584,6 +605,14 @@ impl Model {
             self.compositor.move_workspace_in(workspace, self.global_mode);
         } else {
             self.compositor.focus_workspace(workspace, self.global_mode);
+            if self.global_mode {
+                let per_page = self.grid().per_page() as usize;
+                let block = self.layout.cells.iter().position(|c| c.workspace == workspace).map(|i| i / per_page);
+                self.follow = block
+                    .and_then(|b| self.layout.monitors.get(b))
+                    .filter(|m| **m != self.output_name)
+                    .cloned();
+            }
         }
     }
 

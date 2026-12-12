@@ -515,3 +515,43 @@ fn overview_staged_view() {
     view::paint(&mut gone, &mut model, &mut no_art());
     assert!(gone.count(OpKind::Text) == 0 && model.scroll() == 1.0, "the grid is gone before the scroll rolls up");
 }
+
+#[test]
+fn overview_follow() {
+    let _instant = InstantGuard::new();
+    let two = Rc::new(FakeCompositor::default());
+    {
+        let mut s = two.state.borrow_mut();
+        s.monitors = vec![monitor(1, "A", 0.0, 0.0, 1920.0, 1080.0), monitor(2, "B", 1920.0, 0.0, 1920.0, 1080.0)];
+        s.focused_monitor = "A".into();
+    }
+    set_active(&two, "A", 1);
+    set_active(&two, "B", 11);
+    let mut model = Model::new(two.clone());
+    model.open("A", 1920.0, 1080.0);
+    model.sync(1920.0, 1080.0);
+    model.key(&plain(KeyKind::Tab));
+    model.sync(1920.0, 1080.0);
+    let at = |model: &Model, workspace: i32| {
+        let r = model.layout().cells.iter().find(|c| c.workspace == workspace).unwrap().rect;
+        (f64::from(r.x) + 2.0, f64::from(r.y) + 2.0)
+    };
+
+    let (x, y) = at(&model, 2);
+    model.press(x, y, false, false);
+    assert_eq!(model.take_follow(), None, "a cell on the own monitor stays");
+    let (x, y) = at(&model, 12);
+    model.press(x, y, true, false);
+    assert_eq!(model.take_follow(), None, "a swap stays");
+    model.press(x, y, false, false);
+    assert!(two.last() == "focus 12 global", "the click focuses globally");
+    assert_eq!(model.take_follow().as_deref(), Some("B"), "a focus on another monitor's block follows it");
+    assert_eq!(model.take_follow(), None, "the follow is taken once");
+
+    model.retarget("B", 1920.0, 1080.0);
+    model.sync(1920.0, 1080.0);
+    assert!(model.global_mode() && model.is_open(), "the move keeps the global view open");
+    let (x, y) = at(&model, 3);
+    model.press(x, y, false, false);
+    assert_eq!(model.take_follow().as_deref(), Some("A"), "and follows back");
+}
