@@ -342,13 +342,21 @@ impl Model {
         let mut layout = Layout::default();
         let mut blocks = Vec::new();
         let state = self.compositor.state();
+        // A monitor on a named workspace (no numeric id) has no page; without this filter
+        // `active_workspace` falls back to the focused monitor and the two blocks duplicate.
+        let ms: Vec<CompositorMonitor> = state
+            .monitors
+            .iter()
+            .filter(|m| state.by_monitor.get(&m.name).is_some_and(|w| w.active_id >= 1))
+            .cloned()
+            .collect();
 
-        if self.global_mode && !state.monitors.is_empty() {
+        if self.global_mode && !ms.is_empty() {
             let gap_x = spacing * (columns - 1.0) + pad * 2.0 + cfg::GLOBAL_BLOCK_SPACING + scroll_style.reach() * 2.0;
             let gap_y = spacing * (rows - 1.0) + pad * 2.0 + cfg::GLOBAL_BLOCK_SPACING + scroll_style.overhang * 2.0;
             let frame_x = 2.0 * (pad + cfg::MARGIN + scroll_style.reach());
             let frame_y = 2.0 * (pad + cfg::MARGIN);
-            let ms = &state.monitors;
+            let ms = &ms;
             let steps_x = separation_steps(ms, |m| m.x, 0);
             let steps_y = separation_steps(ms, |m| m.y, 1);
             let min_x = ms.iter().map(|m| m.x).fold(ms[0].x, f64::min);

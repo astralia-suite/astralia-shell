@@ -204,13 +204,17 @@ fn overview_layout() {
     }
     set_active(&two, "A", 1);
     set_active(&two, "B", 11);
-    let mut global = Model::new(two);
+    let mut global = Model::new(two.clone());
     global.open("A", 1920.0, 1080.0);
     global.key(&plain(KeyKind::Tab));
     assert!(global.global_mode(), "tab switches to the global view");
     global.sync(1920.0, 1080.0);
     assert!(global.layout().panels.len() == 2 && global.layout().cells.len() == 10, "one block per monitor");
     assert_eq!(global.layout().cells[5].workspace, 11, "each block shows its own page");
+    two.state.borrow_mut().monitors.push(monitor(3, "C", 3840.0, 0.0, 1920.0, 1080.0));
+    set_active(&two, "C", -1);
+    global.sync(1920.0, 1080.0);
+    assert_eq!(global.layout().panels.len(), 2, "a monitor on a named workspace gets no duplicate block");
     global.key(&plain(KeyKind::Tab));
     assert!(!global.global_mode(), "tab switches back");
 }
