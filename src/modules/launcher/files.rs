@@ -66,18 +66,39 @@ pub fn elide_middle(s: &str, max_chars: usize) -> String {
     format!("{start}…{end}")
 }
 
-/// An `fd --glob` pattern: a bare word matches anywhere in a name, a path anywhere below the root.
+/// An `fd --glob --full-path` pattern: each `/`-separated part matches anywhere in its own name.
 pub fn to_glob_pattern(query: &str) -> String {
+    let parts: Vec<String> =
+        query.split('/').map(|p| p.trim_matches(' ')).filter(|p| !p.is_empty()).map(|p| format!("*{p}*")).collect();
+    if parts.is_empty() { String::new() } else { format!("**/{}", parts.join("/")) }
+}
+
+/// A query split on `/`: the name's parts, the parts of each folder above it (nearest last), and
+/// whether a trailing `/` asks for folders only.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PathQuery {
+    pub parents: Vec<Vec<String>>,
+    pub name: Vec<String>,
+    pub dirs_only: bool,
+}
+
+pub fn parse_path_query(query: &str) -> PathQuery {
     let q = query.trim_matches(' ');
-    if q.is_empty() {
-        String::new()
-    } else if q.starts_with("**/") || q.starts_with('/') {
-        q.to_string()
-    } else if q.contains('/') {
-        format!("**/{q}")
-    } else {
-        format!("**/*{q}*")
+    let mut parts: Vec<Vec<String>> = q.split('/').map(split_query_parts).filter(|p| !p.is_empty()).collect();
+    let name = parts.pop().unwrap_or_default();
+    PathQuery { parents: parts, name, dirs_only: q.ends_with('/') }
+}
+
+/// The name's score when each folder part matches the direct parent at its depth, else negative.
+pub fn score_path_query(path: &str, is_dir: bool, q: &PathQuery) -> f32 {
+    if q.dirs_only && !is_dir {
+        return -1.0;
     }
+    let lower = to_lower(path);
+    let mut names = lower.trim_end_matches('/').rsplit('/');
+    let score = score_parts(names.next().unwrap_or(""), &q.name);
+    let parents_match = q.parents.iter().rev().all(|p| names.next().is_some_and(|n| score_parts(n, p) >= 0.0));
+    if parents_match { score } else { -1.0 }
 }
 
 /// The lowercase query, split on `*` into the parts a name must contain in order.
@@ -93,6 +114,7 @@ pub fn split_query_parts(query: &str) -> Vec<String> {
     q.split('*').map(|p| p.trim_matches(' ')).filter(|p| !p.is_empty()).map(String::from).collect()
 }
 
+#[cfg(test)]
 pub fn score_path(name: &str, query: &str) -> f32 {
     score_parts(&to_lower(name), &split_query_parts(query))
 }
@@ -204,10 +226,25 @@ mod tests {
     #[test]
     fn launcher_path_scoring() {
         assert_eq!(to_glob_pattern(" notes "), "**/*notes*", "glob wraps a bare word");
-        assert_eq!(to_glob_pattern("a/b"), "**/a/b", "glob anchors a path");
-        assert_eq!(to_glob_pattern("/abs/path"), "/abs/path", "glob keeps an absolute path");
-        assert_eq!(to_glob_pattern("**/already"), "**/already", "glob keeps an anchored pattern");
-        assert!(to_glob_pattern("").is_empty(), "empty glob");
+        assert_eq!(to_glob_pattern("proj/rep"), "**/*proj*/*rep*", "glob wraps each path part");
+        assert_eq!(to_glob_pattern("/proj/"), "**/*proj*", "glob drops empty parts");
+        assert!(to_glob_pattern("").is_empty() && to_glob_pattern(" / ").is_empty(), "empty glob");
+        let q = parse_path_query("Proj/ a*b /c");
+        assert!(q.parents == [vec!["proj"], vec!["a", "b"]] && q.name == ["c"] && !q.dirs_only, "path query parts");
+        let q = parse_path_query("/proj/");
+        assert!(q.parents.is_empty() && q.name == ["proj"] && q.dirs_only, "trailing slash is folders only");
+        let q = parse_path_query("proj/rep");
+        assert!(score_path_query("/h/Projects/report.pdf", false, &q) > 0.0, "direct parent matches");
+        assert_eq!(
+            score_path_query("/h/Projects/report.pdf", false, &q),
+            score_path("report.pdf", "rep"),
+            "a path query scores by the name"
+        );
+        assert!(score_path_query("/h/Projects/old/report.pdf", false, &q) < 0.0, "a farther folder does not match");
+        assert!(score_path_query("/report.pdf", false, &q) < 0.0, "too few folders do not match");
+        let q = parse_path_query("proj/");
+        assert!(score_path_query("/h/Projects/", true, &q) > 0.0, "folders-only keeps a folder");
+        assert!(score_path_query("/h/projects.txt", false, &q) < 0.0, "folders-only drops a file");
         assert_eq!(split_query_parts("Foo * bar"), ["foo", "bar"], "query splits on *");
         assert_eq!(split_query_parts("hello"), ["hello"], "single part");
         assert!(split_query_parts("").is_empty(), "no parts");

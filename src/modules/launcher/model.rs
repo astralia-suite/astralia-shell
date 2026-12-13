@@ -21,7 +21,8 @@ use crate::service::runtime;
 use super::apps::search_apps;
 use super::desktop_entry::{DesktopEntry, desktop_entry_stamp, scan_desktop_entries};
 use super::files::{
-    FileEntry, collapse_home, fd_search_argv, fd_search_parse_output, list_directory, score_path, to_glob_pattern,
+    FileEntry, collapse_home, fd_search_argv, fd_search_parse_output, list_directory, parse_path_query,
+    score_path_query, to_glob_pattern,
 };
 use super::index::{FileIndex, file_index_build, file_index_search};
 use super::launch::{launch_app, launch_non_drun, launch_submenu_action};
@@ -481,9 +482,14 @@ impl Model {
             return;
         }
         let pattern = to_glob_pattern(&self.search_query);
+        if pattern.is_empty() {
+            self.publish(&[]);
+            return;
+        }
+        let kinds: &[bool] = if parse_path_query(&self.search_query).dirs_only { &[true] } else { &[true, false] };
         self.searching = true;
-        self.pending_searches = 2;
-        for dirs in [true, false] {
+        self.pending_searches = kinds.len() as u32;
+        for &dirs in kinds {
             let mut argv = fd_search_argv(&pattern, &self.search_root, dirs, cfg::MAX_RESULTS, -1, true);
             argv[0] = self.fd_program.to_string();
             let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
@@ -509,11 +515,12 @@ impl Model {
 
     fn finish_search(&mut self) {
         self.searching = false;
+        let query = parse_path_query(&self.search_query);
         let mut files = Vec::new();
         for dirs in [true, false] {
             let output = if dirs { &self.dirs_output } else { &self.files_output };
             for mut file in fd_search_parse_output(output, dirs) {
-                file.score = score_path(&file.name, &self.search_query);
+                file.score = score_path_query(&file.path, dirs, &query);
                 if file.score >= 0.0 {
                     files.push(file);
                 }

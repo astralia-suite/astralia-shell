@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::files::{FileEntry, basename_of, score_parts, split_query_parts};
+use super::files::{FileEntry, basename_of, parse_path_query, score_parts};
 use super::visits::{VisitStore, visit_store_file_key};
 
 pub const NO_PARENT: u32 = u32::MAX;
@@ -98,6 +98,17 @@ pub fn file_index_path(index: &FileIndex, node: u32) -> String {
     path
 }
 
+/// Whether each folder part, nearest last, matches the direct ancestor at its depth.
+// ponytail: folders above the index root never match; check the root's own path if that matters.
+fn parents_match(index: &FileIndex, mut at: u32, parents: &[Vec<String>]) -> bool {
+    parents.iter().rev().all(|p| {
+        let Some(node) = index.nodes.get(at as usize) else { return false };
+        at = node.parent;
+        let start = node.name_offset as usize;
+        score_parts(&index.lower[start..start + usize::from(node.name_length)], p) >= 0.0
+    })
+}
+
 struct Candidate {
     node: u32,
     visits: i32,
@@ -107,7 +118,8 @@ struct Candidate {
 /// The best folders, then the best files, whose basename holds the query's parts in order; at
 /// most `max_results` of each, visited ones first.
 pub fn file_index_search(index: &FileIndex, query: &str, visits: &VisitStore, max_results: usize) -> Vec<FileEntry> {
-    let parts = split_query_parts(query);
+    let q = parse_path_query(query);
+    let parts = &q.name;
     if parts.is_empty() || max_results == 0 {
         return Vec::new();
     }
@@ -123,8 +135,8 @@ pub fn file_index_search(index: &FileIndex, query: &str, visits: &VisitStore, ma
         let node = &index.nodes[i];
         let start = node.name_offset as usize;
         let end = start + usize::from(node.name_length);
-        let score = score_parts(&lower[start..end], &parts);
-        if score >= 0.0 {
+        let score = score_parts(&lower[start..end], parts);
+        if score >= 0.0 && (node.is_dir || !q.dirs_only) && parents_match(index, node.parent, &q.parents) {
             let count = if visited.contains(index.name(node)) {
                 visits.get(&visit_store_file_key(&file_index_path(index, i as u32)))
             } else {
@@ -207,10 +219,16 @@ mod tests {
         );
         assert_eq!(file_index_search(&index, "rep*pdf", &visits, 20).len(), 1, "ordered parts match");
         assert!(file_index_search(&index, "pdf*rep", &visits, 20).is_empty(), "parts out of order do not match");
-        assert!(
-            file_index_search(&index, "Projects/report", &visits, 20).is_empty(),
-            "a query with a slash matches no basename"
-        );
+        let found = file_index_search(&index, "projects/REPORT", &visits, 20);
+        assert!(found.len() == 1 && found[0].name == "report.pdf", "a folder part matches the direct parent");
+        let found = file_index_search(&index, "proj/hidden/secret", &visits, 20);
+        assert!(found.len() == 1 && found[0].name == "secret_report.txt", "folder parts chain up");
+        assert!(file_index_search(&index, "proj/secret", &visits, 20).is_empty(), "a farther folder does not match");
+        assert!(file_index_search(&index, "notes/report", &visits, 20).is_empty(), "a wrong parent does not match");
+        let dirs = file_index_search(&index, "proj/", &visits, 20);
+        assert!(dirs.len() == 1 && dirs[0].name == "Projects", "a trailing slash keeps folders only");
+        let files = file_index_search(&index, "rep/", &visits, 20);
+        assert!(files.is_empty(), "a trailing slash drops files");
         assert!(file_index_search(&index, "", &visits, 20).is_empty(), "an empty query finds nothing");
 
         let notes = file_index_search(&index, "notes", &visits, 1);
