@@ -136,7 +136,12 @@ pub fn launch_submenu_action(entry: &SubmenuEntry, visits: &mut VisitStore) {
         }
         _ => return,
     }
-    visits.record(&visit_store_file_key(&entry.path));
+    // Directories are keyed with a trailing slash, as search results give them.
+    let path = match entry.action {
+        SubmenuAction::FileOpen => entry.path.clone(),
+        _ => format!("{}/", entry.path.trim_end_matches('/')),
+    };
+    visits.record(&visit_store_file_key(&path));
 }
 
 pub fn launch_app(entry: &DesktopEntry, visits: &mut VisitStore) {
