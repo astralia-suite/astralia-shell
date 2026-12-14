@@ -13,15 +13,34 @@ use super::bars::Bars;
 use super::shaders::Colors;
 use super::sphere::Sphere;
 use crate::config::settings::{VisualizerParams, VisualizerShape};
-use crate::config::visualizer_config::{BAR_FPS, FFT_CUT_OFF, FFT_SCALE, FPS_MAX, FPS_MIN, FRAGMENT_SIZE};
+use crate::config::visualizer_config::{
+    BAR_FPS, COMPLEXITY_MIN, FFT_CUT_OFF, FFT_SCALE, FPS_MAX, FPS_MIN, FRAGMENT_SIZE, GLOW_QUALITY_MIN,
+};
 use crate::modules::visualizer::audio_capture::{Accumulator, AudioCapture};
 use crate::modules::visualizer::fft::fft;
 use crate::wayland::render::egl::{Egl, load_gl};
 
 const TRACE_FRAMES: i32 = 40;
+/// The frame rate cap on battery, for bars and sphere alike.
+const BATTERY_FPS: i32 = 30;
+
+/// The params and frame rate drawn with: on battery, at most `BATTERY_FPS` and the cheapest sphere.
+fn effective(params: &VisualizerParams, battery: bool) -> (VisualizerParams, i32) {
+    let mut p = params.clone();
+    let mut fps = if p.visualizer_shape == VisualizerShape::Sphere { p.fps } else { BAR_FPS };
+    if battery {
+        fps = fps.min(BATTERY_FPS);
+        p.fractal_complexity = COMPLEXITY_MIN;
+        p.glow_quality = GLOW_QUALITY_MIN;
+    }
+    (p, fps.clamp(FPS_MIN, FPS_MAX))
+}
 
 struct Shared {
     shutdown: bool,
+    /// The compositor marked the window `suspended` (not visible): the thread draws nothing.
+    suspended: bool,
+    battery: bool,
     params: VisualizerParams,
     colors: Colors,
 }
@@ -59,6 +78,8 @@ pub struct Visualizer {
     pub capture: AudioCapture,
     thread: Option<RenderThread>,
     sent: Option<(VisualizerParams, Colors)>,
+    suspended: bool,
+    battery: bool,
 }
 
 impl Visualizer {
@@ -80,7 +101,16 @@ impl Visualizer {
             return false;
         };
         let signal: Signal =
-            Arc::new((Mutex::new(Shared { shutdown: false, params: params.clone(), colors }), Condvar::new()));
+            Arc::new((
+            Mutex::new(Shared {
+                shutdown: false,
+                suspended: self.suspended,
+                battery: self.battery,
+                params: params.clone(),
+                colors,
+            }),
+            Condvar::new(),
+        ));
         let shared_size = Arc::new(AtomicU64::new(pack(size)));
         let handles = ThreadEgl { display: egl.display, surface, context };
         let (thread_signal, thread_size, source) = (signal.clone(), shared_size.clone(), self.capture.source());
@@ -118,6 +148,29 @@ impl Visualizer {
         }
         thread.signal.1.notify_one();
         self.sent = Some((params.clone(), colors));
+    }
+
+    /// Pauses drawing while the compositor reports the window not visible.
+    pub fn set_suspended(&mut self, suspended: bool) {
+        if self.suspended != suspended {
+            self.suspended = suspended;
+            self.poke(|s| s.suspended = suspended);
+        }
+    }
+
+    pub fn set_battery(&mut self, battery: bool) {
+        if self.battery != battery {
+            self.battery = battery;
+            self.poke(|s| s.battery = battery);
+        }
+    }
+
+    fn poke(&self, change: impl FnOnce(&mut Shared)) {
+        let Some(thread) = &self.thread else { return };
+        if let Ok(mut shared) = thread.signal.0.lock() {
+            change(&mut shared);
+        }
+        thread.signal.1.notify_one();
     }
 
     pub fn resize(&self, size: (i32, i32)) {
@@ -197,21 +250,28 @@ fn render_thread_main(h: ThreadEgl, signal: Signal, size: Arc<AtomicU64>, source
     let mut next = Instant::now();
 
     loop {
-        let (params, colors) = {
+        let (params, colors, battery) = {
             let (lock, cv) = &*signal;
             let Ok(guard) = lock.lock() else { break };
             let wait = next.saturating_duration_since(Instant::now());
-            let Ok((guard, _)) = cv.wait_timeout_while(guard, wait, |s| !s.shutdown) else {
+            let Ok((mut guard, _)) = cv.wait_timeout_while(guard, wait, |s| !s.shutdown) else {
                 break;
             };
+            if guard.suspended && !guard.shutdown {
+                ::log::info!("visualizer: suspended");
+                let Ok(woken) = cv.wait_while(guard, |s| s.suspended && !s.shutdown) else { break };
+                guard = woken;
+                next = Instant::now();
+                ::log::info!("visualizer: resumed");
+            }
             if guard.shutdown {
                 break;
             }
-            (guard.params.clone(), guard.colors)
+            (guard.params.clone(), guard.colors, guard.battery)
         };
         let now = Instant::now();
+        let (params, fps) = effective(&params, battery);
         let want_sphere = params.visualizer_shape == VisualizerShape::Sphere;
-        let fps = (if want_sphere { params.fps } else { BAR_FPS }).clamp(FPS_MIN, FPS_MAX);
         next += Duration::from_nanos(1_000_000_000 / fps as u64);
         if next < now {
             next = now;
@@ -307,12 +367,47 @@ fn render_thread_main(h: ThreadEgl, signal: Signal, size: Arc<AtomicU64>, source
 
 #[cfg(test)]
 mod tests {
-    use super::Visualizer;
+    use super::{BATTERY_FPS, Visualizer, effective};
+    use crate::config::visualizer_config::{BAR_FPS, COMPLEXITY_MIN, GLOW_QUALITY_MIN};
     use crate::config::settings::{VisualizerParams, VisualizerShape};
     use crate::modules::visualizer::wayland::shaders::Colors;
     use crate::wayland::render::egl::Egl;
     use khronos_egl as egl;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn battery_caps_fps_and_sphere_cost() {
+        let sphere = VisualizerParams { visualizer_shape: VisualizerShape::Sphere, fps: 120, ..Default::default() };
+        let (p, fps) = effective(&sphere, false);
+        assert_eq!((fps, p.clone()), (120, sphere.clone()), "on AC the user's params are drawn as set");
+        let (p, fps) = effective(&sphere, true);
+        assert_eq!(fps, BATTERY_FPS);
+        assert_eq!((p.fractal_complexity, p.glow_quality), (COMPLEXITY_MIN, GLOW_QUALITY_MIN));
+        assert_eq!(effective(&VisualizerParams { fps: 20, ..sphere }, true).1, 20, "a lower fps stays");
+        assert_eq!(effective(&VisualizerParams::default(), false).1, BAR_FPS);
+        assert_eq!(effective(&VisualizerParams::default(), true).1, BATTERY_FPS, "bars are capped too");
+    }
+
+    #[test]
+    fn suspended_thread_still_joins() {
+        let egl = match Egl::surfaceless() {
+            Ok(egl) => egl,
+            Err(e) => return println!("skipped: {e}"),
+        };
+        let surface = egl
+            .egl
+            .create_pbuffer_surface(egl.display, egl.config, &[egl::WIDTH, 64, egl::HEIGHT, 64, egl::NONE])
+            .expect("pbuffer");
+        let mut visualizer = Visualizer::default();
+        assert!(visualizer.start_thread(&egl, surface, (64, 64), &VisualizerParams::default(), Colors::default()));
+        visualizer.set_suspended(true);
+        std::thread::sleep(Duration::from_millis(50));
+        visualizer.set_battery(true);
+        let started = Instant::now();
+        visualizer.shutdown(&egl);
+        assert!(started.elapsed() < Duration::from_secs(1), "a suspended thread joins within a second");
+        let _ = egl.egl.destroy_surface(egl.display, surface);
+    }
 
     #[test]
     fn visualizer_thread_lifecycle() {

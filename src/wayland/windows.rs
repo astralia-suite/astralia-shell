@@ -1,6 +1,7 @@
 //! The toplevel windows: one slot per kind, opened by its verb, tiled by the compositor.
 
 use smithay_client_toolkit::shell::WaylandSurface;
+use smithay_client_toolkit::reexports::csd_frame::WindowState;
 use smithay_client_toolkit::shell::xdg::window::{Window, WindowConfigure, WindowHandler};
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, QueueHandle};
@@ -214,7 +215,9 @@ impl State {
         };
         self.egl.rest();
         let cfg = self.config();
+        let on_battery = self.on_battery();
         let visualizer = &mut self.windows.visualizer;
+        visualizer.set_battery(on_battery);
         visualizer.capture.start();
         visualizer.start_thread(&self.egl, surface, size, &cfg.visualizer, visualizer_colors());
     }
@@ -234,8 +237,14 @@ impl State {
         crate::base::process::trim_heap();
     }
 
+    fn on_battery(&self) -> bool {
+        self.core.services.as_ref().and_then(|s| s.battery.as_ref()).is_some_and(|b| b.on_battery())
+    }
+
     /// New settings and palette reach the windows; a changed rain mode rebuilds an open window.
     pub fn windows_apply_config(&mut self, cfg: &crate::config::settings::Config) {
+        let on_battery = self.on_battery();
+        self.windows.visualizer.set_battery(on_battery);
         self.windows.visualizer.apply_params(&cfg.visualizer, visualizer_colors());
         let open = self.windows.is_open(WindowId::Rain);
         if self.windows.rain.as_mut().is_some_and(|rain| rain.apply_params(&cfg.rain, open)) {
@@ -262,6 +271,9 @@ impl WindowHandler for State {
         let Some(id) = self.windows.owner_of_window(window) else {
             return;
         };
+        if id == WindowId::Visualizer {
+            self.windows.visualizer.set_suspended(configure.state.contains(WindowState::SUSPENDED));
+        }
         let Some(toplevel) = self.windows.get_mut(id) else {
             return;
         };
