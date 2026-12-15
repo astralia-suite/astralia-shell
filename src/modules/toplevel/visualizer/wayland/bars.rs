@@ -8,7 +8,7 @@ use super::shaders::{
 use crate::config::visualizer_config::{
     BAR_HEIGHT_RATIO, BAR_MIN_HEIGHT, BAR_OPACITY, BAR_RADIUS, BAR_SPACING, BAR_WIDTH,
 };
-use crate::modules::visualizer::bars::bar_count;
+use crate::modules::toplevel::visualizer::bars::bar_count;
 
 #[derive(Default)]
 pub struct Bars {

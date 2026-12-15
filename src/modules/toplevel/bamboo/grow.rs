@@ -5,7 +5,7 @@ use pangocairo::cairo;
 use super::Frame;
 use super::random::{random_range, random01};
 use crate::config::bamboo_config::*;
-use crate::modules::rain::{argb_buffer, with_cairo};
+use crate::modules::toplevel::rain::{argb_buffer, with_cairo};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -424,7 +424,7 @@ impl Grow {
 #[cfg(test)]
 mod tests {
     use super::{Grow, Phase};
-    use crate::modules::bamboo::random::seed;
+    use crate::modules::toplevel::bamboo::random::seed;
 
     fn ink(pixels: &[u8]) -> usize {
         pixels.iter().skip(3).step_by(4).filter(|&&a| a != 0).count()

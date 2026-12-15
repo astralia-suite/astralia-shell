@@ -64,7 +64,7 @@ use crate::modules::osd::model::Kind as OsdKind;
 use crate::modules::osd::wayland::{Osd, OsdShow};
 use crate::modules::overview::wayland::{CAPTURE_INTERVAL, Overview};
 use crate::modules::polkit::wayland::Polkit;
-use crate::modules::rain::wayland::Rain;
+use crate::modules::toplevel::rain::wayland::Rain;
 use crate::modules::settings::wayland::{self as settings_host, Settings};
 use crate::service::Services;
 use crate::service::audio::AudioKind;

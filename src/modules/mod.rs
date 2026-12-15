@@ -1,4 +1,3 @@
-pub mod bamboo;
 pub mod bar;
 pub mod desktop;
 pub mod launcher;
@@ -8,6 +7,5 @@ pub mod notification;
 pub mod osd;
 pub mod overview;
 pub mod polkit;
-pub mod rain;
 pub mod settings;
-pub mod visualizer;
+pub mod toplevel;

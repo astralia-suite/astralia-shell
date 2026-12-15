@@ -16,8 +16,8 @@ use crate::config::settings::{VisualizerParams, VisualizerShape};
 use crate::config::visualizer_config::{
     BAR_FPS, COMPLEXITY_MIN, FFT_CUT_OFF, FFT_SCALE, FPS_MAX, FPS_MIN, FRAGMENT_SIZE, GLOW_QUALITY_MIN,
 };
-use crate::modules::visualizer::audio_capture::{Accumulator, AudioCapture};
-use crate::modules::visualizer::fft::fft;
+use crate::modules::toplevel::visualizer::audio_capture::{Accumulator, AudioCapture};
+use crate::modules::toplevel::visualizer::fft::fft;
 use crate::wayland::render::egl::{Egl, load_gl};
 
 const TRACE_FRAMES: i32 = 40;
@@ -370,7 +370,7 @@ mod tests {
     use super::{BATTERY_FPS, Visualizer, effective};
     use crate::config::visualizer_config::{BAR_FPS, COMPLEXITY_MIN, GLOW_QUALITY_MIN};
     use crate::config::settings::{VisualizerParams, VisualizerShape};
-    use crate::modules::visualizer::wayland::shaders::Colors;
+    use crate::modules::toplevel::visualizer::wayland::shaders::Colors;
     use crate::wayland::render::egl::Egl;
     use khronos_egl as egl;
     use std::time::{Duration, Instant};

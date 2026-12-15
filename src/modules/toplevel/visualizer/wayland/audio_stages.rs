@@ -355,7 +355,7 @@ fn bind_target(gl: &glow::Context, target: &mut Target, c: usize, size: i32) {
 #[cfg(test)]
 mod tests {
     use super::AudioStages;
-    use crate::modules::visualizer::cpu_stages::CpuStages;
+    use crate::modules::toplevel::visualizer::cpu_stages::CpuStages;
     use crate::wayland::render::egl::Egl;
     use glow::HasContext;
 

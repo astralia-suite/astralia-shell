@@ -3,8 +3,8 @@
 use std::time::Instant;
 
 use crate::config::bamboo_config::TICK_INTERVAL_MS;
-use crate::modules::bamboo::grow::Grow;
-use crate::modules::rain::wayland::FrameTexture;
+use crate::modules::toplevel::bamboo::grow::Grow;
+use crate::modules::toplevel::rain::wayland::FrameTexture;
 use crate::render::theme::palette;
 use crate::wayland::render::renderer::Renderer;
 

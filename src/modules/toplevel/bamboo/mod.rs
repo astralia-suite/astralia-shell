@@ -4,4 +4,4 @@ pub mod grow;
 pub mod random;
 pub mod wayland;
 
-pub use crate::modules::rain::Frame;
+pub use crate::modules::toplevel::rain::Frame;

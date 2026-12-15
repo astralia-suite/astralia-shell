@@ -4,9 +4,9 @@ use std::time::Instant;
 
 use crate::config::rain_config::FALL_INTERVAL_MS;
 use crate::config::settings::{RainMode, RainParams};
-use crate::modules::rain::Frame;
-use crate::modules::rain::matrix::Matrix;
-use crate::modules::rain::stiletto::Stiletto;
+use crate::modules::toplevel::rain::Frame;
+use crate::modules::toplevel::rain::matrix::Matrix;
+use crate::modules::toplevel::rain::stiletto::Stiletto;
 use crate::render::theme::palette;
 use crate::wayland::render::renderer::{Renderer, Texture};
 use crate::wayland::render::text::unpremultiply_bgra;
