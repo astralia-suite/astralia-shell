@@ -849,8 +849,8 @@ impl State {
             let pending = reasons.wallpaper && self.monitors[i].wallpaper.as_ref().is_some_and(Wallpaper::has_pending);
             match monitor::wallpaper_frame_target(self.lock.is_active(), reasons.config, pending) {
                 FrameTarget::Background => self.request_wallpaper_frame(i),
-                // A custom lock wallpaper hides the video; nothing to repaint.
-                FrameTarget::Lock if self.lock.wallpaper.loaded() => {}
+                // A custom lock wallpaper on this output hides the video; nothing to repaint.
+                FrameTarget::Lock if self.lock.wallpaper.shows(&cfg, &self.monitors[i].name) => {}
                 FrameTarget::Lock => {
                     // The covered wallpaper surface may get no frame callbacks, so upload here.
                     if self.egl.make_current(None)

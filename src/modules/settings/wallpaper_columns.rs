@@ -13,8 +13,8 @@ use crate::render::geometry::Rect;
 use crate::render::theme::palette;
 use crate::render::tokens::{WHITE, metrics};
 use crate::service::wallpaper::{
-    WallpaperSlot, wallpaper_column_count, wallpaper_column_override, wallpaper_column_path, wallpaper_fill_mode,
-    wallpaper_slot_dir,
+    WallpaperSlot, wallpaper_column_count, wallpaper_column_override, wallpaper_column_path, wallpaper_desktop_slot,
+    wallpaper_fill_mode, wallpaper_lock_custom_for, wallpaper_slot_dir,
 };
 
 /// One monitor column a wallpaper can be set on.
@@ -33,12 +33,18 @@ fn dir_field_for(slot: WallpaperSlot) -> Field {
     }
 }
 
-/// Every column of every monitor; a monitor with one column is named alone.
+/// Every column of every monitor, counted in the slot that monitor shows: its own still or animated
+/// slot on the desktop, and only Custom monitors for `Lock`. A monitor with one column is named alone.
 pub fn wallpaper_chips(model: &Model, slot: WallpaperSlot) -> Vec<WallpaperChip> {
     let config = model.config();
     let mut chips = Vec::new();
     for (m, name) in model.monitors().iter().enumerate() {
-        let count = wallpaper_column_count(&config, name, slot);
+        let shown = match slot {
+            WallpaperSlot::Lock if !wallpaper_lock_custom_for(&config, name) => continue,
+            WallpaperSlot::Lock => slot,
+            _ => wallpaper_desktop_slot(&config, name),
+        };
+        let count = wallpaper_column_count(&config, name, shown);
         for column in 0..count {
             let label = if count > 1 { format!("{name}-{}", column + 1) } else { name.clone() };
             chips.push(WallpaperChip { monitor: m, column, label });

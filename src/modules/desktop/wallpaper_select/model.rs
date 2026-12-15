@@ -13,8 +13,8 @@ use crate::render::geometry::Rect;
 use crate::service::runtime;
 use crate::service::settings::ConfigStore;
 use crate::service::wallpaper::{
-    wallpaper_column_count_animated, wallpaper_column_override_animated, wallpaper_column_path_animated,
-    wallpaper_list_files, wallpaper_set_column_animated,
+    wallpaper_animated_for, wallpaper_column_count_animated, wallpaper_column_override_animated,
+    wallpaper_column_path_animated, wallpaper_list_files, wallpaper_set_column_animated,
 };
 
 const OWNER_APPEAR: u64 = 1;
@@ -120,8 +120,8 @@ impl Model {
         *self.inbox.wake.borrow_mut() = Some(wake);
     }
 
-    fn wants_animated(&self) -> bool {
-        self.hooks.config().wallpaper_animated_enabled
+    fn wants_animated(&self, monitor: &str) -> bool {
+        wallpaper_animated_for(&self.hooks.config(), monitor)
     }
 
     /// The column of `monitor` under a point of a `width` by `height` monitor; 0 off the monitor.
@@ -129,7 +129,7 @@ impl Model {
         if x < 0.0 || y < 0.0 || x >= width || y >= height {
             return 0;
         }
-        let columns = wallpaper_column_count_animated(&self.hooks.config(), monitor, self.wants_animated());
+        let columns = wallpaper_column_count_animated(&self.hooks.config(), monitor, self.wants_animated(monitor));
         ((x * f64::from(columns) / width) as i32).min(columns - 1)
     }
 
@@ -139,7 +139,7 @@ impl Model {
         }
         self.monitor = monitor.to_string();
         self.column = column;
-        self.animated = self.wants_animated();
+        self.animated = self.wants_animated(monitor);
         {
             let config = self.hooks.config();
             self.current = if self.animated {

@@ -57,9 +57,31 @@ pub fn wallpaper_slot_of(animated: bool) -> WallpaperSlot {
     if animated { WallpaperSlot::Animated } else { WallpaperSlot::Still }
 }
 
+/// Whether `monitor` shows the animated slot; an output not listed follows the global switch.
+pub fn wallpaper_animated_for(cfg: &Config, monitor: &str) -> bool {
+    cfg.wallpaper_animated_outputs.get(monitor).copied().unwrap_or(cfg.wallpaper_animated_enabled)
+}
+
+pub fn wallpaper_desktop_slot(cfg: &Config, monitor: &str) -> WallpaperSlot {
+    wallpaper_slot_of(wallpaper_animated_for(cfg, monitor))
+}
+
+/// Whether the lock on `monitor` shows the `Lock` slot; an output not listed follows the global switch.
+pub fn wallpaper_lock_custom_for(cfg: &Config, monitor: &str) -> bool {
+    cfg.lock_wallpaper_custom_outputs.get(monitor).copied().unwrap_or(cfg.lock_wallpaper_custom)
+}
+
+pub fn wallpaper_set_animated(cfg: &mut Config, monitor: &str, on: bool) {
+    cfg.wallpaper_animated_outputs.insert(monitor.into(), on);
+}
+
+pub fn wallpaper_set_lock_custom(cfg: &mut Config, monitor: &str, on: bool) {
+    cfg.lock_wallpaper_custom_outputs.insert(monitor.into(), on);
+}
+
 #[cfg(test)]
-pub fn wallpaper_lock_slot(cfg: &Config) -> WallpaperSlot {
-    if cfg.lock_wallpaper_custom { WallpaperSlot::Lock } else { WallpaperSlot::Still }
+pub fn wallpaper_lock_slot(cfg: &Config, monitor: &str) -> WallpaperSlot {
+    if wallpaper_lock_custom_for(cfg, monitor) { WallpaperSlot::Lock } else { WallpaperSlot::Still }
 }
 
 pub fn wallpaper_slot_dir(cfg: &Config, slot: WallpaperSlot) -> &str {
@@ -293,6 +315,22 @@ mod tests {
     }
 
     #[test]
+    fn wallpaper_per_output() {
+        let mut cfg = base();
+        assert!(!wallpaper_animated_for(&cfg, "DP-1") && !wallpaper_lock_custom_for(&cfg, "DP-1"), "globals off");
+        wallpaper_set_animated(&mut cfg, "DP-1", true);
+        wallpaper_set_lock_custom(&mut cfg, "HDMI-1", true);
+        assert_eq!(wallpaper_desktop_slot(&cfg, "DP-1"), WallpaperSlot::Animated, "listed output overrides");
+        assert_eq!(wallpaper_desktop_slot(&cfg, "HDMI-1"), WallpaperSlot::Still, "unlisted follows the global");
+        assert!(wallpaper_lock_custom_for(&cfg, "HDMI-1") && !wallpaper_lock_custom_for(&cfg, "DP-1"));
+        cfg.wallpaper_animated_enabled = true;
+        cfg.lock_wallpaper_custom = true;
+        wallpaper_set_animated(&mut cfg, "DP-1", false);
+        assert!(!wallpaper_animated_for(&cfg, "DP-1") && wallpaper_animated_for(&cfg, "HDMI-1"), "off overrides on");
+        assert!(wallpaper_lock_custom_for(&cfg, "DP-1"), "unlisted lock follows the global");
+    }
+
+    #[test]
     fn wallpaper_resolve() {
         let mut cfg = base();
         cfg.wallpaper_columns.insert("DP-1".into(), cols(&["/dp1.png"]));
@@ -383,9 +421,9 @@ mod tests {
             wallpaper_column_path(&cfg, "DP-1", 0, Lock).is_empty()
                 && wallpaper_column_path(&cfg, "DP-1", 1, Lock) == "/lock.png"
         );
-        assert_eq!(wallpaper_lock_slot(&cfg), Still, "Auto mode draws the desktop slot");
+        assert_eq!(wallpaper_lock_slot(&cfg, "DP-1"), Still, "Auto mode draws the desktop slot");
         cfg.lock_wallpaper_custom = true;
-        assert_eq!(wallpaper_lock_slot(&cfg), Lock, "Custom mode draws the lock slot");
+        assert_eq!(wallpaper_lock_slot(&cfg, "DP-1"), Lock, "Custom mode draws the lock slot");
         cfg.wallpaper_dir = "/pictures".into();
         cfg.wallpaper_animated_dir = "/videos".into();
         cfg.lock_wallpaper_dir = "/locks".into();

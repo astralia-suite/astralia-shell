@@ -15,8 +15,8 @@ use crate::service::palette_export::{export_palette, palette_export_path};
 use crate::service::runtime;
 use crate::service::settings::SettingsService;
 use crate::service::wallpaper::{
-    wallpaper_column_count_animated, wallpaper_column_override_animated, wallpaper_column_path_animated,
-    wallpaper_image_for, wallpaper_is_video,
+    wallpaper_animated_for, wallpaper_column_count_animated, wallpaper_column_override_animated,
+    wallpaper_column_path_animated, wallpaper_image_for, wallpaper_is_video,
 };
 
 const SAMPLE_SIDE: u32 = 256;
@@ -36,11 +36,16 @@ pub struct ThemeSource {
 /// The wallpaper the theme is drawn from: the region-capture column when set, else the monitor's
 /// first column, else the first configured column, else the global wallpaper.
 pub fn theme_wallpaper_path(cfg: &Config, monitor: &str) -> String {
-    let animated = cfg.wallpaper_animated_enabled;
     if !cfg.capture_monitor.is_empty()
         && cfg.capture_column >= 0
-        && cfg.capture_column < wallpaper_column_count_animated(cfg, &cfg.capture_monitor, animated)
+        && cfg.capture_column
+            < wallpaper_column_count_animated(
+                cfg,
+                &cfg.capture_monitor,
+                wallpaper_animated_for(cfg, &cfg.capture_monitor),
+            )
     {
+        let animated = wallpaper_animated_for(cfg, &cfg.capture_monitor);
         return if animated {
             wallpaper_column_override_animated(cfg, &cfg.capture_monitor, cfg.capture_column, true)
         } else {
@@ -50,10 +55,10 @@ pub fn theme_wallpaper_path(cfg: &Config, monitor: &str) -> String {
     let first_column = |columns: &std::collections::BTreeMap<String, Vec<String>>| {
         columns.values().filter_map(|c| c.first()).find(|p| !p.is_empty()).cloned()
     };
-    if animated {
-        if !monitor.is_empty() {
-            return wallpaper_column_override_animated(cfg, monitor, 0, true);
-        }
+    if !monitor.is_empty() && wallpaper_animated_for(cfg, monitor) {
+        return wallpaper_column_override_animated(cfg, monitor, 0, true);
+    }
+    if monitor.is_empty() && cfg.wallpaper_animated_enabled {
         return first_column(&cfg.wallpaper_animated_columns).unwrap_or_default();
     }
     if !monitor.is_empty() {
@@ -297,6 +302,8 @@ mod tests {
         assert_eq!(theme_wallpaper_path(&animated, "DP-1"), "/clip.mp4");
         assert!(theme_wallpaper_path(&animated, "DP-2").is_empty());
         assert_eq!(theme_wallpaper_path(&animated, ""), "/clip.mp4");
+        animated.wallpaper_animated_outputs.insert("DP-2".into(), false);
+        assert_eq!(theme_wallpaper_path(&animated, "DP-2"), "/dp2.png", "a still output beside animated ones");
         cfg.wallpaper_columns.insert("DP-1".into(), cols(&["/dp1.png", "/dp1b.png"]));
         cfg.wallpaper_column_counts.insert("DP-1".into(), 2);
         cfg.capture_monitor = "DP-1".into();

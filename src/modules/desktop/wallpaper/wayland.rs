@@ -18,7 +18,8 @@ use crate::render::theme::palette;
 #[cfg(feature = "video")]
 use crate::service::media_decode::{ANIMATE_MAX_DECODE_DIM, animate_decode_size};
 use crate::service::wallpaper::{
-    wallpaper_column_count_animated, wallpaper_column_path_animated, wallpaper_fill_mode_animated,
+    wallpaper_animated_for, wallpaper_column_count_animated, wallpaper_column_path_animated,
+    wallpaper_fill_mode_animated,
 };
 use crate::wayland::State;
 use crate::wayland::render::egl::Egl;
@@ -106,14 +107,15 @@ impl Wallpaper {
         self.sync_from_config(renderer, cfg);
     }
 
-    /// Matches the columns to the config: count, paths and fill modes. With animated wallpapers on,
+    /// Matches the columns to the config: count, paths and fill modes. With animated on for this output,
     /// the animated slot's columns stream; without the video feature they show the still slot.
     pub fn sync_from_config(&mut self, renderer: &Renderer, cfg: &Config) {
         if self.window.width <= 0 || self.window.height <= 0 {
             return;
         }
-        let animated = cfg!(feature = "video") && cfg.wallpaper_animated_enabled;
-        if cfg.wallpaper_animated_enabled && !animated && !self.animated_logged.replace(true) {
+        let wants = wallpaper_animated_for(cfg, &self.output_name);
+        let animated = cfg!(feature = "video") && wants;
+        if wants && !animated && !self.animated_logged.replace(true) {
             ::log::info!("wallpaper: animated column on {} needs the video feature", self.output_name);
         }
         let monitor = self.output_name.as_str();

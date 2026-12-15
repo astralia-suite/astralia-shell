@@ -280,7 +280,7 @@ fn wallpaper_select_animated() {
     let mut env = Env::new();
     {
         let mut c = env.config();
-        c.wallpaper_animated_enabled = true;
+        c.wallpaper_animated_outputs.insert("DP-1".into(), true);
         c.wallpaper_animated_dir = folder.root().to_string_lossy().into_owned();
         c.wallpaper_animated_columns.insert("DP-1".into(), vec![String::new(), folder.file("y.mp4")]);
         c.wallpaper_animated_column_counts.insert("DP-1".into(), 2);
@@ -327,14 +327,21 @@ fn wallpaper_select_column_at() {
     let animated = Env::new();
     {
         let mut c = animated.config();
-        c.wallpaper_animated_enabled = true;
+        c.wallpaper_animated_outputs.insert("DP-1".into(), true);
         c.wallpaper_column_counts.insert("DP-1".into(), 4);
+        c.wallpaper_column_counts.insert("HDMI-1".into(), 3);
         c.wallpaper_animated_column_counts.insert("DP-1".into(), 2);
+        c.wallpaper_animated_column_counts.insert("HDMI-1".into(), 5);
     }
     assert_eq!(
         animated.model.column_at("DP-1", 600.0, 10.0, 900.0, 500.0),
         1,
         "the animated column count divides the monitor when animated is on"
+    );
+    assert_eq!(
+        animated.model.column_at("HDMI-1", 600.0, 10.0, 900.0, 500.0),
+        2,
+        "a still output beside it keeps its still column count"
     );
 }
 

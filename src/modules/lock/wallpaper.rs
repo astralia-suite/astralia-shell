@@ -1,10 +1,13 @@
 //! The custom lock wallpaper: per-output columns from the `Lock` wallpaper slot, decoded off the loop.
+//! Only outputs set to Custom show it; the others show their desktop wallpaper.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::config::settings::Config;
-use crate::service::wallpaper::{WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_fill_mode};
+use crate::service::wallpaper::{
+    WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_fill_mode, wallpaper_lock_custom_for,
+};
 use crate::wayland::render::renderer::Renderer;
 use crate::wayland::render::wallpaper_column::{FillMode, WallpaperColumn};
 
@@ -44,9 +47,15 @@ impl Wallpaper {
         self.loaded
     }
 
-    /// True once every column of `output_name` shows its picture, or when nothing is loaded.
-    pub fn ready(&self, output_name: &str) -> bool {
-        outputs_ready(self.loaded, self.outputs.get(output_name).map(|o| o.columns.iter().map(WallpaperColumn::ready)))
+    /// Whether the lock on `output_name` shows this wallpaper rather than the desktop one.
+    pub fn shows(&self, cfg: &Config, output_name: &str) -> bool {
+        self.loaded && wallpaper_lock_custom_for(cfg, output_name)
+    }
+
+    /// True once every column of `output_name` shows its picture, or when it does not show this wallpaper.
+    pub fn ready(&self, cfg: &Config, output_name: &str) -> bool {
+        let shown = self.shows(cfg, output_name);
+        outputs_ready(shown, self.outputs.get(output_name).map(|o| o.columns.iter().map(WallpaperColumn::ready)))
     }
 
     /// Draws the columns of `output_name` over `w` by `h`, resyncing them when the size, scale or count changed.
@@ -137,13 +146,19 @@ mod tests {
         assert!(outputs_ready(true, Some([true, true])), "loaded columns are ready");
         assert!(!outputs_ready(true, Some([true, false])), "one pending column holds the output");
 
+        let mut cfg = Config::with_home("/home/t");
+        cfg.lock_wallpaper_custom_outputs.insert("DP-1".into(), true);
         let mut wallpaper = Wallpaper::new(Rc::new(|| {}));
-        assert!(wallpaper.ready("DP-1"), "not loaded");
+        assert!(wallpaper.ready(&cfg, "DP-1") && !wallpaper.shows(&cfg, "DP-1"), "not loaded");
         wallpaper.load();
-        assert!(wallpaper.loaded() && !wallpaper.ready("DP-1"), "an unknown output is not ready");
+        assert!(wallpaper.shows(&cfg, "DP-1") && !wallpaper.ready(&cfg, "DP-1"), "an unknown output is not ready");
+        assert!(
+            !wallpaper.shows(&cfg, "HDMI-1") && wallpaper.ready(&cfg, "HDMI-1"),
+            "an Auto output shows the desktop and never waits"
+        );
         wallpaper
             .outputs
             .insert("DP-1".into(), Output { columns: vec![WallpaperColumn::default()], ..Output::default() });
-        assert!(wallpaper.ready("DP-1"), "a column with an empty path counts as ready");
+        assert!(wallpaper.ready(&cfg, "DP-1"), "a column with an empty path counts as ready");
     }
 }

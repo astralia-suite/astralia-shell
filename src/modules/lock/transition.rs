@@ -213,7 +213,7 @@ impl Thunder<GlFrame<'_>> for Bolts<'_> {
     }
 }
 
-/// The wallpaper the lock shows on `name`: the custom lock wallpaper when loaded, else the desktop one.
+/// The wallpaper the lock shows on `name`: the custom lock wallpaper when that output is Custom, else the desktop one.
 #[allow(clippy::too_many_arguments)]
 fn draw_wallpaper(
     frame: &mut GlFrame,
@@ -225,7 +225,7 @@ fn draw_wallpaper(
     h: i32,
     scale: i32,
 ) {
-    if wallpaper.loaded() {
+    if wallpaper.shows(cfg, name) {
         wallpaper.draw(cfg, frame.renderer(), name, w, h, scale);
     } else if let Some(desktop) = monitors.iter().find(|m| m.name == name).and_then(|m| m.wallpaper.as_ref()) {
         desktop.draw_columns(frame.renderer(), w, h);
@@ -645,7 +645,7 @@ impl State {
             frame.snapshot();
             frame.renderer().clear();
             let pending =
-                mode == TransitionMode::Lock && progress < cfg::SLASH_FINAL_START && !lock.wallpaper.ready(&name);
+                mode == TransitionMode::Lock && progress < cfg::SLASH_FINAL_START && !lock.wallpaper.ready(&cfg, &name);
             surface.snapshotted = !pending;
         }
         let services = self.core.services.as_ref();

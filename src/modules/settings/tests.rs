@@ -16,7 +16,8 @@ use crate::render::geometry::Rect;
 use crate::render::recording_canvas::{OpKind, RecordingCanvas};
 use crate::service::settings::ConfigStore;
 use crate::service::wallpaper::{
-    WallpaperSlot, wallpaper_column_count, wallpaper_column_override, wallpaper_fill_mode,
+    WallpaperSlot, wallpaper_animated_for, wallpaper_column_count, wallpaper_column_override, wallpaper_fill_mode,
+    wallpaper_lock_custom_for,
 };
 
 struct Snap;
@@ -404,7 +405,18 @@ fn settings_actions() {
     assert!(env.cfg().animations_disabled, "single toggles flip");
     env.click(Act::WallpaperDefault, 0, 0);
     env.click(Act::WallpaperAnimated, 0, 0);
-    assert!(!env.cfg().default_wallpaper && env.cfg().wallpaper_animated_enabled, "wallpaper mode toggles flip");
+    assert!(
+        !env.cfg().default_wallpaper
+            && wallpaper_animated_for(&env.cfg(), "HDMI-1")
+            && !wallpaper_animated_for(&env.cfg(), "DP-1")
+            && !env.cfg().wallpaper_animated_enabled,
+        "the animated toggle flips only the selected monitor"
+    );
+    assert_eq!(env.model.desktop_slot(), WallpaperSlot::Animated, "the tab shows the selected monitor's slot");
+    env.click(Act::WallpaperRegion, 0, (WallpaperSlot::Animated as i32) << 8);
+    let (still, animated) = (env.model.picker(WallpaperSlot::Still), env.model.picker(WallpaperSlot::Animated));
+    assert!(still.region == "DP-1" && animated.region == "DP-1", "both desktop pickers follow the chosen monitor");
+    assert_eq!(env.model.desktop_slot(), WallpaperSlot::Still, "a still monitor shows the still slot");
 }
 
 #[test]
@@ -640,7 +652,10 @@ fn settings_lock_wallpaper() {
     env.click(Act::LockWallpaperMode, 1, 0);
     let picker = env.model.picker(WallpaperSlot::Lock);
     assert!(
-        env.cfg().lock_wallpaper_custom && picker.scanning && picker.region == "HDMI-1",
+        wallpaper_lock_custom_for(&env.cfg(), "HDMI-1")
+            && !wallpaper_lock_custom_for(&env.cfg(), "DP-1")
+            && picker.scanning
+            && picker.region == "HDMI-1",
         "Custom mode scans the lock directory"
     );
     assert!(pump.scanned(&mut env.model, WallpaperSlot::Lock), "the lock scan finishes");
@@ -693,7 +708,7 @@ fn settings_lock_wallpaper() {
     assert_eq!(env.cfg().lock_wallpaper_dir, format!("{root_str}/"), "enter commits the lock directory");
 
     env.click(Act::LockWallpaperMode, 0, 0);
-    assert!(!env.cfg().lock_wallpaper_custom, "Auto mode switches back");
+    assert!(!wallpaper_lock_custom_for(&env.cfg(), "HDMI-1"), "Auto mode switches back");
 
     env.close();
     let picker = env.model.picker(WallpaperSlot::Lock);
@@ -710,8 +725,8 @@ fn settings_lock_view() {
 
     let automatic = env.texts(1920.0, 1200.0);
     assert!(
-        has(&automatic, "Auto") && has(&automatic, "Custom") && !has(&automatic, "Display"),
-        "Auto mode shows only the selector"
+        has(&automatic, "Auto") && has(&automatic, "Custom") && has(&automatic, "Display") && !has(&automatic, "Dir"),
+        "Auto mode shows only the monitor and mode selectors"
     );
     env.click(Act::LockWallpaperMode, 1, 0);
     let custom = env.texts(1920.0, 1200.0);

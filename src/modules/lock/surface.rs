@@ -27,6 +27,7 @@ use crate::render::theme::palette;
 use crate::service::runtime;
 use crate::service::telemetry::{cpu_temp_poll, gpu_temp_poll, system_stats_poll};
 use crate::service::user::{face_path, login_name, os_name, uptime, user_name};
+use crate::service::wallpaper::wallpaper_lock_custom_for;
 use crate::wayland::State;
 use crate::wayland::render::gl_canvas::GlCanvas;
 use crate::wayland::render::layer_window::LayerWindow;
@@ -182,7 +183,7 @@ impl State {
         self.lock.locked = false;
         self.lock.unlocking = false;
         self.lock.model.reset();
-        if cfg.lock_wallpaper_custom && !self.lock.wallpaper.loaded() {
+        if self.monitors.iter().any(|m| wallpaper_lock_custom_for(&cfg, &m.name)) && !self.lock.wallpaper.loaded() {
             self.lock.wallpaper.load();
         }
         if self.lock.user.is_empty() {
@@ -238,7 +239,7 @@ impl State {
             return;
         }
         let cfg = self.config();
-        if cfg.lock_wallpaper_custom && !self.lock.wallpaper.loaded() {
+        if self.monitors.iter().any(|m| wallpaper_lock_custom_for(&cfg, &m.name)) && !self.lock.wallpaper.loaded() {
             self.lock.wallpaper.load();
         }
         if animate && !cfg.animations_disabled && !self.monitors.is_empty() && self.lock_transition_open_lock() {
@@ -520,7 +521,7 @@ impl State {
         let (w, h, scale) = (surface.window.width, surface.window.height, surface.window.scale);
         self.renderer.draw_rect(0.0, 0.0, w as f32, h as f32, palette().base.rgba());
         surface.motion.animations.tick(made);
-        if self.lock.wallpaper.loaded() {
+        if self.lock.wallpaper.shows(&cfg, &surface.name) {
             self.lock.wallpaper.draw(&cfg, &mut self.renderer, &surface.name, w, h, scale);
         } else if let Some(wallpaper) =
             self.monitors.iter().find(|m| m.name == surface.name).and_then(|m| m.wallpaper.as_ref())

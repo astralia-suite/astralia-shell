@@ -22,9 +22,10 @@ use crate::render::text_input::{InputKey, TextInput};
 use crate::service::runtime;
 use crate::service::settings::ConfigStore;
 use crate::service::wallpaper::{
-    WallpaperSlot, wallpaper_column_count, wallpaper_list_files, wallpaper_profile_delete, wallpaper_profile_load,
-    wallpaper_profile_save, wallpaper_profiles, wallpaper_set_column, wallpaper_set_column_count,
-    wallpaper_set_fill_mode, wallpaper_slot_dir, wallpaper_slot_of,
+    WallpaperSlot, wallpaper_animated_for, wallpaper_column_count, wallpaper_desktop_slot, wallpaper_list_files,
+    wallpaper_lock_custom_for, wallpaper_profile_delete, wallpaper_profile_load, wallpaper_profile_save,
+    wallpaper_profiles, wallpaper_set_animated, wallpaper_set_column, wallpaper_set_column_count,
+    wallpaper_set_fill_mode, wallpaper_set_lock_custom, wallpaper_slot_dir,
 };
 
 const OWNER_SEQUENCE: u64 = 30;
@@ -656,9 +657,14 @@ impl Model {
         self.panel = panel;
     }
 
-    /// The slot the wallpaper tab edits now.
+    /// The slot the wallpaper tab edits now: the one its selected monitor shows.
     pub fn desktop_slot(&self) -> WallpaperSlot {
-        if self.config().wallpaper_animated_enabled { WallpaperSlot::Animated } else { WallpaperSlot::Still }
+        wallpaper_desktop_slot(&self.config(), &self.static_picker.region)
+    }
+
+    /// The monitor the lock tab edits.
+    pub fn lock_monitor(&self) -> &str {
+        &self.lock_picker.region
     }
 
     /// Re-reads the monitors, keeps each picker on a monitor and column that exist, and scans the
@@ -691,12 +697,19 @@ impl Model {
                 if picker.region.is_empty() { 1 } else { wallpaper_column_count(&current, &picker.region, slot) };
             picker.column = picker.column.clamp(0, count - 1);
         }
+        drop(current);
+        self.scan_shown();
+    }
+
+    /// Scans the folder of the slot the open tab shows, when it changed.
+    fn scan_shown(&mut self) {
         if !self.open || self.sequence.closing() || self.menu {
             return;
         }
+        let current = self.hooks.store.config();
         let slot = match self.active {
-            Tab::Wallpaper => Some(wallpaper_slot_of(current.wallpaper_animated_enabled)),
-            Tab::Lock if current.lock_wallpaper_custom => Some(WallpaperSlot::Lock),
+            Tab::Wallpaper => Some(wallpaper_desktop_slot(&current, &self.static_picker.region)),
+            Tab::Lock if wallpaper_lock_custom_for(&current, &self.lock_picker.region) => Some(WallpaperSlot::Lock),
             _ => None,
         };
         if let Some(slot) = slot {
@@ -1111,15 +1124,35 @@ impl Model {
         match region.act {
             Act::WallpaperDefault => self.edit(|config| config.default_wallpaper = !config.default_wallpaper),
             Act::WallpaperAnimated => {
-                self.edit(|config| config.wallpaper_animated_enabled = !config.wallpaper_animated_enabled)
+                let monitor = self.static_picker.region.clone();
+                if !monitor.is_empty() {
+                    self.edit(|config| {
+                        let on = !wallpaper_animated_for(config, &monitor);
+                        wallpaper_set_animated(config, &monitor, on);
+                    });
+                }
             }
-            Act::LockWallpaperMode => self.edit(|config| config.lock_wallpaper_custom = region.a == 1),
+            Act::LockWallpaperMode => {
+                let monitor = self.lock_picker.region.clone();
+                if !monitor.is_empty() {
+                    self.edit(|config| wallpaper_set_lock_custom(config, &monitor, region.a == 1));
+                }
+            }
             Act::WallpaperRegion => {
                 let monitor = self.monitor(region.a);
                 if !monitor.is_empty() {
-                    let target = self.picker_mut(slot_from(region.b >> 8));
-                    target.region = monitor;
-                    target.column = region.b & 0xff;
+                    let column = region.b & 0xff;
+                    // The still and animated pickers follow one monitor, so picking a monitor can switch the slot shown.
+                    let slots: &[WallpaperSlot] = match slot_from(region.b >> 8) {
+                        WallpaperSlot::Lock => &[WallpaperSlot::Lock],
+                        _ => &[WallpaperSlot::Still, WallpaperSlot::Animated],
+                    };
+                    for &slot in slots {
+                        let target = self.picker_mut(slot);
+                        target.region.clone_from(&monitor);
+                        target.column = column;
+                    }
+                    self.scan_shown();
                 }
             }
             Act::WallpaperPick => {

@@ -248,12 +248,16 @@ pub struct Config {
     pub wallpaper_fill_modes: Columns,
 
     pub wallpaper_animated_enabled: bool,
+    /// Per output; an output not listed follows `wallpaper_animated_enabled`.
+    pub wallpaper_animated_outputs: BTreeMap<String, bool>,
     pub wallpaper_animated_dir: String,
     pub wallpaper_animated_columns: Columns,
     pub wallpaper_animated_column_counts: Counts,
     pub wallpaper_animated_fill_modes: Columns,
 
     pub lock_wallpaper_custom: bool,
+    /// Per output; an output not listed follows `lock_wallpaper_custom`.
+    pub lock_wallpaper_custom_outputs: BTreeMap<String, bool>,
     pub lock_wallpaper_dir: String,
     pub lock_wallpaper_columns: Columns,
     pub lock_wallpaper_column_counts: Counts,
@@ -301,11 +305,13 @@ impl Config {
             wallpaper_column_counts: Counts::new(),
             wallpaper_fill_modes: Columns::new(),
             wallpaper_animated_enabled: false,
+            wallpaper_animated_outputs: BTreeMap::new(),
             wallpaper_animated_dir: format!("{home}/Videos"),
             wallpaper_animated_columns: Columns::new(),
             wallpaper_animated_column_counts: Counts::new(),
             wallpaper_animated_fill_modes: Columns::new(),
             lock_wallpaper_custom: false,
+            lock_wallpaper_custom_outputs: BTreeMap::new(),
             lock_wallpaper_dir: format!("{home}/Pictures"),
             lock_wallpaper_columns: Columns::new(),
             lock_wallpaper_column_counts: Counts::new(),
@@ -530,6 +536,14 @@ fn read_counts(wallpaper: Option<&Object>, key: &str, out: &mut Counts) {
     }
 }
 
+fn read_flags(wallpaper: Option<&Object>, key: &str, out: &mut BTreeMap<String, bool>) {
+    for (name, value) in object_in(wallpaper, key).into_iter().flatten() {
+        if let Some(on) = value.as_bool() {
+            out.insert(name.clone(), on);
+        }
+    }
+}
+
 fn read_profiles(wallpaper: Option<&Object>, key: &str, out: &mut Profiles, home: &str) {
     let Some(map) = object_in(wallpaper, key) else {
         return;
@@ -640,11 +654,13 @@ fn parse_root(root: &Object, home: &str) -> Config {
     read_counts(wallpaper, "columnCounts", &mut cfg.wallpaper_column_counts);
     read_columns(wallpaper, "fillModes", &mut cfg.wallpaper_fill_modes, None);
     cfg.wallpaper_animated_enabled = flag(wallpaper, "animatedEnabled", cfg.wallpaper_animated_enabled);
+    read_flags(wallpaper, "animatedOutputs", &mut cfg.wallpaper_animated_outputs);
     cfg.wallpaper_animated_dir = expand(text(wallpaper, "animatedDir", &cfg.wallpaper_animated_dir), home);
     read_columns(wallpaper, "animatedColumns", &mut cfg.wallpaper_animated_columns, Some(home));
     read_counts(wallpaper, "animatedColumnCounts", &mut cfg.wallpaper_animated_column_counts);
     read_columns(wallpaper, "animatedFillModes", &mut cfg.wallpaper_animated_fill_modes, None);
     cfg.lock_wallpaper_custom = flag(wallpaper, "lockCustom", cfg.lock_wallpaper_custom);
+    read_flags(wallpaper, "lockCustomOutputs", &mut cfg.lock_wallpaper_custom_outputs);
     cfg.lock_wallpaper_dir = expand(text(wallpaper, "lockDir", &cfg.lock_wallpaper_dir), home);
     read_columns(wallpaper, "lockColumns", &mut cfg.lock_wallpaper_columns, Some(home));
     read_counts(wallpaper, "lockColumnCounts", &mut cfg.lock_wallpaper_column_counts);
@@ -893,7 +909,15 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
         ("captureMonitor", Str(cfg.capture_monitor.clone())),
         ("captureColumn", int(cfg.capture_column)),
     ];
-    // Written only when present, so a config without profiles keeps its old shape.
+    let flags =
+        |f: &BTreeMap<String, bool>| Json::Object(f.iter().map(|(name, on)| (name.clone(), Bool(*on))).collect());
+    // Written only when present, so a config without them keeps its old shape.
+    if !cfg.wallpaper_animated_outputs.is_empty() {
+        wallpaper.push(("animatedOutputs", flags(&cfg.wallpaper_animated_outputs)));
+    }
+    if !cfg.lock_wallpaper_custom_outputs.is_empty() {
+        wallpaper.push(("lockCustomOutputs", flags(&cfg.lock_wallpaper_custom_outputs)));
+    }
     if !cfg.wallpaper_profiles.is_empty() {
         wallpaper.push(("profiles", profiles(&cfg.wallpaper_profiles)));
     }
@@ -1172,6 +1196,12 @@ mod tests {
             !plain.contains("profiles") && !plain.contains("lockProfiles") && !plain.contains("animatedProfiles"),
             "empty profile lists are not written"
         );
+        assert!(
+            !plain.contains("animatedOutputs") && !plain.contains("lockCustomOutputs"),
+            "empty per-output maps are not written"
+        );
+        cfg.wallpaper_animated_outputs.insert("eDP-1".into(), true);
+        cfg.lock_wallpaper_custom_outputs.insert("HDMI-1".into(), false);
         let saved = WallpaperProfile {
             dir: format!("{HOME}/Pictures/Night"),
             columns: [("eDP-1".to_string(), strings(&[&format!("{HOME}/Pictures/Night/a.png")]))].into(),
@@ -1194,6 +1224,10 @@ mod tests {
                 && round.lock_wallpaper_profiles["Calm"].dir == "/locks"
                 && round.wallpaper_animated_profiles["Loop"].dir == "/clips",
             "profiles round-trip"
+        );
+        assert!(
+            round.wallpaper_animated_outputs["eDP-1"] && !round.lock_wallpaper_custom_outputs["HDMI-1"],
+            "per-output switches round-trip"
         );
         let legacy = parse(r#"{"palette": {"source": "region", "scheme": "dark"}}"#);
         assert!(!serialize(&legacy).contains("scheme"), "the retired scheme key is not written back");

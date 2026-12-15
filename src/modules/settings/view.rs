@@ -17,7 +17,7 @@ use crate::render::sticker::{StickerStyle, selectable, sticker};
 use crate::render::text_input::InputFrame;
 use crate::render::theme::palette;
 use crate::render::tokens::{WHITE, metrics, with_alpha};
-use crate::service::wallpaper::WallpaperSlot;
+use crate::service::wallpaper::{WallpaperSlot, wallpaper_animated_for, wallpaper_lock_custom_for};
 
 const TITLE_STYLE: TextStyle =
     TextStyle { family: FontFamily::Text, px: cfg::TITLE_PX, bold: true, max_width: 0, wrap: false };
@@ -423,7 +423,7 @@ fn wallpaper_tab(pane: &mut Pane, x: f32, mut y: f32, w: f32, bottom: f32) {
 
     let toggles: Vec<(&str, bool, Act)> = vec![
         ("Use Default Wallpaper", config.default_wallpaper, Act::WallpaperDefault),
-        ("Enable animated wallpaper", config.wallpaper_animated_enabled, Act::WallpaperAnimated),
+        ("Enable animated wallpaper", animated, Act::WallpaperAnimated),
     ];
 
     let count = (toggles.len() + 1) as f32;
@@ -511,9 +511,24 @@ fn palette_tab(pane: &mut Pane, x: f32, mut y: f32, w: f32) {
 
 fn lock_tab(pane: &mut Pane, x: f32, mut y: f32, w: f32, bottom: f32) {
     let config = pane.config;
-    tiles(pane, x, y, w, &["Auto", "Custom"], usize::from(config.lock_wallpaper_custom), Act::LockWallpaperMode, 0);
+    let monitor = pane.model.lock_monitor().to_string();
+    if pane.model.monitors().len() > 1 {
+        let names = pane.model.monitors().to_vec();
+        let active = names.iter().position(|n| *n == monitor);
+        let lock_flag = (WallpaperSlot::Lock as i32) << 8;
+        let entries = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| DropEntry { label: name.clone(), a: i as i32, b: lock_flag })
+            .collect();
+        let row = Rect { x, y, w, h: cfg::TILE_HEIGHT };
+        pane.dropdown(row, 3, "Display", &monitor, entries, active, Act::WallpaperRegion);
+        y += cfg::TILE_HEIGHT + cfg::ROW_GAP;
+    }
+    let custom = wallpaper_lock_custom_for(config, &monitor);
+    tiles(pane, x, y, w, &["Auto", "Custom"], usize::from(custom), Act::LockWallpaperMode, 0);
     y += cfg::SELECTOR_HEIGHT + cfg::ROW_GAP;
-    if !config.lock_wallpaper_custom {
+    if !custom {
         return;
     }
     y += profile_rows(pane, ProfileSet::Lock, x, y, w);
@@ -559,6 +574,15 @@ fn tab_content(pane: &mut Pane, tab: Tab, x: f32, y: f32, w: f32, bottom: f32) {
     pane.finish();
 }
 
+/// `on` or `off` when every connected monitor agrees, else "Mixed"; with no monitor, the global answer.
+fn mixed(model: &Model, flag: impl Fn(&str) -> bool, on: &str, off: &str) -> String {
+    let mut values: Vec<bool> = model.monitors().iter().map(|m| flag(m)).collect();
+    if values.is_empty() {
+        values.push(flag(""));
+    }
+    if values.iter().any(|&v| v != values[0]) { "Mixed".into() } else { (if values[0] { on } else { off }).into() }
+}
+
 /// The one-line state a menu tile shows under its name.
 fn tab_summary(model: &Model, config: &Config, tab: Tab) -> String {
     match tab {
@@ -571,8 +595,8 @@ fn tab_summary(model: &Model, config: &Config, tab: Tab) -> String {
         Tab::Bar => config.bar_style.label().into(),
         Tab::Displays => format!("{} connected", model.monitors().len()),
         Tab::General => (if config.animations_disabled { "Animations off" } else { "Animations on" }).into(),
-        Tab::Lock => (if config.lock_wallpaper_custom { "Custom" } else { "Auto" }).into(),
-        Tab::Wallpaper => (if config.wallpaper_animated_enabled { "Animated" } else { "Static" }).into(),
+        Tab::Lock => mixed(model, |m| wallpaper_lock_custom_for(config, m), "Custom", "Auto"),
+        Tab::Wallpaper => mixed(model, |m| wallpaper_animated_for(config, m), "Animated", "Static"),
         Tab::Palette => {
             (if config.palette_source == PaletteSource::RegionCapture { "Region capture" } else { "Default" }).into()
         }
