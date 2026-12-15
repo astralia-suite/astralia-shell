@@ -8,7 +8,7 @@ use calloop::LoopHandle;
 use calloop::ping::{Ping, make_ping};
 use wayland_client::protocol::wl_output::WlOutput;
 
-use crate::modules::bar::wayland::bar::Bar;
+use crate::modules::bar::host::Bar;
 use crate::modules::desktop::wallpaper::wayland::Wallpaper;
 use crate::modules::desktop::widgets::wayland::Desktop;
 use crate::modules::notification::wayland::Notifications;

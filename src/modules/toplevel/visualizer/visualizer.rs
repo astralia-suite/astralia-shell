@@ -9,7 +9,7 @@ use glow::HasContext;
 use khronos_egl as egl;
 
 use super::audio_stages::AudioStages;
-use super::bars::Bars;
+use super::gl_bars::Bars;
 use super::shaders::Colors;
 use super::sphere::Sphere;
 use crate::config::settings::{VisualizerParams, VisualizerShape};
@@ -370,7 +370,7 @@ mod tests {
     use super::{BATTERY_FPS, Visualizer, effective};
     use crate::config::visualizer_config::{BAR_FPS, COMPLEXITY_MIN, GLOW_QUALITY_MIN};
     use crate::config::settings::{VisualizerParams, VisualizerShape};
-    use crate::modules::toplevel::visualizer::wayland::shaders::Colors;
+    use crate::modules::toplevel::visualizer::shaders::Colors;
     use crate::wayland::render::egl::Egl;
     use khronos_egl as egl;
     use std::time::{Duration, Instant};

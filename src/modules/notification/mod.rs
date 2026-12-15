@@ -64,7 +64,7 @@ mod tests {
             model.entries().len() == 1 && e.opacity() == 1.0 && e.slide_offset() == 0.0,
             "an instant entry appears settled"
         );
-        assert!(!e.timed && !model.animating(), "static backends keep no countdown");
+        assert!(!e.timed && !model.animating(), "static displays keep no countdown");
 
         list.push(make(2, "chat", "Ping", "", NOTIFICATION_URGENCY_NORMAL));
         model.sync(&list);
@@ -248,7 +248,7 @@ mod tests {
             "shadow, card, its ring, app tag with its shadow and ring, urgency dot"
         );
         assert_eq!(canvas.count(OpKind::Text), 4, "app, title, body and the close glyph");
-        assert_eq!(canvas.count(OpKind::BeginGroup), 0, "no countdown group on a static backend");
+        assert_eq!(canvas.count(OpKind::BeginGroup), 0, "no countdown group on a static display");
         assert!(
             canvas.ops[1].rect.w == cfg::CARD_WIDTH && canvas.ops[1].rect.h == layout.cards[0].height - shadow,
             "the card spans the stack width"
@@ -298,6 +298,6 @@ mod tests {
             "input covers only the cards drawn"
         );
         model.sync(&flood[45..]);
-        assert_eq!(model.entries().len(), 5, "expired ones leave at once on a static backend");
+        assert_eq!(model.entries().len(), 5, "expired ones leave at once on a static display");
     }
 }

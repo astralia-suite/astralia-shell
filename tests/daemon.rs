@@ -16,7 +16,6 @@ fn command(dir: &Path) -> Command {
         .env("XDG_STATE_HOME", dir)
         .env("HOME", dir)
         .env("WAYLAND_DISPLAY", "test-1")
-        .env("ASTRALIA_BACKEND", "wayland")
         .env("ASTRALIA_HEADLESS", "1");
     cmd
 }
@@ -78,7 +77,7 @@ fn status_help_kill() {
     let mut daemon = start(dir.path());
     let (code, out, _) = client(dir.path(), &["status"]);
     assert_eq!(code, 0);
-    assert_eq!(out, "backend: wayland\nopen: none\n");
+    assert_eq!(out, "open: none\n");
     let (_, out, _) = client(dir.path(), &["help"]);
     for verb in ["help", "kill", "status"] {
         assert!(out.contains(&format!("  {verb} ")), "{out}");
@@ -95,7 +94,7 @@ fn second_instance_refused() {
     let out = command(dir.path()).arg("debug").output().unwrap();
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("already running"));
-    assert!(client(dir.path(), &["status"]).1.starts_with("backend: wayland"));
+    assert!(client(dir.path(), &["status"]).1.starts_with("open: "));
 }
 
 #[test]
@@ -104,7 +103,7 @@ fn stale_socket_replaced() {
     std::fs::write(socket(dir.path()), "").unwrap();
     let child = command(dir.path()).arg("debug").stderr(Stdio::null()).spawn().unwrap();
     let _daemon = Daemon(child);
-    assert!(wait_until(|| client(dir.path(), &["status"]).1.starts_with("backend: wayland")));
+    assert!(wait_until(|| client(dir.path(), &["status"]).1.starts_with("open: ")));
 }
 
 #[test]
@@ -125,7 +124,7 @@ fn silent_client_then_crlf() {
     stream.write_all(b"status\r\n").unwrap();
     let mut reply = String::new();
     stream.read_to_string(&mut reply).unwrap();
-    assert!(reply.starts_with("backend: wayland"), "{reply:?}");
+    assert!(reply.starts_with("open: "), "{reply:?}");
 }
 
 #[test]

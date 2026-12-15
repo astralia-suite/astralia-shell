@@ -9,7 +9,6 @@ mod wayland;
 use std::io::Write;
 use std::process::ExitCode;
 
-use app::session::{self, SessionEnv, SessionKind};
 use app::shell;
 use base::cli::{self, Invocation};
 use base::process::{self, Instance};
@@ -35,13 +34,6 @@ fn main() -> ExitCode {
         ::log::info!("nvidia driver not loaded: using the mesa egl vendor only");
     }
     render::app_fonts::register();
-    match session::detect(&SessionEnv::from_env()) {
-        SessionKind::Wayland => {}
-        SessionKind::None => {
-            ::log::error!("no wayland session found: set WAYLAND_DISPLAY or ASTRALIA_BACKEND=wayland");
-            return ExitCode::FAILURE;
-        }
-    }
     // Taken before the socket is bound, so a second start never unlinks the live socket.
     let _instance = match Instance::acquire(&paths::runtime_path(".lock")) {
         Ok(instance) => instance,
@@ -54,7 +46,7 @@ fn main() -> ExitCode {
         process::daemonize();
     }
     process::tune_allocator(2);
-    ::log::info!("starting the wayland backend");
+    ::log::info!("starting");
     match app::run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

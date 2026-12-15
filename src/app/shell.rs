@@ -116,7 +116,7 @@ impl<C> Shell<C> {
         self.tracked.iter().filter(|(_, is_open)| is_open(ctx)).map(|(name, _)| name.clone()).collect()
     }
 
-    /// The `status` answer: the backend and the tracked modules open now.
+    /// The `status` answer: the tracked modules open now.
     pub fn status(&self, ctx: &C) -> String {
         let open = self.open_modules(ctx);
         status(&open.iter().map(String::as_str).collect::<Vec<_>>())
@@ -173,7 +173,7 @@ fn list_or_none(names: &[&str]) -> String {
 }
 
 pub fn status(open: &[&str]) -> String {
-    format!("backend: wayland\nopen: {}\n", list_or_none(open))
+    format!("open: {}\n", list_or_none(open))
 }
 
 pub struct Builtin {
@@ -184,7 +184,7 @@ pub struct Builtin {
 pub const BUILTINS: [Builtin; 3] = [
     Builtin { verb: "help", description: "list the available verbs" },
     Builtin { verb: "kill", description: "gracefully quit astralia" },
-    Builtin { verb: "status", description: "show the backend and the open modules" },
+    Builtin { verb: "status", description: "show the open modules" },
 ];
 
 pub fn help(entries: &[(&str, &str)]) -> String {
@@ -214,8 +214,8 @@ mod tests {
 
     #[test]
     fn status_text() {
-        assert_eq!(status(&["overview", "launcher"]), "backend: wayland\nopen: overview launcher\n");
-        assert_eq!(status(&[]), "backend: wayland\nopen: none\n");
+        assert_eq!(status(&["overview", "launcher"]), "open: overview launcher\n");
+        assert_eq!(status(&[]), "open: none\n");
     }
 
     #[test]

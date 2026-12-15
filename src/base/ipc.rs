@@ -162,9 +162,9 @@ mod tests {
     #[test]
     fn dispatch_builtins() {
         let mut app = app();
-        assert!(dispatch(&mut app, "help").contains("  status  show the backend"));
+        assert!(dispatch(&mut app, "help").contains("  status  show the open modules"));
         assert_eq!(dispatch(&mut app, "bogus"), "error: unknown command 'bogus'\n");
-        assert!(dispatch(&mut app, "status").starts_with("backend: wayland\n"));
+        assert!(dispatch(&mut app, "status").starts_with("open: "));
     }
 
     struct WithShell {

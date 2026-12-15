@@ -11,8 +11,8 @@ use super::render::toplevel_window::{Action, Request, Slot, ToplevelWindow, wind
 use crate::config::{bamboo_config, rain_config, visualizer_config};
 use crate::modules::toplevel::bamboo::wayland::Bamboo;
 use crate::modules::toplevel::rain::wayland::Rain;
-use crate::modules::toplevel::visualizer::wayland::shaders::Colors;
-use crate::modules::toplevel::visualizer::wayland::visualizer::Visualizer;
+use crate::modules::toplevel::visualizer::shaders::Colors;
+use crate::modules::toplevel::visualizer::visualizer::Visualizer;
 use crate::render::theme::palette;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

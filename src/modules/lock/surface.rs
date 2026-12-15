@@ -20,7 +20,7 @@ use crate::modules::lock::layout::{card_height, card_width, dev_unlock_hit};
 use crate::modules::lock::model::{Hits, Key, Model, Motion, motion_clear_dots, motion_fit, motion_type};
 use crate::modules::lock::pam;
 use crate::modules::lock::view::{self, Info};
-use crate::modules::lock::wayland::wallpaper::Wallpaper;
+use crate::modules::lock::wallpaper::Wallpaper;
 use crate::render::geometry::Rect;
 use crate::render::text_field::text_field_wipe;
 use crate::render::theme::palette;
@@ -89,7 +89,7 @@ pub struct Lock {
     pub user: String,
     poll_tick: u32,
     unlock_sync: Option<WlCallback>,
-    pub transition: crate::modules::lock::wayland::transition::Transition,
+    pub transition: crate::modules::lock::transition::Transition,
 }
 
 impl Lock {

@@ -52,7 +52,7 @@ use crate::base::wall_clock::until_next_second;
 use crate::config::settings::{Config, bar_disabled_for, notifications_enabled_for, osd_enabled_for};
 use crate::modules::bar::model::Sources;
 use crate::modules::bar::panel::content::PanelSources;
-use crate::modules::bar::wayland::bar::{Bar, BarPress, Controls};
+use crate::modules::bar::host::{Bar, BarPress, Controls};
 use crate::modules::desktop::wallpaper::wayland::{MenuPick, Wallpaper};
 use crate::modules::desktop::wallpaper_select::wayland::WallpaperSelect;
 use crate::modules::desktop::widgets::wayland::Desktop;
@@ -141,7 +141,7 @@ pub struct State {
     pub output_names: Rc<std::cell::RefCell<Vec<String>>>,
     pub display: wayland_client::protocol::wl_display::WlDisplay,
     pub session_lock: smithay_client_toolkit::session_lock::SessionLockState,
-    pub lock: crate::modules::lock::wayland::lock::Lock,
+    pub lock: crate::modules::lock::surface::Lock,
     /// The compositor confirmed the session lock; every other surface stays hidden.
     pub session_locked: bool,
     pub windows: Windows,
@@ -365,7 +365,7 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
         output_names: Rc::default(),
         display,
         session_lock: smithay_client_toolkit::session_lock::SessionLockState::new(&globals, &qh),
-        lock: crate::modules::lock::wayland::lock::Lock::new({
+        lock: crate::modules::lock::surface::Lock::new({
             let handle = handle.clone();
             Rc::new(move || {
                 handle.insert_idle(|state: &mut State| state.lock_request_all());

@@ -1,4 +1,4 @@
-//! Backend-neutral drawing core: colours, theme, canvas and the widgets drawn through it.
+//! GL-free drawing core: colours, theme, canvas and the widgets drawn through it.
 
 pub mod app_fonts;
 pub mod canvas;
