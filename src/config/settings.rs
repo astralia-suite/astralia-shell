@@ -143,15 +143,13 @@ pub struct RainParams {
 type Columns = BTreeMap<String, Vec<String>>;
 type Counts = BTreeMap<String, i32>;
 
-/// A saved wallpaper slot: its folder, columns, column counts, fill modes and rotations.
+/// A saved wallpaper slot: its folder, columns, column counts and fill modes.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WallpaperProfile {
     pub dir: String,
     pub columns: Columns,
     pub column_counts: Counts,
     pub fill_modes: Columns,
-    /// Degrees per column, as text: `"0"`, `"90"`, `"180"` or `"270"`.
-    pub rotations: Columns,
 }
 
 pub type Profiles = BTreeMap<String, WallpaperProfile>;
@@ -248,14 +246,12 @@ pub struct Config {
     pub wallpaper_columns: Columns,
     pub wallpaper_column_counts: Counts,
     pub wallpaper_fill_modes: Columns,
-    pub wallpaper_rotations: Columns,
 
     pub lock_wallpaper_custom: bool,
     pub lock_wallpaper_dir: String,
     pub lock_wallpaper_columns: Columns,
     pub lock_wallpaper_column_counts: Counts,
     pub lock_wallpaper_fill_modes: Columns,
-    pub lock_wallpaper_rotations: Columns,
 
     pub wallpaper_profiles: Profiles,
     pub lock_wallpaper_profiles: Profiles,
@@ -297,13 +293,11 @@ impl Config {
             wallpaper_columns: Columns::new(),
             wallpaper_column_counts: Counts::new(),
             wallpaper_fill_modes: Columns::new(),
-            wallpaper_rotations: Columns::new(),
             lock_wallpaper_custom: false,
             lock_wallpaper_dir: format!("{home}/Pictures"),
             lock_wallpaper_columns: Columns::new(),
             lock_wallpaper_column_counts: Counts::new(),
             lock_wallpaper_fill_modes: Columns::new(),
-            lock_wallpaper_rotations: Columns::new(),
             wallpaper_profiles: Profiles::new(),
             lock_wallpaper_profiles: Profiles::new(),
             palette_source: PaletteSource::DefaultPalette,
@@ -536,7 +530,6 @@ fn read_profiles(wallpaper: Option<&Object>, key: &str, out: &mut Profiles, home
         read_columns(value, "columns", &mut p.columns, Some(home));
         read_counts(value, "columnCounts", &mut p.column_counts);
         read_columns(value, "fillModes", &mut p.fill_modes, None);
-        read_columns(value, "rotations", &mut p.rotations, None);
         out.insert(name.clone(), p);
     }
 }
@@ -633,13 +626,11 @@ fn parse_root(root: &Object, home: &str) -> Config {
     read_columns(wallpaper, "columns", &mut cfg.wallpaper_columns, Some(home));
     read_counts(wallpaper, "columnCounts", &mut cfg.wallpaper_column_counts);
     read_columns(wallpaper, "fillModes", &mut cfg.wallpaper_fill_modes, None);
-    read_columns(wallpaper, "rotations", &mut cfg.wallpaper_rotations, None);
     cfg.lock_wallpaper_custom = flag(wallpaper, "lockCustom", cfg.lock_wallpaper_custom);
     cfg.lock_wallpaper_dir = expand(text(wallpaper, "lockDir", &cfg.lock_wallpaper_dir), home);
     read_columns(wallpaper, "lockColumns", &mut cfg.lock_wallpaper_columns, Some(home));
     read_counts(wallpaper, "lockColumnCounts", &mut cfg.lock_wallpaper_column_counts);
     read_columns(wallpaper, "lockFillModes", &mut cfg.lock_wallpaper_fill_modes, None);
-    read_columns(wallpaper, "lockRotations", &mut cfg.lock_wallpaper_rotations, None);
     read_profiles(wallpaper, "profiles", &mut cfg.wallpaper_profiles, home);
     read_profiles(wallpaper, "lockProfiles", &mut cfg.lock_wallpaper_profiles, home);
     cfg.palette_source = if text(object_in(Some(root), "palette"), "source", "") == "region" {
@@ -853,16 +844,12 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
         Json::Object(
             p.iter()
                 .map(|(name, p)| {
-                    let mut saved = vec![
+                    let saved = object(vec![
                         ("dir", path(&p.dir)),
                         ("columns", columns(&p.columns, true)),
                         ("columnCounts", counts(&p.column_counts)),
                         ("fillModes", columns(&p.fill_modes, false)),
-                    ];
-                    if !p.rotations.is_empty() {
-                        saved.push(("rotations", columns(&p.rotations, false)));
-                    }
-                    let saved = object(saved);
+                    ]);
                     (name.clone(), saved)
                 })
                 .collect(),
@@ -882,13 +869,7 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
         ("captureMonitor", Str(cfg.capture_monitor.clone())),
         ("captureColumn", int(cfg.capture_column)),
     ];
-    // Written only when present, so a config without profiles or rotations keeps its old shape.
-    if !cfg.wallpaper_rotations.is_empty() {
-        wallpaper.push(("rotations", columns(&cfg.wallpaper_rotations, false)));
-    }
-    if !cfg.lock_wallpaper_rotations.is_empty() {
-        wallpaper.push(("lockRotations", columns(&cfg.lock_wallpaper_rotations, false)));
-    }
+    // Written only when present, so a config without profiles keeps its old shape.
     if !cfg.wallpaper_profiles.is_empty() {
         wallpaper.push(("profiles", profiles(&cfg.wallpaper_profiles)));
     }
@@ -1153,22 +1134,20 @@ mod tests {
         cfg.capture_column = 1;
         let plain = serialize(&cfg);
         assert!(!plain.contains("profiles") && !plain.contains("lockProfiles"), "empty profile lists are not written");
-        assert!(!plain.contains("otations"), "empty rotations are not written");
         let saved = WallpaperProfile {
             dir: format!("{HOME}/Pictures/Night"),
             columns: [("eDP-1".to_string(), strings(&[&format!("{HOME}/Pictures/Night/a.png")]))].into(),
             column_counts: [("eDP-1".to_string(), 2)].into(),
             fill_modes: [("eDP-1".to_string(), strings(&["fit"]))].into(),
-            rotations: [("eDP-1".to_string(), strings(&["270"]))].into(),
         };
         cfg.wallpaper_profiles.insert("Night".into(), saved.clone());
         cfg.lock_wallpaper_profiles
             .insert("Calm".into(), WallpaperProfile { dir: "/locks".into(), ..WallpaperProfile::default() });
         assert!(serialize(&cfg).contains("~/Pictures/Night/a.png"), "profile paths collapse home");
-        let mut rotated = cfg.clone();
-        rotated.wallpaper_rotations.insert("eDP-1".into(), strings(&["90", "0"]));
-        rotated.lock_wallpaper_rotations.insert("eDP-1".into(), strings(&["180"]));
-        assert_eq!(parse(&serialize(&rotated)), rotated, "rotations round-trip");
+        let retired = parse(
+            r#"{"wallpaper": {"rotations": {"eDP-1": ["90"]}, "lockRotations": {"eDP-1": ["180"]}, "profiles": {"Night": {"dir": "/n", "rotations": {"eDP-1": ["270"]}}}}}"#,
+        );
+        assert!(!serialize(&retired).contains("otations"), "retired rotation keys are not written back");
         let round = parse(&serialize(&cfg));
         assert!(
             round.wallpaper_profiles["Night"] == saved && round.lock_wallpaper_profiles["Calm"].dir == "/locks",

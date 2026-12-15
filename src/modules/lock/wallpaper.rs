@@ -4,9 +4,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::config::settings::Config;
-use crate::service::wallpaper::{
-    WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_fill_mode, wallpaper_rotation,
-};
+use crate::service::wallpaper::{WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_fill_mode};
 use crate::wayland::render::renderer::Renderer;
 use crate::wayland::render::wallpaper_column::{FillMode, WallpaperColumn};
 
@@ -123,8 +121,7 @@ fn sync(
         } else {
             FillMode::Crop
         };
-        let rotation = wallpaper_rotation(cfg, output_name, i as i32, WallpaperSlot::Lock);
-        column.set_static(&path, target_w, target_h, mode, rotation, notify.clone());
+        column.set_static(&path, target_w, target_h, mode, notify.clone());
     }
 }
 

@@ -14,9 +14,7 @@ use crate::config::settings::Config;
 use crate::modules::desktop::wallpaper::model::{DesktopMenuAction, DesktopMenuModel};
 use crate::modules::desktop::wallpaper::view;
 use crate::render::theme::palette;
-use crate::service::wallpaper::{
-    WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_fill_mode, wallpaper_rotation,
-};
+use crate::service::wallpaper::{WallpaperSlot, wallpaper_column_count, wallpaper_column_path, wallpaper_fill_mode};
 use crate::wayland::State;
 use crate::wayland::render::egl::Egl;
 use crate::wayland::render::gl_canvas::GlCanvas;
@@ -126,8 +124,7 @@ impl Wallpaper {
                 column.clear(renderer);
                 continue;
             }
-            let rotation = wallpaper_rotation(cfg, monitor, i as i32, WallpaperSlot::Still);
-            column.set_static(&path, target_w, target_h, mode, rotation, self.notify.clone());
+            column.set_static(&path, target_w, target_h, mode, self.notify.clone());
         }
     }
 

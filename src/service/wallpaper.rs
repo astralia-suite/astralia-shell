@@ -40,20 +40,6 @@ fn fill_mode_map_mut(cfg: &mut Config, slot: WallpaperSlot) -> &mut Columns {
     }
 }
 
-fn rotation_map(cfg: &Config, slot: WallpaperSlot) -> &Columns {
-    match slot {
-        WallpaperSlot::Still => &cfg.wallpaper_rotations,
-        WallpaperSlot::Lock => &cfg.lock_wallpaper_rotations,
-    }
-}
-
-fn rotation_map_mut(cfg: &mut Config, slot: WallpaperSlot) -> &mut Columns {
-    match slot {
-        WallpaperSlot::Still => &mut cfg.wallpaper_rotations,
-        WallpaperSlot::Lock => &mut cfg.lock_wallpaper_rotations,
-    }
-}
-
 fn count_map_mut(cfg: &mut Config, slot: WallpaperSlot) -> &mut BTreeMap<String, i32> {
     match slot {
         WallpaperSlot::Still => &mut cfg.wallpaper_column_counts,
@@ -138,19 +124,6 @@ pub fn wallpaper_fill_mode(cfg: &Config, monitor: &str, column: i32, slot: Wallp
     entry(fill_mode_map(cfg, slot), monitor, column).filter(|m| !m.is_empty()).unwrap_or_else(|| "crop".into())
 }
 
-/// Clockwise degrees: 0, 90, 180 or 270; anything else stored reads as the quarter turn below it.
-pub fn wallpaper_rotation(cfg: &Config, monitor: &str, column: i32, slot: WallpaperSlot) -> i32 {
-    let degrees =
-        entry(rotation_map(cfg, slot), monitor, column).and_then(|d| d.trim().parse::<i32>().ok()).unwrap_or(0);
-    degrees.rem_euclid(360) / 90 * 90
-}
-
-/// Turns the column by `delta` degrees (±90), wrapping at a full turn.
-pub fn wallpaper_rotate(cfg: &mut Config, monitor: &str, column: i32, delta: i32, slot: WallpaperSlot) {
-    let degrees = (wallpaper_rotation(cfg, monitor, column, slot) + delta).rem_euclid(360);
-    set_entry(rotation_map_mut(cfg, slot), monitor, column, &degrees.to_string());
-}
-
 fn set_entry(map: &mut Columns, monitor: &str, column: i32, value: &str) {
     let Ok(column) = usize::try_from(column) else {
         return;
@@ -188,9 +161,9 @@ fn profiles_mut(cfg: &mut Config, slot: WallpaperSlot) -> &mut Profiles {
     }
 }
 
-type LiveParts<'a> = (&'a mut String, &'a mut Columns, &'a mut BTreeMap<String, i32>, &'a mut Columns, &'a mut Columns);
+type LiveParts<'a> = (&'a mut String, &'a mut Columns, &'a mut BTreeMap<String, i32>, &'a mut Columns);
 
-/// The slot's live folder, columns, counts, fill modes and rotations.
+/// The slot's live folder, columns, counts and fill modes.
 fn live_parts(cfg: &mut Config, slot: WallpaperSlot) -> LiveParts<'_> {
     match slot {
         WallpaperSlot::Still => (
@@ -198,14 +171,12 @@ fn live_parts(cfg: &mut Config, slot: WallpaperSlot) -> LiveParts<'_> {
             &mut cfg.wallpaper_columns,
             &mut cfg.wallpaper_column_counts,
             &mut cfg.wallpaper_fill_modes,
-            &mut cfg.wallpaper_rotations,
         ),
         WallpaperSlot::Lock => (
             &mut cfg.lock_wallpaper_dir,
             &mut cfg.lock_wallpaper_columns,
             &mut cfg.lock_wallpaper_column_counts,
             &mut cfg.lock_wallpaper_fill_modes,
-            &mut cfg.lock_wallpaper_rotations,
         ),
     }
 }
@@ -216,13 +187,12 @@ pub fn wallpaper_profile_save(cfg: &mut Config, slot: WallpaperSlot, name: &str)
     if name.is_empty() {
         return;
     }
-    let (dir, columns, column_counts, fill_modes, rotations) = live_parts(cfg, slot);
+    let (dir, columns, column_counts, fill_modes) = live_parts(cfg, slot);
     let profile = WallpaperProfile {
         dir: dir.clone(),
         columns: columns.clone(),
         column_counts: column_counts.clone(),
         fill_modes: fill_modes.clone(),
-        rotations: rotations.clone(),
     };
     profiles_mut(cfg, slot).insert(name.into(), profile);
 }
@@ -232,9 +202,8 @@ pub fn wallpaper_profile_load(cfg: &mut Config, slot: WallpaperSlot, name: &str)
     let Some(p) = wallpaper_profiles(cfg, slot).get(name).cloned() else {
         return false;
     };
-    let (dir, columns, column_counts, fill_modes, rotations) = live_parts(cfg, slot);
-    (*dir, *columns, *column_counts, *fill_modes, *rotations) =
-        (p.dir, p.columns, p.column_counts, p.fill_modes, p.rotations);
+    let (dir, columns, column_counts, fill_modes) = live_parts(cfg, slot);
+    (*dir, *columns, *column_counts, *fill_modes) = (p.dir, p.columns, p.column_counts, p.fill_modes);
     true
 }
 
@@ -363,7 +332,6 @@ mod tests {
         wallpaper_set_column(&mut cfg, "DP-1", 0, "/night/a.png", Still);
         wallpaper_set_column_count(&mut cfg, "DP-1", 2, Still);
         wallpaper_set_fill_mode(&mut cfg, "DP-1", 0, "fit", Still);
-        wallpaper_rotate(&mut cfg, "DP-1", 0, 90, Still);
         wallpaper_profile_save(&mut cfg, Still, "  Night ");
         wallpaper_profile_save(&mut cfg, Still, "   ");
         assert!(wallpaper_profiles(&cfg, Still).keys().eq(["Night"]), "the name is trimmed and a blank one ignored");
@@ -374,15 +342,13 @@ mod tests {
         wallpaper_set_column(&mut cfg, "DP-1", 0, "/day/b.png", Still);
         wallpaper_set_column_count(&mut cfg, "DP-1", 1, Still);
         wallpaper_set_fill_mode(&mut cfg, "DP-1", 0, "crop", Still);
-        wallpaper_rotate(&mut cfg, "DP-1", 0, 90, Still);
         wallpaper_set_column(&mut cfg, "DP-1", 0, "/lock.png", Lock);
         assert!(wallpaper_profile_load(&mut cfg, Still, "Night"));
         assert!(
             cfg.wallpaper_dir == saved.wallpaper_dir
                 && cfg.wallpaper_columns == saved.wallpaper_columns
                 && cfg.wallpaper_column_counts == saved.wallpaper_column_counts
-                && cfg.wallpaper_fill_modes == saved.wallpaper_fill_modes
-                && wallpaper_rotation(&cfg, "DP-1", 0, Still) == 90,
+                && cfg.wallpaper_fill_modes == saved.wallpaper_fill_modes,
             "loading restores the desktop slot"
         );
         assert_eq!(
@@ -393,28 +359,6 @@ mod tests {
         assert!(!wallpaper_profile_load(&mut cfg, Lock, "Night"), "a desktop profile is not a lock profile");
         wallpaper_profile_delete(&mut cfg, Still, "Night");
         assert!(wallpaper_profiles(&cfg, Still).is_empty());
-    }
-
-    #[test]
-    fn wallpaper_rotation_rules() {
-        use WallpaperSlot::{Lock, Still};
-        let mut cfg = base();
-        assert_eq!(wallpaper_rotation(&cfg, "DP-1", 0, Still), 0, "unset is upright");
-        wallpaper_rotate(&mut cfg, "DP-1", 1, -90, Still);
-        assert_eq!(wallpaper_rotation(&cfg, "DP-1", 1, Still), 270, "left from upright wraps to 270");
-        assert_eq!(wallpaper_rotation(&cfg, "DP-1", 0, Still), 0, "other columns stay upright");
-        for expected in [0, 90, 180, 270] {
-            wallpaper_rotate(&mut cfg, "DP-1", 1, 90, Still);
-            assert_eq!(wallpaper_rotation(&cfg, "DP-1", 1, Still), expected, "right steps a quarter turn");
-        }
-        assert_eq!(wallpaper_rotation(&cfg, "DP-1", 1, Lock), 0, "the lock slot keeps its own rotations");
-        cfg.lock_wallpaper_rotations.insert("DP-1".into(), cols(&["-90", "junk", "100"]));
-        assert!(
-            wallpaper_rotation(&cfg, "DP-1", 0, Lock) == 270
-                && wallpaper_rotation(&cfg, "DP-1", 1, Lock) == 0
-                && wallpaper_rotation(&cfg, "DP-1", 2, Lock) == 90,
-            "stored values are normalised"
-        );
     }
 
     #[test]
