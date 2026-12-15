@@ -33,7 +33,6 @@ use crate::wayland::render::gl_canvas::GlCanvas;
 use crate::wayland::render::layer_window::LayerWindow;
 
 const SLOW_FRAME_MS: f32 = 50.0;
-const GPU_POLL_EVERY: u32 = 5;
 
 /// What an authentication result does once it reaches the loop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,7 +87,6 @@ pub struct Lock {
     pub model: Model,
     pub wallpaper: Wallpaper,
     pub user: String,
-    poll_tick: u32,
     unlock_sync: Option<WlCallback>,
     pub transition: crate::modules::lock::transition::Transition,
 }
@@ -105,7 +103,6 @@ impl Lock {
             model: Model::default(),
             wallpaper: Wallpaper::new(wallpaper_ready),
             user: String::new(),
-            poll_tick: 0,
             unlock_sync: None,
             transition: Default::default(),
         }
@@ -415,14 +412,11 @@ impl State {
         if !self.lock.active {
             return;
         }
-        self.lock.poll_tick = self.lock.poll_tick.wrapping_add(1);
         if let Some(services) = &self.core.services {
             let mut t = services.telemetry.borrow_mut();
             cpu_temp_poll(&mut t.cpu);
             system_stats_poll(&mut t.stats);
-            if self.lock.poll_tick.is_multiple_of(GPU_POLL_EVERY) || t.gpu.nvidia_smi_proc.running() {
-                gpu_temp_poll(&mut t.gpu);
-            }
+            gpu_temp_poll(&mut t.gpu);
         }
         self.lock.model.tick(Instant::now());
         self.lock_request_all();

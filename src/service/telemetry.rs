@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::ffi::CString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::base::process::AsyncProcess;
 use crate::service::runtime;
@@ -88,6 +88,8 @@ pub fn cpu_temp_available(state: &CpuTempState) -> bool {
     state.sensor_path.is_some() && state.celsius >= 0.0
 }
 
+const NVIDIA_SMI_EVERY: Duration = Duration::from_secs(5);
+
 /// Temperature, usage and clock from the last `nvidia-smi` run.
 type NvidiaReading = (f32, f32, f32);
 
@@ -97,6 +99,8 @@ pub struct GpuTempState {
     pub clock_sensor_path: Option<PathBuf>,
     pub nvidia_smi_present: bool,
     pub nvidia_smi_proc: AsyncProcess,
+    /// When `nvidia-smi` last started; each run costs ~6 ms of CPU, so it runs at most every `NVIDIA_SMI_EVERY`.
+    nvidia_smi_started: Option<Instant>,
     /// Written by the `nvidia-smi` task, applied by the next poll.
     nvidia_reading: Rc<Cell<Option<NvidiaReading>>>,
     pub celsius: f32,
@@ -112,6 +116,7 @@ impl Default for GpuTempState {
             clock_sensor_path: None,
             nvidia_smi_present: false,
             nvidia_smi_proc: AsyncProcess::default(),
+            nvidia_smi_started: None,
             nvidia_reading: Rc::default(),
             celsius: -1.0,
             usage_percent: -1.0,
@@ -181,9 +186,13 @@ pub fn gpu_temp_poll(state: &mut GpuTempState) {
     if let Some((celsius, usage, clock)) = state.nvidia_reading.take() {
         (state.celsius, state.usage_percent, state.clock_ghz) = (celsius, usage, clock);
     }
-    if !state.nvidia_smi_present || state.nvidia_smi_proc.running() {
+    if !state.nvidia_smi_present
+        || state.nvidia_smi_proc.running()
+        || state.nvidia_smi_started.is_some_and(|t| t.elapsed() < NVIDIA_SMI_EVERY)
+    {
         return;
     }
+    state.nvidia_smi_started = Some(Instant::now());
     let run = state.nvidia_smi_proc.start(
         &["nvidia-smi", "--query-gpu=temperature.gpu,utilization.gpu,clocks.gr", "--format=csv,noheader,nounits"],
         false,
@@ -476,6 +485,14 @@ mod tests {
         assert!(cpu_is_thermal_zone_type("cpu-thermal") && cpu_is_thermal_zone_type("cpu"));
         assert!(!cpu_is_thermal_zone_type("gpu-thermal") && !cpu_is_thermal_zone_type(""));
         assert!(!cpu_temp_available(&CpuTempState::default()));
+    }
+
+    #[test]
+    fn nvidia_smi_throttled() {
+        let mut state = GpuTempState { nvidia_smi_present: true, ..GpuTempState::default() };
+        state.nvidia_smi_started = Some(Instant::now());
+        gpu_temp_poll(&mut state);
+        assert!(!state.nvidia_smi_proc.running());
     }
 
     #[test]

@@ -472,8 +472,8 @@ impl State {
     }
 
     /// The live config, or the defaults before the services exist.
-    pub(crate) fn config(&self) -> Config {
-        self.core.services.as_ref().map(|s| s.settings.config().clone()).unwrap_or_default()
+    pub(crate) fn config(&self) -> Rc<Config> {
+        self.core.services.as_ref().map(|s| s.settings.shared()).unwrap_or_default()
     }
 
     fn draw(&mut self, index: usize) {
@@ -1067,7 +1067,7 @@ impl State {
     /// Opens the logout overlay on the target monitor, or plays its exit.
     fn toggle_logout(&mut self, by_widget: bool) {
         let target = self.overlay_target();
-        let logo = self.config().logout_logo_path;
+        let logo = self.config().logout_logo_path.clone();
         let Some(logout) = &mut self.overlays.logout else {
             return;
         };

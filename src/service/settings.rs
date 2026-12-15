@@ -15,7 +15,7 @@ use crate::service::runtime;
 /// The config, kept in `settings.json`, `wallpapers.json` and `widgets.json` in one directory.
 pub struct SettingsService {
     dir: String,
-    config: RefCell<Config>,
+    config: RefCell<Rc<Config>>,
     pub changed: Signal,
 }
 
@@ -43,7 +43,8 @@ impl SettingsService {
     pub fn start_with(dir: String) -> Rc<SettingsService> {
         migrate(&dir);
         let config = parse_files(&ConfigFiles::read(&dir));
-        let service = Rc::new(SettingsService { dir, config: RefCell::new(config), changed: Signal::default() });
+        let service =
+            Rc::new(SettingsService { dir, config: RefCell::new(Rc::new(config)), changed: Signal::default() });
         match watch(Path::new(&service.dir)) {
             Ok(fd) => runtime::spawn(watch_loop(fd, Rc::downgrade(&service))),
             Err(e) => ::log::error!("settings: cannot watch {}: {e}", service.dir),
@@ -52,7 +53,12 @@ impl SettingsService {
     }
 
     pub fn config(&self) -> Ref<'_, Config> {
-        self.config.borrow()
+        Ref::map(self.config.borrow(), |c| &**c)
+    }
+
+    /// The current config as a pointer copy, for holding across calls that need `&mut` elsewhere.
+    pub fn shared(&self) -> Rc<Config> {
+        self.config.borrow().clone()
     }
 
     /// Applies `edit` to the config as it is on disk now (a change not yet seen by the watch is kept),
@@ -66,10 +72,10 @@ impl SettingsService {
         if next != base && !serialize_files(&next).write_changed(&self.dir, &disk) {
             return;
         }
-        if next == *self.config.borrow() {
+        if next == **self.config.borrow() {
             return;
         }
-        *self.config.borrow_mut() = next;
+        *self.config.borrow_mut() = Rc::new(next);
         self.changed.emit(&());
     }
 
@@ -79,11 +85,11 @@ impl SettingsService {
             ::log::info!("settings: config removed, using defaults");
         }
         let next = parse_files(&files);
-        if next == *self.config.borrow() {
+        if next == **self.config.borrow() {
             return;
         }
         ::log::info!("settings: reloaded {}", self.dir);
-        *self.config.borrow_mut() = next;
+        *self.config.borrow_mut() = Rc::new(next);
         self.changed.emit(&());
     }
 }
