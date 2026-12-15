@@ -59,5 +59,4 @@ mod tests {
         std::fs::write(&ack, "").unwrap();
         assert!(!super::start_locked_pending_at("1", &ack), "not pending once the file exists");
     }
-
 }

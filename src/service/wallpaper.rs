@@ -7,6 +7,7 @@ use crate::config::settings::{Config, Profiles, WallpaperProfile};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WallpaperSlot {
     Still,
+    Animated,
     Lock,
 }
 
@@ -15,6 +16,7 @@ type Columns = BTreeMap<String, Vec<String>>;
 fn column_map(cfg: &Config, slot: WallpaperSlot) -> &Columns {
     match slot {
         WallpaperSlot::Still => &cfg.wallpaper_columns,
+        WallpaperSlot::Animated => &cfg.wallpaper_animated_columns,
         WallpaperSlot::Lock => &cfg.lock_wallpaper_columns,
     }
 }
@@ -22,6 +24,7 @@ fn column_map(cfg: &Config, slot: WallpaperSlot) -> &Columns {
 fn column_map_mut(cfg: &mut Config, slot: WallpaperSlot) -> &mut Columns {
     match slot {
         WallpaperSlot::Still => &mut cfg.wallpaper_columns,
+        WallpaperSlot::Animated => &mut cfg.wallpaper_animated_columns,
         WallpaperSlot::Lock => &mut cfg.lock_wallpaper_columns,
     }
 }
@@ -29,6 +32,7 @@ fn column_map_mut(cfg: &mut Config, slot: WallpaperSlot) -> &mut Columns {
 fn fill_mode_map(cfg: &Config, slot: WallpaperSlot) -> &Columns {
     match slot {
         WallpaperSlot::Still => &cfg.wallpaper_fill_modes,
+        WallpaperSlot::Animated => &cfg.wallpaper_animated_fill_modes,
         WallpaperSlot::Lock => &cfg.lock_wallpaper_fill_modes,
     }
 }
@@ -36,6 +40,7 @@ fn fill_mode_map(cfg: &Config, slot: WallpaperSlot) -> &Columns {
 fn fill_mode_map_mut(cfg: &mut Config, slot: WallpaperSlot) -> &mut Columns {
     match slot {
         WallpaperSlot::Still => &mut cfg.wallpaper_fill_modes,
+        WallpaperSlot::Animated => &mut cfg.wallpaper_animated_fill_modes,
         WallpaperSlot::Lock => &mut cfg.lock_wallpaper_fill_modes,
     }
 }
@@ -43,8 +48,13 @@ fn fill_mode_map_mut(cfg: &mut Config, slot: WallpaperSlot) -> &mut Columns {
 fn count_map_mut(cfg: &mut Config, slot: WallpaperSlot) -> &mut BTreeMap<String, i32> {
     match slot {
         WallpaperSlot::Still => &mut cfg.wallpaper_column_counts,
+        WallpaperSlot::Animated => &mut cfg.wallpaper_animated_column_counts,
         WallpaperSlot::Lock => &mut cfg.lock_wallpaper_column_counts,
     }
+}
+
+pub fn wallpaper_slot_of(animated: bool) -> WallpaperSlot {
+    if animated { WallpaperSlot::Animated } else { WallpaperSlot::Still }
 }
 
 #[cfg(test)]
@@ -55,6 +65,7 @@ pub fn wallpaper_lock_slot(cfg: &Config) -> WallpaperSlot {
 pub fn wallpaper_slot_dir(cfg: &Config, slot: WallpaperSlot) -> &str {
     match slot {
         WallpaperSlot::Still => &cfg.wallpaper_dir,
+        WallpaperSlot::Animated => &cfg.wallpaper_animated_dir,
         WallpaperSlot::Lock => &cfg.lock_wallpaper_dir,
     }
 }
@@ -67,6 +78,10 @@ pub fn wallpaper_is_image(path: &str) -> bool {
     matches!(extension(path).as_str(), ".png" | ".jpg" | ".jpeg" | ".jfif" | ".bmp" | ".svg")
 }
 
+pub fn wallpaper_is_video(path: &str) -> bool {
+    matches!(extension(path).as_str(), ".mp4" | ".webm" | ".mkv")
+}
+
 /// By extension, then by file name, ignoring case.
 fn picker_key(path: &str) -> (String, String) {
     (extension(path), Path::new(path).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default())
@@ -77,8 +92,9 @@ pub fn wallpaper_picker_less(a: &str, b: &str) -> bool {
     picker_key(a) < picker_key(b)
 }
 
-/// Images directly in `dir` (subfolders are not searched), in picker order, at most `limit`.
-pub fn wallpaper_list_files(dir: &str, limit: usize) -> Vec<String> {
+/// Videos (`animated`) or images directly in `dir` (subfolders are not searched), in picker order, at
+/// most `limit`.
+pub fn wallpaper_list_files(dir: &str, animated: bool, limit: usize) -> Vec<String> {
     let home = crate::base::paths::home();
     let root = if home.is_empty() { dir.to_string() } else { expand_home(dir, &home) };
     let Ok(entries) = std::fs::read_dir(root) else {
@@ -88,7 +104,7 @@ pub fn wallpaper_list_files(dir: &str, limit: usize) -> Vec<String> {
         .flatten()
         .filter(|entry| entry.path().is_file())
         .map(|entry| entry.path().to_string_lossy().into_owned())
-        .filter(|path| wallpaper_is_image(path))
+        .filter(|path| if animated { wallpaper_is_video(path) } else { wallpaper_is_image(path) })
         .collect();
     found.sort_by_key(|p| picker_key(p));
     found.truncate(limit);
@@ -98,6 +114,7 @@ pub fn wallpaper_list_files(dir: &str, limit: usize) -> Vec<String> {
 pub fn wallpaper_column_count(cfg: &Config, monitor: &str, slot: WallpaperSlot) -> i32 {
     let counts = match slot {
         WallpaperSlot::Still => &cfg.wallpaper_column_counts,
+        WallpaperSlot::Animated => &cfg.wallpaper_animated_column_counts,
         WallpaperSlot::Lock => &cfg.lock_wallpaper_column_counts,
     };
     counts.get(monitor).copied().filter(|&c| c > 0).unwrap_or(1)
@@ -147,9 +164,30 @@ pub fn wallpaper_set_column_count(cfg: &mut Config, monitor: &str, count: i32, s
     count_map_mut(cfg, slot).insert(monitor.into(), count);
 }
 
+pub fn wallpaper_column_count_animated(cfg: &Config, monitor: &str, animated: bool) -> i32 {
+    wallpaper_column_count(cfg, monitor, wallpaper_slot_of(animated))
+}
+
+pub fn wallpaper_column_override_animated(cfg: &Config, monitor: &str, column: i32, animated: bool) -> String {
+    wallpaper_column_override(cfg, monitor, column, wallpaper_slot_of(animated))
+}
+
+pub fn wallpaper_column_path_animated(cfg: &Config, monitor: &str, column: i32, animated: bool) -> String {
+    wallpaper_column_path(cfg, monitor, column, wallpaper_slot_of(animated))
+}
+
+pub fn wallpaper_fill_mode_animated(cfg: &Config, monitor: &str, column: i32, animated: bool) -> String {
+    wallpaper_fill_mode(cfg, monitor, column, wallpaper_slot_of(animated))
+}
+
+pub fn wallpaper_set_column_animated(cfg: &mut Config, monitor: &str, column: i32, path: &str, animated: bool) {
+    wallpaper_set_column(cfg, monitor, column, path, wallpaper_slot_of(animated));
+}
+
 pub fn wallpaper_profiles(cfg: &Config, slot: WallpaperSlot) -> &Profiles {
     match slot {
         WallpaperSlot::Still => &cfg.wallpaper_profiles,
+        WallpaperSlot::Animated => &cfg.wallpaper_animated_profiles,
         WallpaperSlot::Lock => &cfg.lock_wallpaper_profiles,
     }
 }
@@ -157,6 +195,7 @@ pub fn wallpaper_profiles(cfg: &Config, slot: WallpaperSlot) -> &Profiles {
 fn profiles_mut(cfg: &mut Config, slot: WallpaperSlot) -> &mut Profiles {
     match slot {
         WallpaperSlot::Still => &mut cfg.wallpaper_profiles,
+        WallpaperSlot::Animated => &mut cfg.wallpaper_animated_profiles,
         WallpaperSlot::Lock => &mut cfg.lock_wallpaper_profiles,
     }
 }
@@ -171,6 +210,12 @@ fn live_parts(cfg: &mut Config, slot: WallpaperSlot) -> LiveParts<'_> {
             &mut cfg.wallpaper_columns,
             &mut cfg.wallpaper_column_counts,
             &mut cfg.wallpaper_fill_modes,
+        ),
+        WallpaperSlot::Animated => (
+            &mut cfg.wallpaper_animated_dir,
+            &mut cfg.wallpaper_animated_columns,
+            &mut cfg.wallpaper_animated_column_counts,
+            &mut cfg.wallpaper_animated_fill_modes,
         ),
         WallpaperSlot::Lock => (
             &mut cfg.lock_wallpaper_dir,
@@ -273,6 +318,28 @@ mod tests {
         assert_eq!(wallpaper_column_override(&cfg, "DP-1", 0, Still), "/dp1.png");
         cfg.default_wallpaper = true;
         assert!(wallpaper_column_override(&cfg, "HDMI-1", 0, Still).is_empty());
+
+        cfg.wallpaper_animated_columns.insert("DP-1".into(), cols(&["/dp1.mp4"]));
+        cfg.wallpaper_animated_fill_modes.insert("DP-1".into(), cols(&["fit"]));
+        assert_eq!(wallpaper_column_path_animated(&cfg, "DP-1", 0, true), "/dp1.mp4");
+        assert_eq!(wallpaper_column_path_animated(&cfg, "HDMI-1", 0, true), "/global.png");
+        assert!(wallpaper_column_override_animated(&cfg, "HDMI-1", 0, true).is_empty());
+        assert_eq!(wallpaper_column_override_animated(&cfg, "DP-1", 0, true), "/dp1.mp4");
+        assert_eq!(wallpaper_fill_mode_animated(&cfg, "DP-1", 0, true), "fit");
+        assert_eq!(wallpaper_fill_mode_animated(&cfg, "HDMI-1", 0, true), "crop");
+        assert_eq!(wallpaper_column_count_animated(&cfg, "DP-1", true), 1);
+        cfg.wallpaper_animated_column_counts.insert("DP-1".into(), 3);
+        assert_eq!(wallpaper_column_count_animated(&cfg, "DP-1", true), 3);
+        assert_eq!(wallpaper_column_count_animated(&cfg, "DP-1", false), 2, "the still count is its own");
+        cfg.default_wallpaper = false;
+        assert!(wallpaper_column_path_animated(&cfg, "HDMI-1", 0, true).is_empty());
+        assert_eq!(wallpaper_column_path_animated(&cfg, "DP-1", 0, true), "/dp1.mp4");
+        wallpaper_set_column_animated(&mut cfg, "DP-1", 1, "/b.mp4", true);
+        assert!(
+            wallpaper_column_override(&cfg, "DP-1", 1, WallpaperSlot::Animated) == "/b.mp4"
+                && wallpaper_column_override(&cfg, "DP-1", 1, Still).is_empty(),
+            "an animated column is set in the animated slot only"
+        );
     }
 
     #[test]
@@ -320,8 +387,19 @@ mod tests {
         cfg.lock_wallpaper_custom = true;
         assert_eq!(wallpaper_lock_slot(&cfg), Lock, "Custom mode draws the lock slot");
         cfg.wallpaper_dir = "/pictures".into();
+        cfg.wallpaper_animated_dir = "/videos".into();
         cfg.lock_wallpaper_dir = "/locks".into();
-        assert!(wallpaper_slot_dir(&cfg, Still) == "/pictures" && wallpaper_slot_dir(&cfg, Lock) == "/locks");
+        assert!(
+            wallpaper_slot_dir(&cfg, Still) == "/pictures"
+                && wallpaper_slot_dir(&cfg, WallpaperSlot::Animated) == "/videos"
+                && wallpaper_slot_dir(&cfg, Lock) == "/locks"
+        );
+        assert!(wallpaper_slot_of(false) == Still && wallpaper_slot_of(true) == WallpaperSlot::Animated);
+        assert_eq!(
+            wallpaper_column_count(&cfg, "DP-1", WallpaperSlot::Animated),
+            1,
+            "the animated slot ignores the lock count"
+        );
     }
 
     #[test]
@@ -359,6 +437,49 @@ mod tests {
         assert!(!wallpaper_profile_load(&mut cfg, Lock, "Night"), "a desktop profile is not a lock profile");
         wallpaper_profile_delete(&mut cfg, Still, "Night");
         assert!(wallpaper_profiles(&cfg, Still).is_empty());
+
+        use WallpaperSlot::Animated;
+        cfg.wallpaper_animated_dir = "/clips".into();
+        wallpaper_set_column(&mut cfg, "DP-1", 0, "/clips/a.mp4", Animated);
+        wallpaper_set_column_count(&mut cfg, "DP-1", 3, Animated);
+        wallpaper_set_fill_mode(&mut cfg, "DP-1", 0, "fit", Animated);
+        let still = cfg.clone();
+        wallpaper_profile_save(&mut cfg, Animated, "Loop");
+        assert!(
+            wallpaper_profiles(&cfg, Animated).keys().eq(["Loop"]) && wallpaper_profiles(&cfg, Still).is_empty(),
+            "an animated profile lands in its own list"
+        );
+        let looped = cfg.clone();
+        cfg.wallpaper_animated_dir = "/other".into();
+        wallpaper_set_column(&mut cfg, "DP-1", 0, "/other/b.mp4", Animated);
+        wallpaper_set_column_count(&mut cfg, "DP-1", 1, Animated);
+        assert!(wallpaper_profile_load(&mut cfg, Animated, "Loop"));
+        assert!(
+            cfg.wallpaper_animated_dir == looped.wallpaper_animated_dir
+                && cfg.wallpaper_animated_columns == looped.wallpaper_animated_columns
+                && cfg.wallpaper_animated_column_counts == looped.wallpaper_animated_column_counts
+                && cfg.wallpaper_animated_fill_modes == looped.wallpaper_animated_fill_modes,
+            "loading restores the animated slot"
+        );
+        assert!(
+            cfg.wallpaper_dir == still.wallpaper_dir
+                && cfg.wallpaper_columns == still.wallpaper_columns
+                && cfg.wallpaper_column_counts == still.wallpaper_column_counts
+                && cfg.wallpaper_fill_modes == still.wallpaper_fill_modes,
+            "saving and loading an animated profile leaves the still slot alone"
+        );
+        wallpaper_profile_save(&mut cfg, Still, "Day");
+        let animated = cfg.clone();
+        cfg.wallpaper_dir = "/elsewhere".into();
+        assert!(wallpaper_profile_load(&mut cfg, Still, "Day") && !wallpaper_profile_load(&mut cfg, Animated, "Day"));
+        assert!(
+            cfg.wallpaper_animated_dir == animated.wallpaper_animated_dir
+                && cfg.wallpaper_animated_columns == animated.wallpaper_animated_columns
+                && cfg.wallpaper_animated_column_counts == animated.wallpaper_animated_column_counts
+                && cfg.wallpaper_animated_fill_modes == animated.wallpaper_animated_fill_modes
+                && wallpaper_profiles(&cfg, Animated).keys().eq(["Loop"]),
+            "saving and loading a still profile leaves the animated slot alone"
+        );
     }
 
     #[test]
@@ -387,20 +508,23 @@ mod tests {
                 && !wallpaper_is_image("c.mp4")
                 && !wallpaper_is_image("d.txt")
         );
+        assert!(wallpaper_is_video("/x/a.MKV") && wallpaper_is_video("b.webm") && !wallpaper_is_video("c.png"));
         assert!(wallpaper_picker_less("/x/b.jpg", "/x/a.png") && wallpaper_picker_less("/x/a.png", "/x/B.png"));
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         std::fs::create_dir_all(root.join("sub/deep")).unwrap();
-        for f in ["b.png", "a.jpg", "clip.mp4", "sub/c.png", "sub/deep/d.png"] {
+        for f in ["b.png", "a.jpg", "clip.mp4", "sub/c.png", "sub/deep/d.png", "sub/e.webm"] {
             std::fs::write(root.join(f), "x").unwrap();
         }
         let root = root.to_str().unwrap();
-        let images = wallpaper_list_files(root, 100);
+        let images = wallpaper_list_files(root, false, 100);
         assert!(
             images.len() == 2 && images[0].ends_with("a.jpg") && images[1].ends_with("b.png"),
             "subfolders are not searched: {images:?}"
         );
-        assert_eq!(wallpaper_list_files(root, 2).len(), 2, "the listing is capped");
-        assert!(wallpaper_list_files(&format!("{root}/missing"), 100).is_empty());
+        assert_eq!(wallpaper_list_files(root, false, 2).len(), 2, "the listing is capped");
+        let videos = wallpaper_list_files(root, true, 100);
+        assert!(videos.len() == 1 && videos[0].ends_with("clip.mp4"), "only videos, not in subfolders: {videos:?}");
+        assert!(wallpaper_list_files(&format!("{root}/missing"), false, 100).is_empty());
     }
 }

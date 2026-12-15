@@ -65,6 +65,7 @@ impl Env {
             store: store.clone(),
             monitors: Box::new(|| vec!["DP-1".to_string(), "HDMI-1".to_string()]),
             focused_monitor: Box::new(|| "HDMI-1".to_string()),
+            cpu_fallback: Box::new(|_, _| false),
         };
         Env { model: Model::new(hooks), store, closes: 0, closed: 0 }
     }
@@ -402,7 +403,8 @@ fn settings_actions() {
     env.click(Act::AnimationDisable, 0, 0);
     assert!(env.cfg().animations_disabled, "single toggles flip");
     env.click(Act::WallpaperDefault, 0, 0);
-    assert!(!env.cfg().default_wallpaper, "the default wallpaper toggle flips");
+    env.click(Act::WallpaperAnimated, 0, 0);
+    assert!(!env.cfg().default_wallpaper && env.cfg().wallpaper_animated_enabled, "wallpaper mode toggles flip");
 }
 
 #[test]
@@ -507,7 +509,7 @@ fn settings_wallpaper() {
 #[test]
 fn settings_wallpaper_profiles() {
     let _snap = Snap::on();
-    let (still, lock) = (WallpaperSlot::Still as i32, WallpaperSlot::Lock as i32);
+    let (still, lock, animated) = (ProfileSet::Still as i32, ProfileSet::Lock as i32, ProfileSet::Animated as i32);
     let mut env = Env::new();
     env.config().wallpaper_dir = "/night".into();
     env.config().wallpaper_columns.insert("DP-1".into(), vec!["/night/a.png".into()]);
@@ -562,6 +564,25 @@ fn settings_wallpaper_profiles() {
             && env.model.profile_name(ProfileSet::Still).is_empty()
             && env.cfg().lock_wallpaper_profiles.len() == 1,
         "Delete removes the shown desktop profile only"
+    );
+
+    env.config().wallpaper_animated_enabled = true;
+    env.config().wallpaper_animated_dir = "/clips".into();
+    env.click(Act::FieldFocus, Field::AnimatedProfileName as i32, 0);
+    env.key(KeyKind::Text, "Loop");
+    env.key(KeyKind::Enter, "");
+    assert!(
+        env.cfg().wallpaper_animated_profiles["Loop"].dir == "/clips"
+            && env.cfg().wallpaper_profiles.len() == 1
+            && env.model.profile_name(ProfileSet::Animated) == "Loop",
+        "the animated name field saves the animated slot and leaves the still list alone"
+    );
+    assert!(env.texts(900.0, 700.0).iter().any(|t| t == "Loop"), "the wallpaper tab shows the animated profiles");
+    env.config().wallpaper_animated_dir = "/other".into();
+    env.click(Act::ProfileLoad, 0, animated);
+    assert!(
+        env.cfg().wallpaper_animated_dir == "/clips" && env.cfg().wallpaper_dir == "/night",
+        "loading an animated profile leaves the still slot alone"
     );
 }
 

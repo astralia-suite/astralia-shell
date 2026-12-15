@@ -42,10 +42,10 @@ as_root() { if [[ -z "$DESTDIR" ]]; then sudo "$@"; else "$@"; fi; }
 
 cmd_default() { cargo build --release -j "$JOBS"; }
 cmd_setup() {
-    sudo pacman -Syu --needed rust clang pkgconf cairo pango libxkbcommon mesa libglvnd wayland wayland-protocols pipewire wireplumber pam polkit bluez networkmanager upower brightnessctl fd
+    sudo pacman -Syu --needed rust clang pkgconf cairo pango libxkbcommon mesa libglvnd wayland wayland-protocols pipewire wireplumber pam ffmpeg polkit bluez networkmanager upower brightnessctl fd
 }
 
-cmd_test() { cargo test --release -j "$JOBS"; }
+cmd_test() { cargo test --release -j "$JOBS"; cargo test --release -j "$JOBS" --no-default-features; }
 
 cmd_install() {
     cmd_default

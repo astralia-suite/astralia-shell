@@ -608,10 +608,8 @@ impl Model {
             if self.global_mode {
                 let per_page = self.grid().per_page() as usize;
                 let block = self.layout.cells.iter().position(|c| c.workspace == workspace).map(|i| i / per_page);
-                self.follow = block
-                    .and_then(|b| self.layout.monitors.get(b))
-                    .filter(|m| **m != self.output_name)
-                    .cloned();
+                self.follow =
+                    block.and_then(|b| self.layout.monitors.get(b)).filter(|m| **m != self.output_name).cloned();
             }
         }
     }

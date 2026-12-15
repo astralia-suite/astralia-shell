@@ -1,7 +1,7 @@
 //! The toplevel windows: one slot per kind, opened by its verb, tiled by the compositor.
 
-use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::reexports::csd_frame::WindowState;
+use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::xdg::window::{Window, WindowConfigure, WindowHandler};
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, QueueHandle};

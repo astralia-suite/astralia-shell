@@ -24,7 +24,7 @@ use crate::service::settings::ConfigStore;
 use crate::service::wallpaper::{
     WallpaperSlot, wallpaper_column_count, wallpaper_list_files, wallpaper_profile_delete, wallpaper_profile_load,
     wallpaper_profile_save, wallpaper_profiles, wallpaper_set_column, wallpaper_set_column_count,
-    wallpaper_set_fill_mode, wallpaper_slot_dir,
+    wallpaper_set_fill_mode, wallpaper_slot_dir, wallpaper_slot_of,
 };
 
 const OWNER_SEQUENCE: u64 = 30;
@@ -73,6 +73,7 @@ pub struct TabInfo {
 pub enum Field {
     None,
     WallpaperDir,
+    WallpaperAnimatedDir,
     LockWallpaperDir,
     VisualizerFps,
     VisualizerThin,
@@ -83,12 +84,14 @@ pub enum Field {
     ProfileName,
     LockProfileName,
     WidgetProfileName,
+    AnimatedProfileName,
 }
 
 impl Field {
-    const ALL: [Field; 12] = [
+    const ALL: [Field; 14] = [
         Field::None,
         Field::WallpaperDir,
+        Field::WallpaperAnimatedDir,
         Field::LockWallpaperDir,
         Field::VisualizerFps,
         Field::VisualizerThin,
@@ -99,6 +102,7 @@ impl Field {
         Field::ProfileName,
         Field::LockProfileName,
         Field::WidgetProfileName,
+        Field::AnimatedProfileName,
     ];
 
     pub fn from_index(i: i32) -> Field {
@@ -129,6 +133,7 @@ pub enum Act {
     VisualizerReset,
     AnimationDisable,
     WallpaperDefault,
+    WallpaperAnimated,
     LockWallpaperMode,
     WallpaperRegion,
     WallpaperPick,
@@ -222,11 +227,15 @@ impl BarLane {
     }
 }
 
+/// Whether the animated wallpaper of a monitor column decodes on the CPU.
+pub type CpuFallback = Box<dyn Fn(&str, i32) -> bool>;
+
 /// Where the settings read and write the config, and what they ask the backend.
 pub struct Hooks {
     pub store: Rc<dyn ConfigStore>,
     pub monitors: Box<dyn Fn() -> Vec<String>>,
     pub focused_monitor: Box<dyn Fn() -> String>,
+    pub cpu_fallback: CpuFallback,
 }
 
 /// One wallpaper grid: the scanned folder, and the column it sets.
@@ -261,7 +270,8 @@ pub fn all_tabs() -> &'static [TabInfo] {
 
 fn slot_from(value: i32) -> WallpaperSlot {
     match value {
-        1 => WallpaperSlot::Lock,
+        1 => WallpaperSlot::Animated,
+        2 => WallpaperSlot::Lock,
         _ => WallpaperSlot::Still,
     }
 }
@@ -273,6 +283,7 @@ pub enum ProfileSet {
     Still,
     Lock,
     Widgets,
+    Animated,
 }
 
 impl ProfileSet {
@@ -280,6 +291,7 @@ impl ProfileSet {
         match value {
             1 => ProfileSet::Lock,
             2 => ProfileSet::Widgets,
+            3 => ProfileSet::Animated,
             _ => ProfileSet::Still,
         }
     }
@@ -290,6 +302,7 @@ impl ProfileSet {
             ProfileSet::Still => Some(WallpaperSlot::Still),
             ProfileSet::Lock => Some(WallpaperSlot::Lock),
             ProfileSet::Widgets => None,
+            ProfileSet::Animated => Some(WallpaperSlot::Animated),
         }
     }
 
@@ -299,6 +312,7 @@ impl ProfileSet {
             ProfileSet::Still => Field::ProfileName,
             ProfileSet::Lock => Field::LockProfileName,
             ProfileSet::Widgets => Field::WidgetProfileName,
+            ProfileSet::Animated => Field::AnimatedProfileName,
         }
     }
 
@@ -313,7 +327,9 @@ impl ProfileSet {
 
 /// The profile list whose name `field` edits.
 fn profile_set(field: Field) -> Option<ProfileSet> {
-    [ProfileSet::Still, ProfileSet::Lock, ProfileSet::Widgets].into_iter().find(|s| s.field() == field)
+    [ProfileSet::Still, ProfileSet::Lock, ProfileSet::Widgets, ProfileSet::Animated]
+        .into_iter()
+        .find(|s| s.field() == field)
 }
 
 /// `value` with three decimals, trailing zeros and point dropped.
@@ -367,6 +383,7 @@ pub fn field_text(config: &Config, field: Field) -> String {
     let v = &config.visualizer;
     match field {
         Field::WallpaperDir => collapse_home(&config.wallpaper_dir, &home()),
+        Field::WallpaperAnimatedDir => collapse_home(&config.wallpaper_animated_dir, &home()),
         Field::LockWallpaperDir => collapse_home(&config.lock_wallpaper_dir, &home()),
         Field::VisualizerFps => v.fps.to_string(),
         Field::VisualizerThin => trim_float(v.particle_thin),
@@ -374,7 +391,11 @@ pub fn field_text(config: &Config, field: Field) -> String {
         Field::VisualizerComplexity => v.fractal_complexity.to_string(),
         Field::VisualizerGlowDirections => trim_float(v.glow_directions),
         Field::VisualizerGlowQuality => trim_float(v.glow_quality),
-        Field::None | Field::ProfileName | Field::LockProfileName | Field::WidgetProfileName => String::new(),
+        Field::None
+        | Field::ProfileName
+        | Field::LockProfileName
+        | Field::WidgetProfileName
+        | Field::AnimatedProfileName => String::new(),
     }
 }
 
@@ -386,6 +407,7 @@ pub fn apply_field(config: &mut Config, field: Field, text: &str) {
     let float = |min: f32, max: f32| parse_float(text).map(|v| v.clamp(min, max));
     match field {
         Field::WallpaperDir => config.wallpaper_dir = expand_home(text, &home()),
+        Field::WallpaperAnimatedDir => config.wallpaper_animated_dir = expand_home(text, &home()),
         Field::LockWallpaperDir => config.lock_wallpaper_dir = expand_home(text, &home()),
         Field::VisualizerFps => match int(vis::FPS_MIN, vis::FPS_MAX) {
             Some(v) => config.visualizer.fps = v,
@@ -409,7 +431,11 @@ pub fn apply_field(config: &mut Config, field: Field, text: &str) {
             None => failed(),
         },
         // The model keeps the profile name; it is not a config value.
-        Field::None | Field::ProfileName | Field::LockProfileName | Field::WidgetProfileName => {}
+        Field::None
+        | Field::ProfileName
+        | Field::LockProfileName
+        | Field::WidgetProfileName
+        | Field::AnimatedProfileName => {}
     }
 }
 
@@ -454,10 +480,11 @@ pub struct Model {
     displays_monitor: String,
     bar_monitor: String,
     static_picker: WallpaperPicker,
+    animated_picker: WallpaperPicker,
     lock_picker: WallpaperPicker,
     /// The profile name shown per slot: the last one typed, saved or loaded.
     /// The name in each `ProfileSet`'s name field.
-    profile_name: [String; 3],
+    profile_name: [String; 4],
     /// Set when the close sequence ends.
     sequence_done: Rc<Cell<bool>>,
     close_request: bool,
@@ -491,6 +518,7 @@ impl Model {
             displays_monitor: String::new(),
             bar_monitor: String::new(),
             static_picker: WallpaperPicker::default(),
+            animated_picker: WallpaperPicker::default(),
             lock_picker: WallpaperPicker::default(),
             profile_name: Default::default(),
             sequence_done: Rc::default(),
@@ -564,7 +592,7 @@ impl Model {
             return;
         }
         self.open = false;
-        for slot in [WallpaperSlot::Still, WallpaperSlot::Lock] {
+        for slot in [WallpaperSlot::Still, WallpaperSlot::Animated, WallpaperSlot::Lock] {
             let picker = self.picker_mut(slot);
             picker.files.clear();
             picker.dir.clear();
@@ -628,6 +656,11 @@ impl Model {
         self.panel = panel;
     }
 
+    /// The slot the wallpaper tab edits now.
+    pub fn desktop_slot(&self) -> WallpaperSlot {
+        if self.config().wallpaper_animated_enabled { WallpaperSlot::Animated } else { WallpaperSlot::Still }
+    }
+
     /// Re-reads the monitors, keeps each picker on a monitor and column that exist, and scans the
     /// shown picker's folder when it changed.
     pub fn sync(&mut self) {
@@ -642,7 +675,7 @@ impl Model {
         let focused = (self.hooks.focused_monitor)();
         let store = self.hooks.store.clone();
         let current = store.config();
-        for slot in [WallpaperSlot::Still, WallpaperSlot::Lock] {
+        for slot in [WallpaperSlot::Still, WallpaperSlot::Animated, WallpaperSlot::Lock] {
             let monitors = self.monitors.clone();
             let picker = self.picker_mut(slot);
             if monitors.len() == 1 {
@@ -662,7 +695,7 @@ impl Model {
             return;
         }
         let slot = match self.active {
-            Tab::Wallpaper => Some(WallpaperSlot::Still),
+            Tab::Wallpaper => Some(wallpaper_slot_of(current.wallpaper_animated_enabled)),
             Tab::Lock if current.lock_wallpaper_custom => Some(WallpaperSlot::Lock),
             _ => None,
         };
@@ -689,7 +722,9 @@ impl Model {
         let generation = picker.generation;
         let inbox = Rc::downgrade(&self.inbox);
         runtime::spawn(async move {
-            let found = blocking::unblock(move || wallpaper_list_files(&dir, cfg::MAX_IMAGES)).await;
+            let found =
+                blocking::unblock(move || wallpaper_list_files(&dir, slot == WallpaperSlot::Animated, cfg::MAX_IMAGES))
+                    .await;
             deliver(&inbox, slot, generation, found);
         });
     }
@@ -904,7 +939,7 @@ impl Model {
         if self.menu || (self.active != Tab::Wallpaper && self.active != Tab::Lock) {
             return;
         }
-        let slot = if self.active == Tab::Wallpaper { WallpaperSlot::Still } else { WallpaperSlot::Lock };
+        let slot = if self.active == Tab::Wallpaper { self.desktop_slot() } else { WallpaperSlot::Lock };
         let picker = self.picker_mut(slot);
         let inset_h = picker.grid_height - cfg::GRID_INSET * 2.0;
         let columns = cfg::THUMB_COLUMNS as usize;
@@ -1075,6 +1110,9 @@ impl Model {
         let (picker_region, picker_column) = (self.picker(slot).region.clone(), self.picker(slot).column);
         match region.act {
             Act::WallpaperDefault => self.edit(|config| config.default_wallpaper = !config.default_wallpaper),
+            Act::WallpaperAnimated => {
+                self.edit(|config| config.wallpaper_animated_enabled = !config.wallpaper_animated_enabled)
+            }
             Act::LockWallpaperMode => self.edit(|config| config.lock_wallpaper_custom = region.a == 1),
             Act::WallpaperRegion => {
                 let monitor = self.monitor(region.a);
@@ -1186,6 +1224,10 @@ impl Model {
         &self.bar_monitor
     }
 
+    pub fn cpu_fallback(&self, monitor: &str, column: i32) -> bool {
+        (self.hooks.cpu_fallback)(monitor, column)
+    }
+
     pub fn profile_name(&self, set: ProfileSet) -> &str {
         &self.profile_name[set as usize]
     }
@@ -1203,6 +1245,7 @@ impl Model {
     pub fn picker(&self, slot: WallpaperSlot) -> &WallpaperPicker {
         match slot {
             WallpaperSlot::Still => &self.static_picker,
+            WallpaperSlot::Animated => &self.animated_picker,
             WallpaperSlot::Lock => &self.lock_picker,
         }
     }
@@ -1210,6 +1253,7 @@ impl Model {
     pub fn picker_mut(&mut self, slot: WallpaperSlot) -> &mut WallpaperPicker {
         match slot {
             WallpaperSlot::Still => &mut self.static_picker,
+            WallpaperSlot::Animated => &mut self.animated_picker,
             WallpaperSlot::Lock => &mut self.lock_picker,
         }
     }

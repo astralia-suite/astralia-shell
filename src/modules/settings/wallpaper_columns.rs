@@ -27,6 +27,7 @@ pub struct WallpaperChip {
 
 fn dir_field_for(slot: WallpaperSlot) -> Field {
     match slot {
+        WallpaperSlot::Animated => Field::WallpaperAnimatedDir,
         WallpaperSlot::Lock => Field::LockWallpaperDir,
         WallpaperSlot::Still => Field::WallpaperDir,
     }
@@ -186,7 +187,13 @@ pub fn wallpaper_columns_panel(
     let grid_height = available.min(content_h + cfg::GRID_INSET * 2.0);
     pane.model.picker_mut(slot).grid_height = grid_height;
     if files.is_empty() {
-        let text = if scanning { "Scanning\u{2026}" } else { "No images found" };
+        let text = if scanning {
+            "Scanning\u{2026}"
+        } else if slot == WallpaperSlot::Animated {
+            "No videos found"
+        } else {
+            "No images found"
+        };
         let size = pane.text(text, &TEXT_STYLE, x, y, p.text_dim);
         return y + size.h;
     }

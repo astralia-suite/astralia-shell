@@ -50,9 +50,9 @@ use crate::base::input::Button;
 use crate::base::input::KeyEvent;
 use crate::base::wall_clock::until_next_second;
 use crate::config::settings::{Config, bar_disabled_for, notifications_enabled_for, osd_enabled_for};
+use crate::modules::bar::host::{Bar, BarPress, Controls};
 use crate::modules::bar::model::Sources;
 use crate::modules::bar::panel::content::PanelSources;
-use crate::modules::bar::host::{Bar, BarPress, Controls};
 use crate::modules::desktop::wallpaper::wayland::{MenuPick, Wallpaper};
 use crate::modules::desktop::wallpaper_select::wayland::WallpaperSelect;
 use crate::modules::desktop::widgets::wayland::Desktop;
@@ -64,8 +64,8 @@ use crate::modules::osd::model::Kind as OsdKind;
 use crate::modules::osd::wayland::{Osd, OsdShow};
 use crate::modules::overview::wayland::{CAPTURE_INTERVAL, Overview};
 use crate::modules::polkit::wayland::Polkit;
-use crate::modules::toplevel::rain::wayland::Rain;
 use crate::modules::settings::wayland::{self as settings_host, Settings};
+use crate::modules::toplevel::rain::wayland::Rain;
 use crate::service::Services;
 use crate::service::audio::AudioKind;
 use crate::service::network::network_visible_count;
@@ -145,6 +145,8 @@ pub struct State {
     /// The compositor confirmed the session lock; every other surface stays hidden.
     pub session_locked: bool,
     pub windows: Windows,
+    /// The wallpaper columns' decode statuses, which the settings read.
+    pub decode_statuses: settings_host::DecodeStatuses,
 }
 
 /// What a surface host needs from `State` to draw and to create child surfaces, borrowed beside the monitors.
@@ -277,7 +279,10 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
     if !egl.make_current(None) {
         return Err("egl: cannot make the context current".into());
     }
-    let renderer = Renderer::new(egl.gl())?;
+    #[allow(unused_mut)]
+    let mut renderer = Renderer::new(egl.gl())?;
+    #[cfg(feature = "video")]
+    renderer.enable_video(&egl);
     let redraw = Redraw::new(handle, |reasons, state: &mut State| state.repaint(reasons)).map_err(|e| e.to_string())?;
     if let Some(services) = &core.services {
         wire_services(services, &redraw);
@@ -373,6 +378,7 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
         }),
         session_locked: false,
         windows: Windows::default(),
+        decode_statuses: Rc::default(),
     };
     state.windows.rain = Some(Rain::new(&state.config().rain));
     let wake = state.redraw.clone();
@@ -392,6 +398,7 @@ pub fn connect(core: App, handle: &LoopHandle<'static, State>) -> Result<State, 
             services.settings.clone(),
             state.output_names.clone(),
             Box::new(move || compositor.state().focused_monitor.clone()),
+            state.decode_statuses.clone(),
         );
         let wake = state.redraw.clone();
         let clipboard = state.clipboard.clone().map(|c| c as Rc<dyn crate::base::input::Clipboard>);
@@ -814,6 +821,15 @@ impl State {
         if reasons.config || reasons.all {
             self.windows_apply_config(&cfg);
         }
+        if reasons.all || reasons.wallpaper {
+            let mut statuses = self.decode_statuses.borrow_mut();
+            statuses.clear();
+            for m in &self.monitors {
+                if let Some(wallpaper) = &m.wallpaper {
+                    statuses.insert(m.name.clone(), wallpaper.statuses());
+                }
+            }
+        }
         if reasons.notifications
             && let Some(services) = &self.core.services
         {
@@ -829,11 +845,11 @@ impl State {
                     wallpaper.sync_from_config(&self.renderer, &cfg);
                 }
             }
-            // A finished decode repaints only the surface showing that wallpaper.
+            // A finished decode or a video frame repaints only the surface showing that wallpaper.
             let pending = reasons.wallpaper && self.monitors[i].wallpaper.as_ref().is_some_and(Wallpaper::has_pending);
             match monitor::wallpaper_frame_target(self.lock.is_active(), reasons.config, pending) {
                 FrameTarget::Background => self.request_wallpaper_frame(i),
-                // A custom lock wallpaper hides the desktop one; nothing to repaint.
+                // A custom lock wallpaper hides the video; nothing to repaint.
                 FrameTarget::Lock if self.lock.wallpaper.loaded() => {}
                 FrameTarget::Lock => {
                     // The covered wallpaper surface may get no frame callbacks, so upload here.

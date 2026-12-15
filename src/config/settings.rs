@@ -247,6 +247,12 @@ pub struct Config {
     pub wallpaper_column_counts: Counts,
     pub wallpaper_fill_modes: Columns,
 
+    pub wallpaper_animated_enabled: bool,
+    pub wallpaper_animated_dir: String,
+    pub wallpaper_animated_columns: Columns,
+    pub wallpaper_animated_column_counts: Counts,
+    pub wallpaper_animated_fill_modes: Columns,
+
     pub lock_wallpaper_custom: bool,
     pub lock_wallpaper_dir: String,
     pub lock_wallpaper_columns: Columns,
@@ -255,6 +261,7 @@ pub struct Config {
 
     pub wallpaper_profiles: Profiles,
     pub lock_wallpaper_profiles: Profiles,
+    pub wallpaper_animated_profiles: Profiles,
 
     pub palette_source: PaletteSource,
     pub capture_monitor: String,
@@ -293,6 +300,11 @@ impl Config {
             wallpaper_columns: Columns::new(),
             wallpaper_column_counts: Counts::new(),
             wallpaper_fill_modes: Columns::new(),
+            wallpaper_animated_enabled: false,
+            wallpaper_animated_dir: format!("{home}/Videos"),
+            wallpaper_animated_columns: Columns::new(),
+            wallpaper_animated_column_counts: Counts::new(),
+            wallpaper_animated_fill_modes: Columns::new(),
             lock_wallpaper_custom: false,
             lock_wallpaper_dir: format!("{home}/Pictures"),
             lock_wallpaper_columns: Columns::new(),
@@ -300,6 +312,7 @@ impl Config {
             lock_wallpaper_fill_modes: Columns::new(),
             wallpaper_profiles: Profiles::new(),
             lock_wallpaper_profiles: Profiles::new(),
+            wallpaper_animated_profiles: Profiles::new(),
             palette_source: PaletteSource::DefaultPalette,
             capture_monitor: String::new(),
             capture_column: 0,
@@ -626,6 +639,11 @@ fn parse_root(root: &Object, home: &str) -> Config {
     read_columns(wallpaper, "columns", &mut cfg.wallpaper_columns, Some(home));
     read_counts(wallpaper, "columnCounts", &mut cfg.wallpaper_column_counts);
     read_columns(wallpaper, "fillModes", &mut cfg.wallpaper_fill_modes, None);
+    cfg.wallpaper_animated_enabled = flag(wallpaper, "animatedEnabled", cfg.wallpaper_animated_enabled);
+    cfg.wallpaper_animated_dir = expand(text(wallpaper, "animatedDir", &cfg.wallpaper_animated_dir), home);
+    read_columns(wallpaper, "animatedColumns", &mut cfg.wallpaper_animated_columns, Some(home));
+    read_counts(wallpaper, "animatedColumnCounts", &mut cfg.wallpaper_animated_column_counts);
+    read_columns(wallpaper, "animatedFillModes", &mut cfg.wallpaper_animated_fill_modes, None);
     cfg.lock_wallpaper_custom = flag(wallpaper, "lockCustom", cfg.lock_wallpaper_custom);
     cfg.lock_wallpaper_dir = expand(text(wallpaper, "lockDir", &cfg.lock_wallpaper_dir), home);
     read_columns(wallpaper, "lockColumns", &mut cfg.lock_wallpaper_columns, Some(home));
@@ -633,6 +651,7 @@ fn parse_root(root: &Object, home: &str) -> Config {
     read_columns(wallpaper, "lockFillModes", &mut cfg.lock_wallpaper_fill_modes, None);
     read_profiles(wallpaper, "profiles", &mut cfg.wallpaper_profiles, home);
     read_profiles(wallpaper, "lockProfiles", &mut cfg.lock_wallpaper_profiles, home);
+    read_profiles(wallpaper, "animatedProfiles", &mut cfg.wallpaper_animated_profiles, home);
     cfg.palette_source = if text(object_in(Some(root), "palette"), "source", "") == "region" {
         PaletteSource::RegionCapture
     } else {
@@ -861,6 +880,11 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
         ("columns", columns(&cfg.wallpaper_columns, true)),
         ("columnCounts", counts(&cfg.wallpaper_column_counts)),
         ("fillModes", columns(&cfg.wallpaper_fill_modes, false)),
+        ("animatedEnabled", Bool(cfg.wallpaper_animated_enabled)),
+        ("animatedDir", path(&cfg.wallpaper_animated_dir)),
+        ("animatedColumns", columns(&cfg.wallpaper_animated_columns, true)),
+        ("animatedColumnCounts", counts(&cfg.wallpaper_animated_column_counts)),
+        ("animatedFillModes", columns(&cfg.wallpaper_animated_fill_modes, false)),
         ("lockCustom", Bool(cfg.lock_wallpaper_custom)),
         ("lockDir", path(&cfg.lock_wallpaper_dir)),
         ("lockColumns", columns(&cfg.lock_wallpaper_columns, true)),
@@ -875,6 +899,9 @@ fn root_items(cfg: &Config, home: &str) -> Vec<(&'static str, Json)> {
     }
     if !cfg.lock_wallpaper_profiles.is_empty() {
         wallpaper.push(("lockProfiles", profiles(&cfg.lock_wallpaper_profiles)));
+    }
+    if !cfg.wallpaper_animated_profiles.is_empty() {
+        wallpaper.push(("animatedProfiles", profiles(&cfg.wallpaper_animated_profiles)));
     }
     let wallpaper = object(wallpaper);
     let source = if cfg.palette_source == PaletteSource::RegionCapture { "region" } else { "default" };
@@ -993,6 +1020,11 @@ mod tests {
   "rain": {"asyncSpeed": true, "mode": "stiletto"},
   "visualizer": {"fps": 30, "fractalComplexity": 3, "glowDirections": 16.0, "glowQuality": 6.0, "particleSize": 8, "particleThin": 0.11999999731779099, "visualizerShape": "sphere"},
   "wallpaper": {
+    "animatedColumnCounts": {},
+    "animatedColumns": {"eDP-1": ["~/clips/a.mp4"]},
+    "animatedDir": "~/clips",
+    "animatedEnabled": false,
+    "animatedFillModes": {"eDP-1": ["crop"]},
     "columnCounts": {"eDP-1": 2},
     "columns": {"eDP-1": ["~/Pictures/a.jpg", "/abs/b.png"]},
     "dir": "~/Pictures",
@@ -1041,7 +1073,10 @@ mod tests {
             strings(&["/home/tester/Pictures/a.jpg", "/abs/b.png"]),
             "home is expanded in columns"
         );
-        assert_eq!(cfg.wallpaper_dir, "/home/tester/Pictures", "home is expanded in directories");
+        assert!(
+            cfg.wallpaper_dir == "/home/tester/Pictures" && cfg.wallpaper_animated_dir == "/home/tester/clips",
+            "home is expanded in directories"
+        );
         assert!(
             cfg.wallpaper_column_counts["eDP-1"] == 2 && cfg.wallpaper_fill_modes["eDP-1"] == strings(&["fit", "crop"]),
             "counts and fill modes"
@@ -1133,7 +1168,10 @@ mod tests {
         cfg.capture_monitor = "eDP-1".into();
         cfg.capture_column = 1;
         let plain = serialize(&cfg);
-        assert!(!plain.contains("profiles") && !plain.contains("lockProfiles"), "empty profile lists are not written");
+        assert!(
+            !plain.contains("profiles") && !plain.contains("lockProfiles") && !plain.contains("animatedProfiles"),
+            "empty profile lists are not written"
+        );
         let saved = WallpaperProfile {
             dir: format!("{HOME}/Pictures/Night"),
             columns: [("eDP-1".to_string(), strings(&[&format!("{HOME}/Pictures/Night/a.png")]))].into(),
@@ -1143,6 +1181,8 @@ mod tests {
         cfg.wallpaper_profiles.insert("Night".into(), saved.clone());
         cfg.lock_wallpaper_profiles
             .insert("Calm".into(), WallpaperProfile { dir: "/locks".into(), ..WallpaperProfile::default() });
+        cfg.wallpaper_animated_profiles
+            .insert("Loop".into(), WallpaperProfile { dir: "/clips".into(), ..WallpaperProfile::default() });
         assert!(serialize(&cfg).contains("~/Pictures/Night/a.png"), "profile paths collapse home");
         let retired = parse(
             r#"{"wallpaper": {"rotations": {"eDP-1": ["90"]}, "lockRotations": {"eDP-1": ["180"]}, "profiles": {"Night": {"dir": "/n", "rotations": {"eDP-1": ["270"]}}}}}"#,
@@ -1150,7 +1190,9 @@ mod tests {
         assert!(!serialize(&retired).contains("otations"), "retired rotation keys are not written back");
         let round = parse(&serialize(&cfg));
         assert!(
-            round.wallpaper_profiles["Night"] == saved && round.lock_wallpaper_profiles["Calm"].dir == "/locks",
+            round.wallpaper_profiles["Night"] == saved
+                && round.lock_wallpaper_profiles["Calm"].dir == "/locks"
+                && round.wallpaper_animated_profiles["Loop"].dir == "/clips",
             "profiles round-trip"
         );
         let legacy = parse(r#"{"palette": {"source": "region", "scheme": "dark"}}"#);

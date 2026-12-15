@@ -100,8 +100,7 @@ impl Visualizer {
             ::log::error!("visualizer: eglCreateContext failed");
             return false;
         };
-        let signal: Signal =
-            Arc::new((
+        let signal: Signal = Arc::new((
             Mutex::new(Shared {
                 shutdown: false,
                 suspended: self.suspended,
@@ -368,8 +367,8 @@ fn render_thread_main(h: ThreadEgl, signal: Signal, size: Arc<AtomicU64>, source
 #[cfg(test)]
 mod tests {
     use super::{BATTERY_FPS, Visualizer, effective};
-    use crate::config::visualizer_config::{BAR_FPS, COMPLEXITY_MIN, GLOW_QUALITY_MIN};
     use crate::config::settings::{VisualizerParams, VisualizerShape};
+    use crate::config::visualizer_config::{BAR_FPS, COMPLEXITY_MIN, GLOW_QUALITY_MIN};
     use crate::modules::toplevel::visualizer::shaders::Colors;
     use crate::wayland::render::egl::Egl;
     use khronos_egl as egl;
