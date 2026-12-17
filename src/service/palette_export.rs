@@ -31,8 +31,26 @@ fn readable(c: Color) -> Color {
     out
 }
 
+/// OKLCH lightness of the grey ramp on black: bright black, white, default text, bright white.
+/// Fixed rather than taken from the theme's text, which a light wallpaper makes dark: lifted to
+/// the contrast floor, every grey landed on one colour and text on a grey highlight vanished.
+const GREY_L: [f32; 4] = [0.50, 0.84, 0.93, 0.97];
+const GREY_CHROMA: f32 = 0.03;
+
+/// A grey tinted with the theme's text hue.
+fn grey(theme: &Theme, lightness: f32) -> Color {
+    let mut lch = oklch_from_color(theme.text);
+    lch.l = lightness;
+    lch.c = lch.c.min(GREY_CHROMA);
+    color_from_oklch(lch, 1.0)
+}
+
+fn term_fg(theme: &Theme) -> Color {
+    grey(theme, GREY_L[2])
+}
+
 fn ansi_colors(theme: &Theme) -> [Color; 16] {
-    let text = readable(theme.text);
+    let text = grey(theme, GREY_L[3]);
     let bright = |c| readable(lerp_color(c, text, BRIGHT_MIX));
     let critical = readable(theme.critical);
     let green = readable(theme.pop_a);
@@ -48,8 +66,8 @@ fn ansi_colors(theme: &Theme) -> [Color; 16] {
         blue,
         magenta,
         cyan,
-        readable(theme.text_muted),
-        readable(theme.text_dim),
+        grey(theme, GREY_L[1]),
+        grey(theme, GREY_L[0]),
         bright(critical),
         bright(green),
         bright(yellow),
@@ -81,7 +99,7 @@ pub fn palette_export_path() -> PathBuf {
 pub fn palette_export_text(theme: &Theme) -> String {
     let mut text = format!(
         "fg={:06x}\nbg={:06x}\ncursor={:06x}\n",
-        hex_of(readable(theme.text)),
+        hex_of(term_fg(theme)),
         hex_of(TERM_BG),
         hex_of(readable(theme.accent))
     );
@@ -170,6 +188,28 @@ mod tests {
     }
 
     #[test]
+    fn neutrals_stay_apart() {
+        let l = |c: Color| oklch_from_color(c).l;
+        for tone in [0.9, 0.5, 0.2] {
+            for hue in [30.0, 120.0, 195.0, 280.0] {
+                let seed = Seed { hue, chroma: 0.09, lightness: 0.75 };
+                let theme = theme_from_seed(&Extraction { seeds: vec![seed], found: true, tone });
+                let colors = ansi_colors(&theme);
+                let fg = term_fg(&theme);
+                let at = format!("tone {tone} hue {hue}");
+                assert!(contrast_ratio(fg, colors[8]) >= 4.5, "default text reads on bright black ({at})");
+                assert!(contrast_ratio(colors[15], colors[8]) >= 4.5, "bright white reads on bright black ({at})");
+                assert!(contrast_ratio(colors[7], colors[8]) >= 3.0, "white reads on bright black ({at})");
+                assert!(contrast_ratio(colors[8], TERM_BG) >= 3.0, "bright black reads on black ({at})");
+                assert!(contrast_ratio(fg, colors[0]) >= 7.0, "default text reads on black ({at})");
+                for i in 1..7 {
+                    assert!(l(colors[i + 8]) >= l(colors[i]), "bright color{} is not darker ({at})", i + 8);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn palette_export() {
         let theme = theme_from_seed(&base_extraction());
         let text = palette_export_text(&theme);
@@ -177,12 +217,12 @@ mod tests {
         assert!(text.starts_with("fg="));
         assert!(text.contains("bg=000000\n"));
         assert!(text.contains(&format!("color0={}\n", hex(theme.ink))));
-        assert!(text.contains(&format!("color15={}\n", hex(readable(theme.text)))));
-        assert!(text.contains(&format!("fg={}\n", hex(readable(theme.text)))));
+        assert!(text.contains(&format!("color15={}\n", hex(grey(&theme, GREY_L[3])))));
+        assert!(text.contains(&format!("fg={}\n", hex(term_fg(&theme)))));
         for tone in [0.9, 0.5, 0.2] {
             let themed = theme_from_seed(&Extraction { tone, ..base_extraction() });
             let themed_text = palette_export_text(&themed);
-            for key in (1..=15).map(|i| format!("\ncolor{i}=")).chain(["fg=".to_string()]) {
+            for key in (1..=15).filter(|&i| i != 8).map(|i| format!("\ncolor{i}=")).chain(["fg=".to_string()]) {
                 let at = themed_text.find(&key).unwrap() + key.len();
                 let value = u32::from_str_radix(&themed_text[at..at + 6], 16).unwrap();
                 let c = Color {
