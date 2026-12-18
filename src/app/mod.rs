@@ -3,6 +3,7 @@ use std::io;
 use calloop::signals::{Signal, Signals};
 use calloop::{EventLoop, LoopSignal};
 
+pub mod commands;
 pub mod session;
 pub mod shell;
 
@@ -56,6 +57,6 @@ fn start<D: AsMut<App> + 'static>(event_loop: &EventLoop<'static, D>) -> io::Res
 }
 
 fn serve<D: shell::Host + AsMut<App> + 'static>(mut event_loop: EventLoop<'static, D>, mut data: D) -> io::Result<()> {
-    ipc::insert(&event_loop.handle(), ipc::Server::bind(&paths::runtime_path(".sock"))?)?;
+    ipc::insert(&event_loop.handle(), ipc::Server::bind(&paths::runtime_path(".sock"))?, commands::dispatch::<D>)?;
     event_loop.run(None, &mut data, |_| {}).map_err(io::Error::other)
 }
