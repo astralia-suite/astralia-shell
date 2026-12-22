@@ -51,6 +51,8 @@ pub struct BluetoothStatus {
 pub struct BluetoothDevice {
     pub path: String,
     pub name: String,
+    /// BlueZ reported a `Name`; without one, `Alias` is just the address.
+    pub named: bool,
     pub paired: bool,
     pub trusted: bool,
     pub connected: bool,
@@ -65,6 +67,7 @@ impl Default for BluetoothDevice {
         BluetoothDevice {
             path: String::new(),
             name: String::new(),
+            named: false,
             paired: false,
             trusted: false,
             connected: false,
@@ -158,8 +161,9 @@ pub fn bluetooth_is_paired(d: &BluetoothDevice) -> bool {
     !d.connected && (d.paired || d.trusted)
 }
 
+/// Unknown devices with a real name: scans also find many nameless LE beacons.
 pub fn bluetooth_is_nearby(d: &BluetoothDevice) -> bool {
-    !d.connected && !d.paired && !d.trusted
+    !d.connected && !d.paired && !d.trusted && d.named
 }
 
 fn flag(p: &Properties, name: &str) -> bool {
@@ -199,6 +203,7 @@ pub fn bluetooth_parse(objects: &BluetoothObjects, busy: &BTreeSet<String>) -> B
         let device = BluetoothDevice {
             path: path.to_string(),
             name,
+            named: !text("Name").is_empty(),
             paired: flag(props, "Paired"),
             trusted: flag(props, "Trusted"),
             connected,
@@ -897,8 +902,13 @@ mod tests {
             bluetooth_is_paired(&BluetoothDevice { trusted: true, ..Default::default() }),
             "trusted counts as paired"
         );
-        let nearby = BluetoothDevice::default();
+        let nearby = BluetoothDevice { named: true, ..Default::default() };
         assert!(bluetooth_is_nearby(&nearby) && !bluetooth_is_paired(&nearby), "nearby bucket");
+        assert!(!bluetooth_is_nearby(&BluetoothDevice::default()), "a nameless beacon is not nearby");
+        assert!(
+            bluetooth_is_paired(&BluetoothDevice { paired: true, ..Default::default() }),
+            "a nameless paired device is still listed"
+        );
 
         let mut objects = BluetoothObjects::new();
         objects.insert(
@@ -913,7 +923,11 @@ mod tests {
             path("/org/bluez/hci0/dev_BB"),
             [(
                 iface("org.bluez.Device1"),
-                props(&[("Address", Value::from("CC:DD")), ("Class", Value::from(0x0508u32))]),
+                props(&[
+                    ("Address", Value::from("CC:DD")),
+                    ("Alias", Value::from("CC-DD")),
+                    ("Class", Value::from(0x0508u32)),
+                ]),
             )]
             .into(),
         );
@@ -925,6 +939,7 @@ mod tests {
                     props(&[
                         ("Address", Value::from("AA:BB")),
                         ("Alias", Value::from("Buds")),
+                        ("Name", Value::from("WF-1000XM5")),
                         ("Paired", Value::from(true)),
                         ("Connected", Value::from(true)),
                         ("Icon", Value::from("audio-headset")),
@@ -944,10 +959,12 @@ mod tests {
             "battery and icon kind"
         );
         assert!(
-            snapshot.devices[1].name == "CC:DD"
+            snapshot.devices[1].name == "CC-DD"
+                && !snapshot.devices[1].named
+                && snapshot.devices[0].named
                 && snapshot.devices[1].connecting
                 && snapshot.devices[1].kind == BluetoothDeviceKind::Mouse,
-            "address names an unnamed device; busy device is connecting; class gives the kind"
+            "BlueZ's address alias is no name; busy device is connecting; class gives the kind"
         );
         assert_eq!(
             bluetooth_parse(&BluetoothObjects::new(), &BTreeSet::new()).status,
