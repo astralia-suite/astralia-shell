@@ -218,12 +218,46 @@ impl PwNode {
     fn is_device(&self) -> bool {
         matches!(self.kind, AudioNodeKind::Sink | AudioNodeKind::Source)
     }
+
+    fn level(&self) -> Level {
+        Level { percent: self.percent, muted: self.muted, channels: self.channels }
+    }
+
+    /// Whether the shown volume or mute changed.
+    fn set_level(&mut self, level: Level) -> bool {
+        let changed = (self.percent, self.muted) != (level.percent, level.muted);
+        (self.percent, self.muted, self.channels) = (level.percent, level.muted, level.channels);
+        changed
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Level {
+    percent: i32,
+    muted: bool,
+    channels: u32,
+}
+
+/// An active route of a device, by its `card.profile.device`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Route {
+    index: i32,
+    level: Option<Level>,
 }
 
 struct PwDevice {
     proxy: pw::device::Device,
     _listener: pw::device::DeviceListener,
-    route_index: HashMap<i32, i32>,
+    routes: HashMap<i32, Route>,
+}
+
+/// The route's level wins over the node's Props: the session manager restores mute and volume on
+/// the route, and the node's Props can stay behind (a muted speaker shows unmuted after boot).
+fn route_level(devices: &HashMap<u32, PwDevice>, node: &PwNode) -> Option<Level> {
+    if node.card_profile_device < 0 {
+        return None;
+    }
+    devices.get(&node.device_id)?.routes.get(&node.card_profile_device)?.level
 }
 
 struct State {
@@ -288,42 +322,74 @@ fn json_name(value: Option<&str>) -> String {
     json[start + 1..end].to_string()
 }
 
-fn node_param(state: &Weak<RefCell<State>>, id: u32, param: &Pod) {
-    let Some(state) = state.upgrade() else { return };
-    let mut state = state.borrow_mut();
-    let Some(node) = state.nodes.get_mut(&id) else {
-        return;
-    };
-    let (mut percent, mut muted) = (node.percent, node.muted);
-    for property in object_properties(param) {
+fn apply_props(properties: Vec<Property>, level: &mut Level) {
+    for property in properties {
         match (property.key, property.value) {
             (spa::SPA_PROP_channelVolumes, Value::ValueArray(ValueArray::Float(volumes))) if !volumes.is_empty() => {
-                percent = audio_percent(&volumes);
-                node.channels = volumes.len() as u32;
+                level.percent = audio_percent(&volumes);
+                level.channels = volumes.len() as u32;
             }
-            (spa::SPA_PROP_mute, Value::Bool(value)) => muted = value,
+            (spa::SPA_PROP_mute, Value::Bool(value)) => level.muted = value,
             _ => {}
         }
     }
-    if (percent, muted) == (node.percent, node.muted) {
-        return;
-    }
-    (node.percent, node.muted) = (percent, muted);
-    state.publish();
 }
 
-fn device_param(state: &Weak<RefCell<State>>, id: u32, param: &Pod) {
+fn node_param(state: &Weak<RefCell<State>>, id: u32, param: &Pod) {
     let Some(state) = state.upgrade() else { return };
-    let (mut device, mut index) = (None, None);
+    let mut state = state.borrow_mut();
+    let state = &mut *state;
+    let Some(node) = state.nodes.get_mut(&id) else {
+        return;
+    };
+    if route_level(&state.devices, node).is_some() {
+        return;
+    }
+    let mut level = node.level();
+    apply_props(object_properties(param), &mut level);
+    if node.set_level(level) {
+        state.publish();
+    }
+}
+
+/// `(card.profile.device, route)` from a Route param.
+fn parse_route(param: &Pod) -> Option<(i32, Route)> {
+    let (mut device, mut index, mut level) = (None, None, None);
     for property in object_properties(param) {
         match (property.key, property.value) {
             (spa::SPA_PARAM_ROUTE_device, Value::Int(v)) => device = Some(v),
             (spa::SPA_PARAM_ROUTE_index, Value::Int(v)) => index = Some(v),
+            (spa::SPA_PARAM_ROUTE_props, Value::Object(props)) => {
+                let mut next = Level { percent: 0, muted: false, channels: 2 };
+                apply_props(props.properties, &mut next);
+                level = Some(next);
+            }
             _ => {}
         }
     }
-    if let (Some(device), Some(index), Some(entry)) = (device, index, state.borrow_mut().devices.get_mut(&id)) {
-        entry.route_index.insert(device, index);
+    Some((device?, Route { index: index?, level }))
+}
+
+fn device_param(state: &Weak<RefCell<State>>, id: u32, param: &Pod) {
+    let Some(state) = state.upgrade() else { return };
+    let Some((device, route)) = parse_route(param) else {
+        return;
+    };
+    let mut state = state.borrow_mut();
+    let state = &mut *state;
+    let Some(entry) = state.devices.get_mut(&id) else {
+        return;
+    };
+    entry.routes.insert(device, route);
+    let Some(level) = route.level else {
+        return;
+    };
+    let mut changed = false;
+    for node in state.nodes.values_mut().filter(|n| n.device_id == id && n.card_profile_device == device) {
+        changed |= node.set_level(level);
+    }
+    if changed {
+        state.publish();
     }
 }
 
@@ -364,15 +430,25 @@ fn add_node(
                 return;
             };
             let mut state = state.borrow_mut();
+            let state = &mut *state;
             let Some(node) = state.nodes.get_mut(&id) else {
                 return;
             };
             if info.change_mask().contains(pw::node::NodeChangeMask::PROPS)
                 && let Some(device) =
                     info.props().and_then(|p| p.get("card.profile.device")).and_then(|v| v.parse().ok())
+                && device != node.card_profile_device
             {
                 node.card_profile_device = device;
+                if let Some(level) = route_level(&state.devices, node)
+                    && node.set_level(level)
+                {
+                    state.publish();
+                }
             }
+            let Some(node) = state.nodes.get(&id) else {
+                return;
+            };
             if info.change_mask().contains(pw::node::NodeChangeMask::PARAMS)
                 && readwrite(info.params(), ParamType::Props)
             {
@@ -387,7 +463,7 @@ fn add_node(
         .register();
     // A listener alone delivers no live parameter updates.
     proxy.subscribe_params(&[ParamType::Props]);
-    let node = PwNode {
+    let mut node = PwNode {
         proxy,
         _listener: listener,
         name: get("node.name").to_string(),
@@ -400,6 +476,9 @@ fn add_node(
         card_profile_device: get("card.profile.device").parse().unwrap_or(-1),
     };
     let mut state = shared.borrow_mut();
+    if let Some(level) = route_level(&state.devices, &node) {
+        node.set_level(level);
+    }
     if kind == AudioNodeKind::Sink && node.name == state.sink_name {
         state.sink_id = id;
     }
@@ -441,7 +520,7 @@ fn add_device(
             }
         })
         .register();
-    shared.borrow_mut().devices.insert(id, PwDevice { proxy, _listener: listener, route_index: HashMap::new() });
+    shared.borrow_mut().devices.insert(id, PwDevice { proxy, _listener: listener, routes: HashMap::new() });
 }
 
 fn add_metadata(
@@ -506,7 +585,7 @@ fn remove_global(shared: &Shared, id: u32) {
 fn set_props(state: &State, node: &PwNode, props: Object) {
     if node.card_profile_device >= 0
         && let Some(device) = state.devices.get(&node.device_id)
-        && let Some(index) = device.route_index.get(&node.card_profile_device)
+        && let Some(index) = device.routes.get(&node.card_profile_device).map(|r| &r.index)
     {
         let route = Value::Object(Object {
             type_: spa::SPA_TYPE_OBJECT_ParamRoute,
@@ -657,6 +736,34 @@ mod tests {
         assert_eq!(audio_percent(&[0.0, 1.0]), 50, "audio uneven channels average");
         assert_eq!(audio_percent(&[1.0]), 100, "audio full volume");
         assert_eq!(audio_percent(&[]), 0, "audio no channels");
+    }
+
+    #[test]
+    fn audio_route_level() {
+        let props = Value::Object(Object {
+            type_: spa::SPA_TYPE_OBJECT_Props,
+            id: spa::SPA_PARAM_Props,
+            properties: vec![
+                Property::new(spa::SPA_PROP_mute, Value::Bool(true)),
+                Property::new(spa::SPA_PROP_channelVolumes, Value::ValueArray(ValueArray::Float(vec![0.027, 0.027]))),
+            ],
+        });
+        let route = Value::Object(Object {
+            type_: spa::SPA_TYPE_OBJECT_ParamRoute,
+            id: spa::SPA_PARAM_Route,
+            properties: vec![
+                Property::new(spa::SPA_PARAM_ROUTE_index, Value::Int(2)),
+                Property::new(spa::SPA_PARAM_ROUTE_device, Value::Int(6)),
+                Property::new(spa::SPA_PARAM_ROUTE_props, props),
+            ],
+        });
+        let bytes = pod_bytes(&route).unwrap();
+        let parsed = parse_route(Pod::from_bytes(&bytes).unwrap());
+        assert_eq!(
+            parsed,
+            Some((6, Route { index: 2, level: Some(Level { percent: 30, muted: true, channels: 2 }) })),
+            "a route carries the device's mute and volume, which the node's Props may not"
+        );
     }
 
     #[test]
