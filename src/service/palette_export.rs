@@ -138,6 +138,10 @@ pub fn palette_export_css(theme: &Theme) -> String {
     for (name, c, flag) in entries {
         css += &format!("  --{name}: #{:06x}{flag};\n", hex_of(c));
     }
+    // The Transparent Zen mod paints the browser background from this variable, so keep the backdrop's alpha.
+    let backdrop = theme.window_backdrop;
+    let alpha = (backdrop.a.clamp(0.0, 1.0) * 255.0).round() as u32;
+    css += &format!("  --mod-sameerasw-zen_transparency_color: #{:06x}{alpha:02x} !important;\n", hex_of(backdrop));
     css + "}\n"
 }
 
@@ -255,6 +259,10 @@ mod tests {
         assert!(css.contains(&format!("--astralia-accent: #{};", hex(theme.accent))));
         assert!(css.contains(&format!("--zen-primary-color: #{} !important;", hex(theme.accent))));
         assert!(css.contains(&format!("--zen-colors-tertiary: #{} !important;", hex(theme.paper))));
+        assert!(css.contains(&format!(
+            "--mod-sameerasw-zen_transparency_color: #{}b3 !important;",
+            hex(theme.window_backdrop)
+        )));
         assert_eq!(std::fs::read_to_string(dir.path().join("nested/palette.css")).unwrap(), css);
         let other = Theme { ink: theme.paper, ..theme };
         assert!(export_palette(&other, &file), "export overwrites an existing file");
