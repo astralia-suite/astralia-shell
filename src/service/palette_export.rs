@@ -145,6 +145,36 @@ pub fn palette_export_css(theme: &Theme) -> String {
     css + "}\n"
 }
 
+/// The Code - OSS colours that take the backdrop.
+const CODE_BACKGROUNDS: [&str; 12] = [
+    "activityBar.background",
+    "breadcrumb.background",
+    "editor.background",
+    "editorGroupHeader.tabsBackground",
+    "panel.background",
+    "sideBar.background",
+    "statusBar.background",
+    "tab.activeBackground",
+    "tab.inactiveBackground",
+    "terminal.background",
+    "titleBar.activeBackground",
+    "titleBar.inactiveBackground",
+];
+
+/// Code resolves an include against the extension folder, never as absolute: climb past `/` from any depth.
+// ponytail: Arch `code` package path; other builds of Code need their own.
+const CODE_BASE_THEME: &str =
+    "../../../../../../../../../../../../../../../../usr/lib/code/extensions/theme-defaults/themes/dark_modern.json";
+
+/// A Code - OSS colour theme: Dark Modern on the opaque backdrop, the compositor applies the opacity.
+pub fn palette_export_code(theme: &Theme) -> String {
+    let bg = format!("#{:06x}", hex_of(term_bg(theme)));
+    let colors: serde_json::Map<_, _> =
+        CODE_BACKGROUNDS.iter().map(|key| (key.to_string(), bg.as_str().into())).collect();
+    let theme = serde_json::json!({ "name": "Astralia", "include": CODE_BASE_THEME, "colors": colors });
+    format!("{theme:#}\n")
+}
+
 fn write_atomic(path: &Path, text: &str) -> bool {
     let mut temp = path.as_os_str().to_owned();
     temp.push(".tmp");
@@ -159,7 +189,7 @@ fn write_atomic(path: &Path, text: &str) -> bool {
     true
 }
 
-/// Writes `path` and `path.css`, creating the directory first.
+/// Writes `path`, `path.css` and `path-code.json`, creating the directory first.
 pub fn export_palette(theme: &Theme, path: &Path) -> bool {
     let Some(dir) = path.parent().filter(|_| !path.as_os_str().is_empty()) else {
         return false;
@@ -168,11 +198,15 @@ pub fn export_palette(theme: &Theme, path: &Path) -> bool {
         ::log::error!("palette export: cannot create {}: {e}", dir.display());
         return false;
     }
-    let mut css = path.as_os_str().to_owned();
-    css.push(".css");
+    let sibling = |suffix: &str| {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        PathBuf::from(name)
+    };
     let plain = write_atomic(path, &palette_export_text(theme));
-    let styled = write_atomic(Path::new(&css), &palette_export_css(theme));
-    plain && styled
+    let styled = write_atomic(&sibling(".css"), &palette_export_css(theme));
+    let code = write_atomic(&sibling("-code.json"), &palette_export_code(theme));
+    plain && styled && code
 }
 
 #[cfg(test)]
@@ -264,6 +298,11 @@ mod tests {
             hex(theme.window_backdrop)
         )));
         assert_eq!(std::fs::read_to_string(dir.path().join("nested/palette.css")).unwrap(), css);
+        let code = std::fs::read_to_string(dir.path().join("nested/palette-code.json")).unwrap();
+        let code: serde_json::Value = serde_json::from_str(&code).unwrap();
+        for key in CODE_BACKGROUNDS {
+            assert_eq!(code["colors"][key], format!("#{}", hex(theme.window_backdrop)), "{key} takes the backdrop");
+        }
         let other = Theme { ink: theme.paper, ..theme };
         assert!(export_palette(&other, &file), "export overwrites an existing file");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), palette_export_text(&other));
