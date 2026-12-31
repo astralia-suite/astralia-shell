@@ -14,15 +14,17 @@ fn hex_of(c: Color) -> u32 {
     channel(c.r) << 16 | channel(c.g) << 8 | channel(c.b)
 }
 
-/// astralia-term always paints black (at 0.7 opacity), whatever the theme.
-const TERM_BG: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
+/// The backdrop of the rain, visualizer and bamboo windows, opaque: astralia-term applies its own opacity.
+fn term_bg(theme: &Theme) -> Color {
+    Color { a: 1.0, ..theme.window_backdrop }
+}
 
-/// Lightens the colour until it reads on the terminal's black background.
-fn readable(c: Color) -> Color {
+/// Lightens the colour until it reads on `bg`.
+fn readable(c: Color, bg: Color) -> Color {
     let mut lch = oklch_from_color(c);
     let mut out = c;
     for _ in 0..MAX_STEPS {
-        if contrast_ratio(out, TERM_BG) >= MIN_CONTRAST {
+        if contrast_ratio(out, bg) >= MIN_CONTRAST {
             break;
         }
         lch.l = (lch.l + LIGHTNESS_STEP).clamp(0.0, 1.0);
@@ -31,10 +33,10 @@ fn readable(c: Color) -> Color {
     out
 }
 
-/// OKLCH lightness of the grey ramp on black: bright black, white, default text, bright white.
+/// OKLCH lightness of the grey ramp on the background: bright black, white, default text, bright white.
 /// Fixed rather than taken from the theme's text, which a light wallpaper makes dark: lifted to
 /// the contrast floor, every grey landed on one colour and text on a grey highlight vanished.
-const GREY_L: [f32; 4] = [0.50, 0.84, 0.93, 0.97];
+const GREY_L: [f32; 4] = [0.51, 0.84, 0.93, 0.97];
 const GREY_CHROMA: f32 = 0.03;
 
 /// A grey tinted with the theme's text hue.
@@ -50,6 +52,8 @@ fn term_fg(theme: &Theme) -> Color {
 }
 
 fn ansi_colors(theme: &Theme) -> [Color; 16] {
+    let bg = term_bg(theme);
+    let readable = |c| readable(c, bg);
     let text = grey(theme, GREY_L[3]);
     let bright = |c| readable(lerp_color(c, text, BRIGHT_MIX));
     let critical = readable(theme.critical);
@@ -100,8 +104,8 @@ pub fn palette_export_text(theme: &Theme) -> String {
     let mut text = format!(
         "fg={:06x}\nbg={:06x}\ncursor={:06x}\n",
         hex_of(term_fg(theme)),
-        hex_of(TERM_BG),
-        hex_of(readable(theme.accent))
+        hex_of(term_bg(theme)),
+        hex_of(readable(theme.accent, term_bg(theme)))
     );
     for (i, c) in ansi_colors(theme).iter().enumerate() {
         text += &format!("color{i}={:06x}\n", hex_of(*c));
@@ -200,7 +204,10 @@ mod tests {
                 assert!(contrast_ratio(fg, colors[8]) >= 4.5, "default text reads on bright black ({at})");
                 assert!(contrast_ratio(colors[15], colors[8]) >= 4.5, "bright white reads on bright black ({at})");
                 assert!(contrast_ratio(colors[7], colors[8]) >= 3.0, "white reads on bright black ({at})");
-                assert!(contrast_ratio(colors[8], TERM_BG) >= 3.0, "bright black reads on black ({at})");
+                assert!(
+                    contrast_ratio(colors[8], term_bg(&theme)) >= 3.0,
+                    "bright black reads on the background ({at})"
+                );
                 assert!(contrast_ratio(fg, colors[0]) >= 7.0, "default text reads on black ({at})");
                 for i in 1..7 {
                     assert!(l(colors[i + 8]) >= l(colors[i]), "bright color{} is not darker ({at})", i + 8);
@@ -215,7 +222,7 @@ mod tests {
         let text = palette_export_text(&theme);
         assert_eq!(text.matches('\n').count(), 19, "the export lists fg, bg, cursor and sixteen ANSI colors");
         assert!(text.starts_with("fg="));
-        assert!(text.contains("bg=000000\n"));
+        assert!(text.contains(&format!("bg={}\n", hex(theme.window_backdrop))));
         assert!(text.contains(&format!("color0={}\n", hex(theme.ink))));
         assert!(text.contains(&format!("color15={}\n", hex(grey(&theme, GREY_L[3])))));
         assert!(text.contains(&format!("fg={}\n", hex(term_fg(&theme)))));
@@ -232,8 +239,8 @@ mod tests {
                     a: 1.0,
                 };
                 assert!(
-                    contrast_ratio(c, TERM_BG) >= 4.4,
-                    "{key} is readable on the terminal's black background (tone {tone})"
+                    contrast_ratio(c, term_bg(&themed)) >= 4.4,
+                    "{key} is readable on the terminal's background (tone {tone})"
                 );
             }
         }
