@@ -112,7 +112,6 @@ impl TextInput {
         &self.field
     }
 
-    #[cfg(test)]
     pub fn cursor(&self) -> &TextCursor {
         &self.cursor
     }

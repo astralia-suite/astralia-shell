@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::base::animation::{AnimationManager, Easing, Value, value, writer};
-use crate::base::input::{Clipboard, KeyEvent};
+use crate::base::input::{Clipboard, KeyEvent, KeyKind};
 use crate::base::paths::home;
 use crate::base::process::AsyncProcess;
 use crate::config::launcher_config as cfg;
@@ -400,9 +400,26 @@ impl Model {
 
     fn query_changed(&mut self) {
         let mq = detect_mode_and_query(self.input.text());
+        let entered = mq.mode != self.mode;
         self.mode = mq.mode;
+        if mq.mode != LauncherMode::Drun && mq.query.is_empty() {
+            self.space_prefix(entered);
+        }
         self.effective_query = mq.query;
         self.arm_debounce();
+    }
+
+    /// Puts a space after a prefix that just switched the mode, and drops a second one typed out of habit.
+    fn space_prefix(&mut self, entered: bool) {
+        let text = self.input.text();
+        if self.input.cursor().pos != text.len() {
+            return;
+        }
+        if text.ends_with("  ") {
+            self.input.delete_before(&mut self.animations, 1);
+        } else if entered && !text.ends_with(' ') {
+            self.input.commit_text(&mut self.animations, " ");
+        }
     }
 
     fn text_edited(&mut self) {
@@ -613,8 +630,21 @@ impl Model {
         }
     }
 
+    /// Backspace right after a bare prefix's space takes the space along with the prefix character.
+    fn at_prefix_space(&self) -> bool {
+        let (text, cursor) = (self.input.text(), self.input.cursor());
+        self.mode != LauncherMode::Drun
+            && self.effective_query.is_empty()
+            && text.ends_with(' ')
+            && cursor.pos == text.len()
+            && !cursor.has_selection()
+    }
+
     pub fn key(&mut self, event: &KeyEvent) {
         self.hovered = None;
+        if event.kind == KeyKind::Backspace && self.at_prefix_space() {
+            self.input.delete_before(&mut self.animations, 1);
+        }
         match self.input.key(&mut self.animations, event) {
             InputKey::Edited => self.text_edited(),
             step @ (InputKey::Up | InputKey::Down) => {
@@ -949,6 +979,34 @@ pub(crate) mod tests {
         model.key(&key(KeyKind::Left, ""));
         model.key(&key(KeyKind::Right, ""));
         assert!(!model.take_close_request(), "other keys do nothing");
+    }
+
+    #[test]
+    fn launcher_prefix_space() {
+        let _snap = Snap::on();
+        let mut model = Model::default();
+        model.open(false);
+        model.set_search_root("/nonexistent-root");
+        model.set_apps(Vec::new());
+        for prefix in [">", "gg", "ddg", "yt", "url"] {
+            type_text(&mut model, prefix);
+            assert_eq!(model.field().text, format!("{prefix} "), "a mode prefix gets a space");
+            type_text(&mut model, " x");
+            assert_eq!(model.field().text, format!("{prefix} x"), "a typed space is not doubled");
+            model.key(&shortcut('a'));
+            model.key(&key(KeyKind::Backspace, ""));
+        }
+        for (prefix, left) in [(">", ""), ("gg", "g"), ("ddg", "dd"), ("yt", "y"), ("url", "ur")] {
+            type_text(&mut model, prefix);
+            model.key(&key(KeyKind::Backspace, ""));
+            assert_eq!(model.field().text, left, "backspace takes the space and the prefix character");
+            assert_eq!(model.mode(), LauncherMode::Drun, "backspace leaves the mode");
+            model.key(&shortcut('a'));
+            model.key(&key(KeyKind::Backspace, ""));
+        }
+        type_text(&mut model, "gg x");
+        model.key(&key(KeyKind::Backspace, ""));
+        assert_eq!(model.field().text, "gg ", "backspace in the query keeps the space");
     }
 
     #[test]
